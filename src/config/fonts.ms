@@ -77,6 +77,8 @@ when (windows) {
 		CFRelease(all);
 		return files;
 	}
+} else {
+	import { execFileCapture } from "std/process";
 }
 
 export struct Faces {
@@ -139,6 +141,20 @@ function facesIn(listing: string, family: string, fontsDir: string): Result<Face
 	return facesAmong(registryFiles(listing, fontsDir), family);
 }
 
+function fontconfigFiles(listing: string): Vec<FontFile> {
+	let files: Vec<FontFile> = [];
+	for (const line of listing.split("\n")) {
+		const fields = line.split("\t");
+		if (fields.length != 3) { continue; }
+		for (const family of fields[1].split(",")) {
+			for (const style of fields[2].split(",")) {
+				files.push({ name: `${family} ${style}`, path: fields[0] });
+			}
+		}
+	}
+	return files;
+}
+
 function collectionPath(this faces: Faces): string | null {
 	for (const path of [faces.regular, faces.bold, faces.italic, faces.boldItalic]) {
 		if (path === null) { continue; }
@@ -157,21 +173,25 @@ export function installedFaces(family: string): Result<Faces, string> {
 		}
 		return facesIn(listing, family, `${env.get("WINDIR")}/Fonts`);
 	} else when (macos) {
-		const faces = try facesAmong(familyFiles(family), family);
-		const collection = faces.collectionPath();
-		if (collection !== null) {
-			return Result.err(
-				`font family "${family}" is in the collection ${collection}, ` +
-					"and Haro cannot pick a face out of one yet",
-			);
-		}
-		return Result.ok(faces);
+		return singleFaces(try facesAmong(familyFiles(family), family), family);
 	} else {
+		const out = execFileCapture("fc-list", ["--format", "%{file}\t%{family}\t%{style}\n"]);
+		if (!out.ok) {
+			return Result.err(`font family "${family}" cannot be looked up: fc-list did not run`);
+		}
+		return singleFaces(try facesAmong(fontconfigFiles(out.value), family), family);
+	}
+}
+
+function singleFaces(faces: Faces, family: string): Result<Faces, string> {
+	const collection = faces.collectionPath();
+	if (collection !== null) {
 		return Result.err(
-			`font family "${family}" cannot be looked up: ` +
-				"installed fonts are found by family on Windows and macOS only",
+			`font family "${family}" is in the collection ${collection}, ` +
+				"and Haro cannot pick a face out of one yet",
 		);
 	}
+	return Result.ok(faces);
 }
 
 const REGISTRY_LISTING = [
@@ -238,4 +258,23 @@ when (macos) {
 		assert installedFaces("apple symbols").ok;
 		assert !installedFaces("No Such Family Haro").ok;
 	}
+}
+
+const FONTCONFIG_LISTING = [
+	"/f/OperatorMonoLigNerdFontMono-Italic.otf\tOperatorMonoLig Nerd Font Mono\tItalic",
+	"/f/OperatorMonoLigNerdFontMono-Regular.otf\tOperatorMonoLig Nerd Font Mono\tRegular",
+	"/f/OperatorMonoNerdFontMono-Regular.otf\tOperatorMono Nerd Font Mono,OperatorMono Nerd Font Mono Book\tBook,Regular",
+	"/f/DejaVuSansMono-Bold.ttf\tDejaVu Sans Mono\tBold",
+	"",
+].join("\n");
+
+test "a fontconfig listing gives a family's faces, under each of its family and style names" {
+	const lig = facesAmong(fontconfigFiles(FONTCONFIG_LISTING), "OperatorMonoLig Nerd Font Mono");
+	assert lig.ok;
+	assert lig.value.regular == "/f/OperatorMonoLigNerdFontMono-Regular.otf";
+	assert lig.value.italic == "/f/OperatorMonoLigNerdFontMono-Italic.otf";
+	assert lig.value.bold === null;
+	const plain = facesAmong(fontconfigFiles(FONTCONFIG_LISTING), "OperatorMono Nerd Font Mono");
+	assert plain.ok && plain.value.regular == "/f/OperatorMonoNerdFontMono-Regular.otf";
+	assert !facesAmong(fontconfigFiles(FONTCONFIG_LISTING), "DejaVu Sans Mono").ok;
 }

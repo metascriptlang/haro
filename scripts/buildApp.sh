@@ -11,7 +11,11 @@ if [ -d "$bindir/std" ]; then toolchain="$bindir"; else toolchain="$(dirname "$b
 
 HARO_SERVER_VERSION="$("$root/scripts/version.sh")"
 export HARO_SERVER_VERSION
-(cd "$root/src/app" && msc build haro.ms --release "--passC=-DHARO_SERVER_BUILD=$HARO_SERVER_VERSION")
+case "$(uname -s)" in
+Linux) fontFlags="-d:voidCff" ;;
+*) fontFlags="" ;;
+esac
+(cd "$root/src/app" && msc build haro.ms --release $fontFlags "--passC=-DHARO_SERVER_BUILD=$HARO_SERVER_VERSION")
 case "$(uname -s)" in
 Darwin)
 	app="$out/Haro.app"

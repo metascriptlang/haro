@@ -1554,7 +1554,7 @@ function feed(this v: WorkspaceView, h: LinkedHost, feeds: Feed[]): void {
 				`server ${v.labelOf(h)}: output for pane ${f.pane as int32}, which this window does not show`,
 			);
 		} else {
-			pane.shell.feed(f.first, f.last, move f.bytes);
+			pane.shell.feed(f.first, f.last, [...f.bytes]);
 			if (!fed.includes(f.pane)) { fed.push(f.pane); }
 		}
 	}

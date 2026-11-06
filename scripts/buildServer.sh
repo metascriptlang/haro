@@ -11,7 +11,9 @@ case "$(uname -sm)" in
 esac
 out="${1:-$root/out/haro-server/$platform}"
 msc="$(command -v msc)"
-toolchain="${MSC_HOME:-$(cd "$(dirname "$(readlink "$msc" || echo "$msc")")/.." && pwd)}"
+bindir="$(cd "$(dirname "$(readlink "$msc" || echo "$msc")")" && pwd)"
+if [ -d "$bindir/std" ]; then installed="$bindir"; else installed="$(dirname "$bindir")"; fi
+toolchain="${MSC_HOME:-$installed}"
 version="$("$root/scripts/version.sh")"
 mkdir -p "$out/assets" "$out/metascript"
 (cd "$root" && msc build src/server/haroServer.ms --release --strip \

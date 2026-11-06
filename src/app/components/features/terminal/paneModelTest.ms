@@ -28,7 +28,7 @@ import { Action } from "../../../../input/bindings";
 import { HookPane, KeyAnswer, UNHANDLED } from "../../../../config/hooks";
 import { KeyEvent, NO_MODS, modSet } from "../../../../keys/keys";
 import { OPEN_MOD } from "../../../../input/pointer";
-import { cancelDialog, confirmDialog } from "./paneEvents";
+import { cancelDialog, committed, confirmDialog, keyReleased } from "./paneEvents";
 import { Io, Where, open, port } from "../../../../controller/io";
 import { Term, TermError } from "../../../../controller/term";
 import { View, fitRows, hexOf, open, text } from "../../../frame";
@@ -713,6 +713,27 @@ test "a key the config's onKey handles sends its text instead, and the keys it l
 		m.keyed(pressed("Enter"));
 		m.refresh();
 		assert w.sent.join("|") == "hooked|\r", w.sent.join("|");
+	}).ok;
+}
+
+test "a key the input method took reaches the program once, as the method's text" {
+	const w: Written = { sent: [] };
+	assert onPty(writtenBy(w, "\x1b[>8u"), (): float64 => 0, 80, 24, (t: Term): void => {
+		const m = paneWith(Io.open(t), noCalls(), timingAt(0), NO_HOOK);
+		m.refresh();
+		const press = pressed("KeyA");
+		press.imeHandled = true;
+		press.unshifted = 97;
+		m.keyed(press);
+		const typed = neonEvent("textinput");
+		typed.text = "a";
+		m.committed(typed);
+		const release = lifted("KeyA");
+		release.imeHandled = true;
+		release.unshifted = 97;
+		m.keyReleased(release);
+		m.refresh();
+		assert w.sent.join("|") == "a", w.sent.join("|");
 	}).ok;
 }
 

@@ -42,6 +42,7 @@ export function keyed(this m: PaneModel, e: NeonEvent): void {
 		if (!modifierKey(e.code)) { m.desktop.exited(ended.code); }
 		return;
 	}
+	if (e.imeHandled) { return; }
 	const k = m.keyOf(e);
 	if (k === null) { return; }
 	const answer = m.keyHook.answer(m.hookPane(), k);
@@ -57,6 +58,7 @@ export function keyed(this m: PaneModel, e: NeonEvent): void {
 }
 
 export function keyReleased(this m: PaneModel, e: NeonEvent): void {
+	if (e.imeHandled) { return; }
 	const k = m.keyOf(e);
 	if (k === null) { return; }
 	m.io.keyReleased(k);

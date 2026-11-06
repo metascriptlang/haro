@@ -122,7 +122,7 @@ when (macos) {
 		{ code: "KeyW", mods: SUPER | ALT, action: Action.CloseTab, screen: Screen.Any },
 		{ code: "BracketLeft", mods: SUPER | SHIFT, action: Action.PreviousTab, screen: Screen.Any },
 		{ code: "BracketRight", mods: SUPER | SHIFT, action: Action.NextTab, screen: Screen.Any },
-		{ code: "KeyS", mods: SUPER | SHIFT, action: Action.ToggleSidebar, screen: Screen.Any },
+		{ code: "KeyB", mods: SUPER, action: Action.ToggleSidebar, screen: Screen.Any },
 	];
 } else {
 	const TAB_DIGIT_MODS: BitSet<KeyMod> = ALT;
@@ -144,7 +144,7 @@ when (macos) {
 		{ code: "KeyT", mods: CTRL | SHIFT | ALT, action: Action.NewTabOnHost, screen: Screen.Any },
 		{ code: "PageUp", mods: CTRL, action: Action.PreviousTab, screen: Screen.Any },
 		{ code: "PageDown", mods: CTRL, action: Action.NextTab, screen: Screen.Any },
-		{ code: "KeyS", mods: CTRL | SHIFT, action: Action.ToggleSidebar, screen: Screen.Any },
+		{ code: "KeyB", mods: CTRL | SHIFT, action: Action.ToggleSidebar, screen: Screen.Any },
 	];
 }
 
@@ -561,7 +561,7 @@ test "the split, pane and tab keys take cmd on macos and ctrl with shift, alt or
 		assert resolve("KeyT", SUPER | ALT, false) == Action.NewTabOnHost;
 		assert resolve("BracketLeft", SUPER | SHIFT, false) == Action.PreviousTab;
 		assert resolve("BracketRight", SUPER | SHIFT, false) == Action.NextTab;
-		assert resolve("KeyS", SUPER | SHIFT, false) == Action.ToggleSidebar;
+		assert resolve("KeyB", SUPER, false) == Action.ToggleSidebar;
 		assert resolve("KeyO", CTRL | SHIFT, false) === null;
 	} else {
 		assert resolve("KeyO", CTRL | SHIFT, false) == Action.SplitRight;
@@ -580,7 +580,8 @@ test "the split, pane and tab keys take cmd on macos and ctrl with shift, alt or
 		assert resolve("KeyT", CTRL | SHIFT | ALT, false) == Action.NewTabOnHost;
 		assert resolve("PageUp", CTRL, false) == Action.PreviousTab;
 		assert resolve("PageDown", CTRL, true) == Action.NextTab;
-		assert resolve("KeyS", CTRL | SHIFT, false) == Action.ToggleSidebar;
+		assert resolve("KeyB", CTRL | SHIFT, false) == Action.ToggleSidebar;
+		assert resolve("KeyB", CTRL, false) === null;
 		assert resolve("KeyD", SUPER, false) === null;
 	}
 }

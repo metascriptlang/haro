@@ -10,6 +10,8 @@ import { HookPane, KeyAnswer, UNHANDLED } from "../config/hooks";
 import { KeyEvent } from "../keys/keys";
 import { CommandDone, writeText } from "../vt/vt";
 import { Action } from "../input/bindings";
+import { AppCommandKind } from "../command/command";
+import { HostAsk } from "./components/features/hosts/hostDialog";
 import { vtBuild } from "../vt/snapshot";
 import { Axis, PaneId, panes } from "../workspace/tree";
 import { HostId, HostPane } from "../workspace/hosted";
@@ -37,12 +39,14 @@ import {
 	paneAt,
 	primary,
 	quit,
+	run,
 	removeHost,
 	retryNow,
 	selectTab,
 	send,
 	shownHost,
 	sidebarHosts,
+	surface,
 	windowAction,
 } from "./workspaceView";
 
@@ -655,6 +659,52 @@ async function opened(notes: Notes, path: string): Promise<WorkspaceView> {
 	v.connect();
 	await v.attachTo(link, got.value);
 	return v;
+}
+
+test "the surface reads live queries and runs the same window dispatch" {
+	const v = WorkspaceView.open(hostOf(new Notes()), defaults(), "", null, null, null);
+	try {
+		const h = v.surface();
+		v.setChrome({ ...v.chrome(), sidebarCols: 31, accent: "#123456" });
+		assert h.sidebarCols() == 31;
+		assert h.theme().accent == "#123456";
+		const shown = v.sidebarShown();
+		h.run({ kind: AppCommandKind.ToggleSidebar });
+		assert v.sidebarShown() != shown;
+		v.run({ kind: AppCommandKind.ConfirmClose });
+		assert !v.quitting;
+		v.confirm.setVisible(true);
+		v.run({ kind: AppCommandKind.CancelClose });
+		assert !v.confirm.visible() && !v.quitting;
+	} finally { await v.quit(); }
+}
+
+test "host dialog commands keep a rejected submission open and close a saved one" {
+	const notes = new Notes();
+	notes.book = freshPath() + ".hosts";
+	const v = WorkspaceView.open(hostOf(notes), defaults(), "", null, null, null);
+	try {
+		v.run({ kind: AppCommandKind.AddHost });
+		assert v.hostDialog.ask() == HostAsk.Add;
+		v.run({ kind: AppCommandKind.SubmitHost, label: "", address: "build" });
+		assert v.hostDialog.ask() == HostAsk.Add;
+		assert v.hostDialog.error() == "A host needs a label.";
+		v.run({
+			kind: AppCommandKind.SubmitHost, label: "build", address: freshPath(),
+		});
+		assert v.hostDialog.ask() == HostAsk.Closed;
+		assert v.hostDialog.error() == "";
+		assert v.kept.length == 1 && v.kept[0].label == "build";
+		const kept = readKept(notes.book);
+		assert kept.ok && kept.value.length == 1;
+		v.run({ kind: AppCommandKind.PickHost });
+		assert v.hostDialog.ask() == HostAsk.Pick;
+		v.run({ kind: AppCommandKind.DismissHostDialog });
+		assert v.hostDialog.ask() == HostAsk.Closed;
+	} finally {
+		await v.quit();
+		cleanUp(notes.book);
+	}
 }
 
 test "a host added from the window is kept, comes back with its panes in the next window, loses to config on a label, and can be removed" {

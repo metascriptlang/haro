@@ -120,7 +120,7 @@ export function HostDialog(props: {
 	model: HostDialogModel;
 	metrics: CellMetrics;
 	onPick: (id: int32) => void;
-	onAdd: (label: string, address: string) => string;
+	onAdd: (label: string, address: string) => void;
 	onClose: () => void;
 }): NeonNode {
 	const d = props.model;
@@ -133,10 +133,7 @@ export function HostDialog(props: {
 		const chosen = all[d.picked()].id;
 		props.onPick(chosen);
 	};
-	const add = (): void => {
-		const refusal = props.onAdd(d.label, d.address);
-		d.setError(refusal);
-	};
+	const add = (): void => { props.onAdd(d.label, d.address); };
 	const pickKey = (e: NeonEvent): void => {
 		const count = d.choices().length as int32;
 		match (e.code) {

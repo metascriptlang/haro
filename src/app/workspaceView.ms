@@ -81,7 +81,14 @@ import {
 	DEFAULT_FRAME_LOOK,
 	FrameLook,
 } from "./components/features/workspace/paneFrame";
-import { SidebarHost, SidebarPane, SidebarTab, lonePane } from "./components/features/sidebar/sidebar";
+import {
+	HaroSurface,
+	SidebarHost,
+	SidebarPane,
+	SidebarTab,
+	ViewTheme,
+} from "../surface/surface";
+import { lonePane } from "./components/features/sidebar/sidebar";
 import {
 	CloseAsk,
 	Closing,
@@ -1292,7 +1299,36 @@ export function run(this v: WorkspaceView, c: AppCommand): void {
 		AppCommandKind.PickHost => { v.askHost(); },
 		AppCommandKind.AddHost => { v.askNewHost(); },
 		AppCommandKind.RemoveHost => { v.askRemoveHost(); },
+		AppCommandKind.ChooseHost => { v.hostPicked(c.host); },
+		AppCommandKind.SubmitHost => {
+			const refusal = v.addHost(c.label, c.address);
+			v.hostDialog.setError(refusal);
+			if (refusal == "") { v.hostDialogShut(); }
+		},
+		AppCommandKind.DismissHostDialog => { v.hostDialogShut(); },
+		AppCommandKind.ConfirmClose => {
+			if (v.confirm.visible()) { v.confirmed(); }
+		},
+		AppCommandKind.CancelClose => { v.cancelled(); },
 	}
+}
+
+export function surface(this v: WorkspaceView): HaroSurface {
+	return {
+		hosts: v.tabs,
+		sidebarCols: accessor((): int32 => v.chrome().sidebarCols),
+		metrics: v.font.metrics,
+		theme: accessor((): ViewTheme => {
+			const c = v.chrome();
+			return {
+				foreground: c.foreground,
+				background: c.background,
+				accent: c.accent,
+				dim: c.dim,
+			};
+		}),
+		run: (command: AppCommand): void => { v.run(command); },
+	};
 }
 
 export function windowAction(this v: WorkspaceView, action: Action): void {

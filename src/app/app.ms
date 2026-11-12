@@ -6,7 +6,7 @@ import { createEffect } from "../../../neon/src/core/effect";
 import { Cleanup } from "../../../neon/src/core/types";
 import { PixelRatio } from "../../../neon/src/api/pixelRatio";
 import { View, Void } from "../../../neon/src/components/primitives";
-import { Axis, PaneId, Placed, TabId } from "../workspace/tree";
+import { Axis, PaneId, Placed } from "../workspace/tree";
 import { HostId, HostPane } from "../workspace/hosted";
 import { AppCommandKind } from "../command/command";
 import { Notice } from "./components/features/notice/notice";
@@ -20,17 +20,13 @@ import { HostDialog } from "./components/features/hosts/hostDialog";
 import { CursorTrail } from "./components/content/cursor";
 import {
 	WorkspaceView,
-	addHost,
 	begin,
-	cancelled,
-	confirmed,
 	connect,
-	hostDialogShut,
-	hostPicked,
 	laidOut,
 	paneAt,
 	relayout,
 	run,
+	surface,
 } from "./workspaceView";
 
 function PaneView(props: { view: WorkspaceView; at: HostPane }): NeonNode {
@@ -66,25 +62,7 @@ function RunningPaneView(props: { view: WorkspaceView; at: HostPane }): NeonNode
 
 function SidebarOf(props: { view: WorkspaceView }): NeonNode {
 	const v = props.view;
-	return <Sidebar
-		hosts={v.tabs()}
-		cols={v.chrome().sidebarCols}
-		metrics={v.font.metrics}
-		foreground={v.chrome().foreground}
-		background={v.chrome().background}
-		accent={v.chrome().accent}
-		dim={v.chrome().dim}
-		onHost={(host: int32): void => { v.run({ kind: AppCommandKind.NewTab, host: host as HostId }); }}
-		onSelectTab={(host: int32, id: int32): void => {
-			v.run({ kind: AppCommandKind.SelectTab, tab: { host: host as HostId, tab: id as TabId } });
-		}}
-		onFocusPane={(host: int32, id: int32): void => {
-			v.run({ kind: AppCommandKind.FocusPane, pane: { host: host as HostId, pane: id as PaneId } });
-		}}
-		onClosePane={(host: int32, id: int32): void => {
-			v.run({ kind: AppCommandKind.ClosePane, pane: { host: host as HostId, pane: id as PaneId } });
-		}}
-	/>;
+	return <Sidebar haro={v.surface()} />;
 }
 
 function HostFrame(props: { view: WorkspaceView; host: HostId }): NeonNode {
@@ -134,19 +112,19 @@ export function App(v: WorkspaceView): NeonNode {
 		<HostDialog
 			model={v.hostDialog}
 			metrics={v.font.metrics}
-			onPick={(id: int32): void => { v.hostPicked(id as HostId); }}
-			onAdd={(label: string, address: string): string => {
-				const refusal = v.addHost(label, address);
-				if (refusal == "") { v.hostDialogShut(); }
-				return refusal;
+			onPick={(id: int32): void => {
+				v.run({ kind: AppCommandKind.ChooseHost, host: id as HostId });
 			}}
-			onClose={(): void => { v.hostDialogShut(); }}
+			onAdd={(label: string, address: string): void => {
+				v.run({ kind: AppCommandKind.SubmitHost, label: label, address: address });
+			}}
+			onClose={(): void => { v.run({ kind: AppCommandKind.DismissHostDialog }); }}
 		/>
 		<ConfirmClose
 			model={v.confirm}
 			metrics={v.font.metrics}
-			onConfirm={(): void => { v.confirmed(); }}
-			onCancel={(): void => { v.cancelled(); }}
+			onConfirm={(): void => { v.run({ kind: AppCommandKind.ConfirmClose }); }}
+			onCancel={(): void => { v.run({ kind: AppCommandKind.CancelClose }); }}
 		/>
 	</Void>;
 }

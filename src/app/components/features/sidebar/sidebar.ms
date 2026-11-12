@@ -3,40 +3,24 @@ import { ForKeyedBy } from "../../../../../../neon/src/macros/ui/flow";
 import { NeonNode } from "../../../../../../neon/src/render/node";
 import { NeonEvent } from "../../../../../../neon/src/render/event";
 import { View } from "../../../../../../neon/src/components/primitives";
-import { visible } from "../../../../input/paste";
-import { CellMetrics, CellText } from "../../ui/cellText";
+import {
+	AppCommandKind,
+	CellText,
+	HaroSurface,
+	HostId,
+	HostPane,
+	PaneId,
+	SidebarHost,
+	SidebarPane,
+	SidebarTab,
+	TabId,
+	visible,
+} from "../../../../surface/surface";
 
 const NUMBERED_TABS: int32 = 9;
 const PANE_INDENT: int32 = 1;
 const LEFT_BUTTON = 1;
 const MIDDLE_BUTTON = 3;
-
-export struct SidebarPane {
-	id: int32;
-	title: string;
-	cwd: string;
-	focused: boolean;
-	badge: string;
-}
-
-export struct SidebarTab {
-	id: int32;
-	title: string;
-	active: boolean;
-	attention: boolean;
-	panes: SidebarPane[];
-}
-
-export struct SidebarHost {
-	id: int32;
-	label: string;
-	state: string;
-	latency: string;
-	reason: string;
-	header: boolean;
-	live: boolean;
-	tabs: SidebarTab[];
-}
 
 export enum RowKind {
 	Host,
@@ -152,36 +136,36 @@ export function sidebarRows(hosts: SidebarHost[], cols: int32): SidebarRow[] {
 	return rows;
 }
 
-export function Sidebar(props: {
-	hosts: Accessor<SidebarHost[]>;
-	cols: Accessor<int32>;
-	metrics: CellMetrics;
-	foreground: Accessor<string>;
-	background: Accessor<string>;
-	accent: Accessor<string>;
-	dim: Accessor<string>;
-	onHost: (host: int32) => void;
-	onSelectTab: (host: int32, id: int32) => void;
-	onFocusPane: (host: int32, id: int32) => void;
-	onClosePane: (host: int32, id: int32) => void;
-}): NeonNode {
-	const m = props.metrics;
+export function Sidebar(props: { haro: HaroSurface }): NeonNode {
+	const h = props.haro;
+	const m = h.metrics;
 	const colorOf = (role: RowRole): string => match (role) {
-		RowRole.Selected => props.background(),
-		RowRole.Alert => props.accent(),
-		RowRole.Normal => props.foreground(),
-		RowRole.Dim => props.dim(),
+		RowRole.Selected => h.theme().background,
+		RowRole.Alert => h.theme().accent,
+		RowRole.Normal => h.theme().foreground,
+		RowRole.Dim => h.theme().dim,
 	};
 	const pressed = (r: SidebarRow, e: NeonEvent): void => {
+		const host = r.host as HostId;
+		const pane: HostPane = { host: host, pane: r.id as PaneId };
 		if (r.kind == RowKind.Pane && e.button == MIDDLE_BUTTON) {
-			props.onClosePane(r.host, r.id);
+			h.run({ kind: AppCommandKind.ClosePane, pane: pane });
 			return;
 		}
 		if (e.button != LEFT_BUTTON) { return; }
 		match (r.kind) {
-			RowKind.Host => props.onHost(r.host),
-			RowKind.Tab => props.onSelectTab(r.host, r.id),
-			RowKind.Pane => props.onFocusPane(r.host, r.id),
+			RowKind.Host => {
+				h.run({ kind: AppCommandKind.NewTab, host: host });
+			},
+			RowKind.Tab => {
+				h.run({
+					kind: AppCommandKind.SelectTab,
+					tab: { host: host, tab: r.id as TabId },
+				});
+			},
+			RowKind.Pane => {
+				h.run({ kind: AppCommandKind.FocusPane, pane: pane });
+			},
 		};
 	};
 	const row = (item: Accessor<SidebarRow>, index: Accessor<number>): NeonNode =>
@@ -191,15 +175,15 @@ export function Sidebar(props: {
 				height: m.rowHeight(),
 				paddingLeft: item().indent * m.cellWidth(),
 				backgroundColor: item().role == RowRole.Selected
-					? props.accent()
-					: props.background(),
+					? h.theme().accent
+					: h.theme().background,
 			}}
 			onPointerDown={(e: NeonEvent): void => { pressed(item(), e); }}>
 			<CellText
 				metrics={m}
 				spans={[
 					{ text: item().text, style: { color: colorOf(item().role) } },
-					{ text: item().detail, style: { color: props.dim() } },
+					{ text: item().detail, style: { color: h.theme().dim } },
 				]}
 				widths={[]}
 			/>
@@ -209,13 +193,13 @@ export function Sidebar(props: {
 			flexDirection: "column",
 			flexGrow: 0,
 			flexShrink: 0,
-			flexBasis: props.cols() * m.cellWidth(),
-			width: props.cols() * m.cellWidth(),
+			flexBasis: h.sidebarCols() * m.cellWidth(),
+			width: h.sidebarCols() * m.cellWidth(),
 			overflow: "hidden",
-			backgroundColor: props.background(),
+			backgroundColor: h.theme().background,
 		}}>
 		<ForKeyedBy
-			each={sidebarRows(props.hosts(), props.cols())}
+			each={sidebarRows(h.hosts(), h.sidebarCols())}
 			keyed={(r: SidebarRow): int64 => r.key}
 			usesIndex={false}>
 			{row}

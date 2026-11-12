@@ -24,7 +24,8 @@ import {
 	failed,
 	refresh,
 } from "./paneModel";
-import { Action } from "../../../../input/bindings";
+import { Action, actionNamed, actionNames } from "../../../../input/bindings";
+import { commandOf } from "../../../../command/command";
 import { HookPane, KeyAnswer, UNHANDLED } from "../../../../config/hooks";
 import { KeyEvent, NO_MODS, modSet } from "../../../../keys/keys";
 import { OPEN_MOD } from "../../../../input/pointer";
@@ -538,6 +539,23 @@ test "a config change applies live except the shell it starts, which asks for a 
 			onConfig({ outcome: ConfigOutcome.Refused, error: "syntax error" });
 			assert m.notice.text == "config.ms: syntax error";
 		}
+	}).ok;
+}
+
+test "every named app command reaches the window through the pane" {
+	assert onFresh("", (t: Term, sink: Sink): void => {
+		const calls = noCalls();
+		const m = paneOf(t, calls);
+		let expected = "";
+		for (const name of actionNames().split(", ")) {
+			const action = actionNamed(name);
+			if (action === null || commandOf(action) === null) { continue; }
+			m.hosted(action);
+			expected += `${action.toString()} `;
+		}
+		assert expected != "";
+		assert calls.actions == expected, calls.actions;
+		assert calls.fatal == "" && m.notice.text == "";
 	}).ok;
 }
 

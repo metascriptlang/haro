@@ -1,5 +1,6 @@
 import { KeyEvent, KeyMod } from "../keys/keys";
 import { Action, Keybind, bindFor, resolve } from "../input/bindings";
+import { commandOf } from "../command/command";
 import { clear } from "../input/pointer";
 import { ROWS_PER_NOTCH } from "../input/wheel";
 import {
@@ -39,6 +40,11 @@ export function act(
 	}
 	const vt = t.vtOf();
 	if (vt === null) { return Result.ok(false); }
+	if (commandOf(action) !== null ||
+		action == Action.OpenConfig || action == Action.ReloadConfig) {
+		c.asks.actions.push(action);
+		return Result.ok(true);
+	}
 	match (action) {
 		Action.SendText => {
 			try t.sendText(text);
@@ -48,47 +54,6 @@ export function act(
 		Action.Copy => { return c.copySelection(t); },
 		Action.Paste => { c.pasteFrom(); },
 		Action.SelectAll => { try c.selectAll(vt); },
-		Action.IncreaseFontSize |
-		Action.DecreaseFontSize |
-		Action.ResetFontSize |
-		Action.OpenConfig |
-		Action.ReloadConfig |
-		Action.SplitRight |
-		Action.SplitDown |
-		Action.ClosePane |
-		Action.FocusPaneLeft |
-		Action.FocusPaneRight |
-		Action.FocusPaneUp |
-		Action.FocusPaneDown |
-		Action.FocusPanePrevious |
-		Action.FocusPaneNext |
-		Action.ResizePaneLeft |
-		Action.ResizePaneRight |
-		Action.ResizePaneUp |
-		Action.ResizePaneDown |
-		Action.TogglePaneZoom |
-		Action.NewTab |
-		Action.CloseTab |
-		Action.PreviousTab |
-		Action.NextTab |
-		Action.GotoTab1 |
-		Action.GotoTab2 |
-		Action.GotoTab3 |
-		Action.GotoTab4 |
-		Action.GotoTab5 |
-		Action.GotoTab6 |
-		Action.GotoTab7 |
-		Action.GotoTab8 |
-		Action.GotoTab9 |
-		Action.MoveTabLeft |
-		Action.MoveTabRight |
-		Action.RenameTab |
-		Action.ToggleSidebar |
-		Action.NewTabOnHost |
-		Action.AddRemoteHost |
-		Action.RemoveRemoteHost => {
-			c.asks.actions.push(action);
-		},
 		Action.ClearScrollback => {
 			if (!(try t.clearScreen())) { return Result.ok(false); }
 			try c.pointer.clear(vt);
@@ -101,6 +66,7 @@ export function act(
 		Action.LineDown => { vt.scrollLines(KEYBOARD_ROWS); },
 		Action.Top => { vt.scrollTop(); },
 		Action.Bottom => { vt.scrollBottom(); },
+		_ => { throw new Error(`no keyboard action for ${action.toString()}`); },
 	}
 	return Result.ok(true);
 }

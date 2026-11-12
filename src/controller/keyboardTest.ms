@@ -7,9 +7,12 @@ const SUPER = modSet(KeyMod.Super);
 import { selected } from "../input/pointer";
 import { Term, releaseHeldKey, sendKey } from "./term";
 import { Controls, holding } from "./controls";
-import { closeKey, closeWindow, keyDown, keyUp } from "./keyboard";
+import { act, closeKey, closeWindow, keyDown, keyUp } from "./keyboard";
+import { commandOf } from "../command/command";
 import { Warning } from "../input/paste";
-import { APP_MODS, Action, CLIPBOARD_MODS, Keybind, Screen } from "../input/bindings";
+import {
+	APP_MODS, Action, CLIPBOARD_MODS, Keybind, Screen, actionNamed, actionNames,
+} from "../input/bindings";
 import {
 	Board,
 	Sink,
@@ -475,6 +478,24 @@ test "clear scrollback on the alternate screen does nothing and leaves the key t
 		const clip = boardOf("");
 		assert !handled(settled(clip, c, t, c.keyDown(t, key("KeyK", CLIPBOARD_MODS))));
 		assert screenText(t, c, clip).includes("full screen");
+	}).ok;
+}
+
+test "every named app command is handed to the window once and unchanged" {
+	assert onTerm("ready", (t: Term, sink: Sink): void => {
+		const c = Controls.open();
+		let count: int32 = 0;
+		for (const name of actionNames().split(", ")) {
+			const action = actionNamed(name);
+			if (action === null || commandOf(action) === null) { continue; }
+			assert handled(c.act(t, action));
+			const asks = c.takeAsks();
+			assert asks.actions.length == 1, name;
+			assert asks.actions[0] == action, name;
+			count += 1;
+		}
+		assert count > 0;
+		assert sink.sent == "";
 	}).ok;
 }
 

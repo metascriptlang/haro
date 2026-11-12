@@ -9,6 +9,7 @@ import { Config } from "../../../../config/config";
 import { HookPane, KeyAnswer } from "../../../../config/hooks";
 import { KeyEvent } from "../../../../keys/keys";
 import { Action, actionNamed } from "../../../../input/bindings";
+import { commandOf } from "../../../../command/command";
 import { View, fitRows, hexOf, paint, repaintCursor } from "../../../frame";
 import { FrameRows } from "../../../../controller/rows";
 import { Stats, mark, noteApplied, noteKey } from "../../../stats";
@@ -284,46 +285,13 @@ function answerAsks(this m: PaneModel, asks: Asks): void {
 }
 
 export function hosted(this m: PaneModel, action: Action): void {
+	if (commandOf(action) !== null) {
+		m.desktop.windowAction(action);
+		return;
+	}
 	match (action) {
 		Action.OpenConfig => { m.desktop.openConfig(); },
 		Action.ReloadConfig => { m.desktop.reloadConfig(); },
-		Action.IncreaseFontSize |
-		Action.DecreaseFontSize |
-		Action.ResetFontSize |
-		Action.SplitRight |
-		Action.SplitDown |
-		Action.ClosePane |
-		Action.FocusPaneLeft |
-		Action.FocusPaneRight |
-		Action.FocusPaneUp |
-		Action.FocusPaneDown |
-		Action.FocusPanePrevious |
-		Action.FocusPaneNext |
-		Action.ResizePaneLeft |
-		Action.ResizePaneRight |
-		Action.ResizePaneUp |
-		Action.ResizePaneDown |
-		Action.TogglePaneZoom |
-		Action.NewTab |
-		Action.CloseTab |
-		Action.PreviousTab |
-		Action.NextTab |
-		Action.GotoTab1 |
-		Action.GotoTab2 |
-		Action.GotoTab3 |
-		Action.GotoTab4 |
-		Action.GotoTab5 |
-		Action.GotoTab6 |
-		Action.GotoTab7 |
-		Action.GotoTab8 |
-		Action.GotoTab9 |
-		Action.MoveTabLeft |
-		Action.MoveTabRight |
-		Action.RenameTab |
-		Action.ToggleSidebar |
-		Action.NewTabOnHost |
-		Action.AddRemoteHost |
-		Action.RemoveRemoteHost => { m.desktop.windowAction(action); },
 		_ => { m.failed(Where.Key, `the window does not run ${action.toString()}`); },
 	}
 }

@@ -1,0 +1,126 @@
+import { Action } from "../input/bindings";
+import { Axis, PaneId } from "../workspace/tree";
+import { Direction } from "../workspace/workspace";
+import { HostId, HostPane, HostTab } from "../workspace/hosted";
+
+export enum FontChange {
+	Increase,
+	Decrease,
+	Reset,
+}
+
+export enum AppCommandKind {
+	FontSize,
+	SplitPane,
+	ClosePane,
+	FocusPane,
+	FocusDirection,
+	CyclePane,
+	ResizePane,
+	ZoomPane,
+	MoveDivider,
+	NewTab,
+	CloseTab,
+	SelectTab,
+	GotoTab,
+	CycleTab,
+	MoveTab,
+	RenameTab,
+	ToggleSidebar,
+	PickHost,
+	AddHost,
+	RemoveHost,
+}
+
+export struct AppCommand = match (kind: AppCommandKind) {
+	AppCommandKind.FontSize => { change: FontChange },
+	AppCommandKind.SplitPane => { axis: Axis },
+	AppCommandKind.ClosePane => { pane: HostPane | null },
+	AppCommandKind.FocusPane => { pane: HostPane },
+	AppCommandKind.FocusDirection => { direction: Direction },
+	AppCommandKind.CyclePane => { by: int32 },
+	AppCommandKind.ResizePane => { direction: Direction },
+	AppCommandKind.ZoomPane => {},
+	AppCommandKind.MoveDivider => { host: HostId, pane: PaneId, axis: Axis, by: int32 },
+	AppCommandKind.NewTab => { host: HostId | null },
+	AppCommandKind.CloseTab => {},
+	AppCommandKind.SelectTab => { tab: HostTab },
+	AppCommandKind.GotoTab => { index: int32 },
+	AppCommandKind.CycleTab => { by: int32 },
+	AppCommandKind.MoveTab => { by: int32 },
+	AppCommandKind.RenameTab => {},
+	AppCommandKind.ToggleSidebar => {},
+	AppCommandKind.PickHost => {},
+	AppCommandKind.AddHost => {},
+	AppCommandKind.RemoveHost => {},
+};
+
+export function commandOf(action: Action): AppCommand | null {
+	match (action) {
+		Action.IncreaseFontSize => { return { kind: AppCommandKind.FontSize, change: FontChange.Increase }; },
+		Action.DecreaseFontSize => { return { kind: AppCommandKind.FontSize, change: FontChange.Decrease }; },
+		Action.ResetFontSize => { return { kind: AppCommandKind.FontSize, change: FontChange.Reset }; },
+		Action.SplitRight => { return { kind: AppCommandKind.SplitPane, axis: Axis.SideBySide }; },
+		Action.SplitDown => { return { kind: AppCommandKind.SplitPane, axis: Axis.Stacked }; },
+		Action.ClosePane => { return { kind: AppCommandKind.ClosePane, pane: null }; },
+		Action.FocusPaneLeft => { return { kind: AppCommandKind.FocusDirection, direction: Direction.Left }; },
+		Action.FocusPaneRight => { return { kind: AppCommandKind.FocusDirection, direction: Direction.Right }; },
+		Action.FocusPaneUp => { return { kind: AppCommandKind.FocusDirection, direction: Direction.Up }; },
+		Action.FocusPaneDown => { return { kind: AppCommandKind.FocusDirection, direction: Direction.Down }; },
+		Action.FocusPanePrevious => { return { kind: AppCommandKind.CyclePane, by: -1 }; },
+		Action.FocusPaneNext => { return { kind: AppCommandKind.CyclePane, by: 1 }; },
+		Action.ResizePaneLeft => { return { kind: AppCommandKind.ResizePane, direction: Direction.Left }; },
+		Action.ResizePaneRight => { return { kind: AppCommandKind.ResizePane, direction: Direction.Right }; },
+		Action.ResizePaneUp => { return { kind: AppCommandKind.ResizePane, direction: Direction.Up }; },
+		Action.ResizePaneDown => { return { kind: AppCommandKind.ResizePane, direction: Direction.Down }; },
+		Action.TogglePaneZoom => { return { kind: AppCommandKind.ZoomPane }; },
+		Action.NewTab => { return { kind: AppCommandKind.NewTab, host: null }; },
+		Action.CloseTab => { return { kind: AppCommandKind.CloseTab }; },
+		Action.PreviousTab => { return { kind: AppCommandKind.CycleTab, by: -1 }; },
+		Action.NextTab => { return { kind: AppCommandKind.CycleTab, by: 1 }; },
+		Action.GotoTab1 => { return { kind: AppCommandKind.GotoTab, index: 0 }; },
+		Action.GotoTab2 => { return { kind: AppCommandKind.GotoTab, index: 1 }; },
+		Action.GotoTab3 => { return { kind: AppCommandKind.GotoTab, index: 2 }; },
+		Action.GotoTab4 => { return { kind: AppCommandKind.GotoTab, index: 3 }; },
+		Action.GotoTab5 => { return { kind: AppCommandKind.GotoTab, index: 4 }; },
+		Action.GotoTab6 => { return { kind: AppCommandKind.GotoTab, index: 5 }; },
+		Action.GotoTab7 => { return { kind: AppCommandKind.GotoTab, index: 6 }; },
+		Action.GotoTab8 => { return { kind: AppCommandKind.GotoTab, index: 7 }; },
+		Action.GotoTab9 => { return { kind: AppCommandKind.GotoTab, index: 8 }; },
+		Action.MoveTabLeft => { return { kind: AppCommandKind.MoveTab, by: -1 }; },
+		Action.MoveTabRight => { return { kind: AppCommandKind.MoveTab, by: 1 }; },
+		Action.RenameTab => { return { kind: AppCommandKind.RenameTab }; },
+		Action.ToggleSidebar => { return { kind: AppCommandKind.ToggleSidebar }; },
+		Action.NewTabOnHost => { return { kind: AppCommandKind.PickHost }; },
+		Action.AddRemoteHost => { return { kind: AppCommandKind.AddHost }; },
+		Action.RemoveRemoteHost => { return { kind: AppCommandKind.RemoveHost }; },
+		Action.SendText |
+		Action.CloseWindow |
+		Action.Copy |
+		Action.Paste |
+		Action.SelectAll |
+		Action.ClearScrollback |
+		Action.LineUp |
+		Action.LineDown |
+		Action.PageUp |
+		Action.PageDown |
+		Action.Top |
+		Action.Bottom |
+		Action.PromptUp |
+		Action.PromptDown |
+		Action.OpenConfig |
+		Action.ReloadConfig => { return null; },
+	}
+}
+
+test "the ninth tab key goes to the tab at index 8" {
+	const c = commandOf(Action.GotoTab9);
+	assert c !== null;
+	if (c !== null && c.kind == AppCommandKind.GotoTab) { assert c.index == 8; } else { assert false; }
+}
+
+test "an action the pane runs itself is no app command" {
+	assert commandOf(Action.Copy) === null;
+	assert commandOf(Action.PageUp) === null;
+	assert commandOf(Action.SendText) === null;
+}

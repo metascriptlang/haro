@@ -2,10 +2,22 @@ import { cwd } from "std/process";
 when (!macos) {
 	import { env } from "std/process";
 }
-import { homeDir } from "std/os";
+import { homeDir, tmpDir } from "std/os";
 import { hash } from "std/hash";
-import { changeStamp, ensureDir, exists, readDir, readFile, remove, rename, writeFile } from "std/fs";
-import { dirname, isAbsolute, relative } from "std/fs/path";
+import {
+	changeStamp,
+	ensureDir,
+	exists,
+	mkdirExclusive,
+	readDir,
+	readFile,
+	realpath,
+	remove,
+	removeAll,
+	rename,
+	writeFile,
+} from "std/fs";
+import { dirname, isAbsolute, relative, resolve } from "std/fs/path";
 import { Config, DividerStyle, PaneCwd, SidebarSide, defaults, parse } from "./config";
 import { Predicting } from "../controller/predict";
 import { Action } from "../input/bindings";
@@ -235,6 +247,26 @@ export function configStamp(path: string, api: string): Result<string, string> {
 	try stampsUnder(dirname(path), 0, stampOf, stamps);
 	try stampsUnder(api, 0, contentStampOf, stamps);
 	return Result.ok(stamps.join("|"));
+}
+
+export function checkConfig(
+	path: string,
+	api: string,
+	metascript: string,
+): Result<void, string> {
+	if (!exists(path)) { return Result.err(`config does not exist: ${path}`); }
+	const dir = `${tmpDir().replaceAll("\\", "/")}/haro-config-check-` +
+		`${Date.now()}-${performance.now()}`;
+	if (!mkdirExclusive(dir).ok) { return Result.err(`cannot create ${dir}`); }
+	try {
+		const scratch = realpath(dir);
+		if (scratch == "") { return Result.err(`cannot resolve ${dir}`); }
+		const evaluated = try evaluate(resolve(path, cwd()), scratch, api, metascript);
+		const _config = try parse(evaluated.json);
+		return Result.ok(null);
+	} finally {
+		const _removed = removeAll(dir);
+	}
 }
 
 export function load(path: string, api: string, metascript: string): Result<Loaded, string> {

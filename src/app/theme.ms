@@ -1,5 +1,5 @@
 import { Style } from "../../../neon/src/render/style";
-import { Rgb } from "../vt/vt";
+import { Rgb } from "../vt/color";
 
 export const CURSOR_TEXT: Rgb | null = null;
 export const GLITCH_RED: Rgb = { r: 255, g: 40, b: 90 };

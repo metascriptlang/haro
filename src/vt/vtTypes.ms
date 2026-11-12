@@ -1,6 +1,8 @@
 import { GhosttyMouseEncoder, GhosttyMouseEvent } from "../../vendor/ghostty/include/ghostty/vt.h";
 import { KeyMod } from "../keys/keys";
 import { RowSpan } from "../select/select";
+import { Rgb } from "./color";
+export { Rgb } from "./color";
 
 export enum VtError {
 	CreateFailed,
@@ -38,8 +40,6 @@ export interface Mouse {
 	stale: boolean;
 	geometry: MouseGeometry | null;
 }
-
-export struct Rgb { r: uint8; g: uint8; b: uint8; }
 
 export enum CellFlag {
 	Bold,

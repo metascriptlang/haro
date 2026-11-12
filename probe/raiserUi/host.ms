@@ -6,7 +6,7 @@ import { createSignal, Setter } from "../../../neon/src/core/signal";
 import { createRoot } from "../../../neon/src/core/owner";
 import { Dispose } from "../../../neon/src/core/types";
 import { flush } from "../../../neon/src/core/runtime";
-import { createVoidHostWith, VoidHost } from "../../../neon/src/platform/void/host";
+import { createVoidHostWith } from "../../../neon/src/platform/void/host";
 import { DevNode } from "../../../neon/src/devtools/driver";
 import { Scene2D } from "../../../void/src/void2d/node";
 import { create } from "../../../void/src/void2d/scene";
@@ -17,11 +17,12 @@ import { env, exit } from "std/process";
 import {
 	createInterpreter, evalModule, selectRoutine, callRoutine, implementRoutine, unboxValue,
 	RaiserValue, RaiserValueKind, RaiserHostValue, Interpreter, Routine,
-	boxInt, boxFloat, boxVoid, unboxInt, unboxString, hostValue,
+	boxInt, boxFloat, boxBool, boxVoid, unboxInt, unboxString, hostValue,
 } from "../../../../.metascript/src/embed/index";
 import { applyProjectConfig } from "../../../../.metascript/src/compiler/options";
 import { Panel } from "./panel";
 
+const PRESSES = 20;
 const STYLE_FIELDS = ["width", "height", "flexDirection", "backgroundColor", "flexGrow", "padding", "gap", "color"];
 
 const font = addFont("assets/JetBrainsMonoNL-Regular.ttf");
@@ -95,7 +96,10 @@ function implement(): void {
 			const i = interp;
 			const d = dispatch;
 			if (i === null || d === null) { return; }
-			const got = callRoutine(i, d, [hostValue(boxInt(handler)), hostValue(boxFloat(e.x)), hostValue(boxFloat(e.y))]);
+			const got = callRoutine(i, d, [
+				hostValue(boxInt(handler)), hostValue(boxFloat(e.x)), hostValue(boxFloat(e.y)), hostValue(boxFloat(e.timeStamp)),
+				hostValue(boxFloat(e.button)), hostValue(boxBool(e.pressed)), hostValue(boxBool(e.pointerOrigin)),
+			]);
 			if (!got.ok && failures++ < 3) { console.log(`dispatch of ${name} (handler ${handler}, event type ${e.type}) failed: ${got.error}`); }
 		});
 		return boxVoid();
@@ -197,12 +201,12 @@ console.log(shown(vh.snapshot(), 0));
 
 calls = 0;
 const t6 = performance.now();
-for (let i = 0; i < 1000; i++) { press(40.0, 60.0); }
+for (let i = 0; i < PRESSES; i++) { press(40.0, 60.0); }
 const t7 = performance.now();
 const t8 = performance.now();
-for (let i = 0; i < 1000; i++) { press(40.0, 20.0); }
+for (let i = 0; i < PRESSES; i++) { press(40.0, 20.0); }
 const t9 = performance.now();
-console.log(`press+update: raiser ${((t7 - t6)).toFixed(1)} us (${calls / 1000} host calls each), native ${((t9 - t8)).toFixed(1)} us`);
+console.log(`press+update: raiser ${((t7 - t6) / PRESSES * 1000.0).toFixed(1)} us (${calls / PRESSES} host calls each, ${failures} failed dispatches so far), native ${((t9 - t8) / PRESSES * 1000.0).toFixed(1)} us`);
 
 const d = disposeNative;
 if (d !== null) { d(); }

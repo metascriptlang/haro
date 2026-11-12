@@ -19,7 +19,7 @@ export function unmount(): void {
 	dispose = null;
 }
 
-export function dispatch(handler: int32, x: number, y: number): void {
-	fire(handler, x, y);
+export function dispatch(handler: int32, x: number, y: number, timeStamp: number, button: number, pressed: boolean, pointerOrigin: boolean): void {
+	fire(handler, x, y, timeStamp, button, pressed, pointerOrigin);
 	flush();
 }

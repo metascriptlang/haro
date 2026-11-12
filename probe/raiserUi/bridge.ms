@@ -50,10 +50,14 @@ function idOf(node: HostNode | null): int32 {
 	return node === null ? -1 : (node as unknown as Remote).id;
 }
 
-export function fire(handler: int32, x: number, y: number): void {
+export function fire(handler: int32, x: number, y: number, timeStamp: number, button: number, pressed: boolean, pointerOrigin: boolean): void {
 	const e = neonEvent(eventType(handlerNames[handler]));
 	e.x = x;
 	e.y = y;
+	e.timeStamp = timeStamp;
+	e.button = button;
+	e.pressed = pressed;
+	e.pointerOrigin = pointerOrigin;
 	handlers[handler](e);
 }
 

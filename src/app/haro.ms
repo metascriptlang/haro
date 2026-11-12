@@ -41,6 +41,8 @@ import { Config } from "../config/config";
 import { CommandDone } from "../vt/vt";
 import { KeyEvent, OptionAsAlt } from "../keys/keys";
 import { cacheDir, configPath } from "../config/source";
+import { commandHelp } from "../command/cli";
+import { ToolKind, parseTool, toolHelp } from "../command/frontDoor";
 import {
 	HookPane,
 	Hooks,
@@ -52,6 +54,7 @@ import {
 } from "../config/hooks";
 import {
 	ConfigWatch,
+	check,
 	forFile,
 	readConfig,
 	reloadNow,
@@ -621,6 +624,34 @@ async function runSmokeHosts(): Promise<int32> {
 }
 
 async function main(): Promise<int32> {
+	const parsed = parseTool(argv.slice(1));
+	if (!parsed.ok) {
+		console.error(`haro: ${parsed.error}`);
+		return 1;
+	}
+	const tool = parsed.value;
+	if (tool !== null) {
+		match (tool.kind) {
+			ToolKind.Help => {
+				console.log(toolHelp());
+				return 0;
+			}
+			ToolKind.Commands => {
+				console.log(commandHelp());
+				return 0;
+			}
+			ToolKind.Check => {
+				const probe = ConfigWatch.forFile(tool.file ?? configPath());
+				const checked = probe.check();
+				if (!checked.ok) {
+					console.error(`haro: ${checked.error}`);
+					return 1;
+				}
+				console.log(`haro: ${probe.file}: config is valid`);
+				return 0;
+			}
+		}
+	}
 	stats.mark("main", Date.now());
 	config.readConfig();
 	stats.mark("config", Date.now());

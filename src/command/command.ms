@@ -30,6 +30,11 @@ export enum AppCommandKind {
 	PickHost,
 	AddHost,
 	RemoveHost,
+	ChooseHost,
+	SubmitHost,
+	DismissHostDialog,
+	ConfirmClose,
+	CancelClose,
 }
 
 export struct AppCommand = match (kind: AppCommandKind) {
@@ -53,6 +58,11 @@ export struct AppCommand = match (kind: AppCommandKind) {
 	AppCommandKind.PickHost => {},
 	AppCommandKind.AddHost => {},
 	AppCommandKind.RemoveHost => {},
+	AppCommandKind.ChooseHost => { host: HostId },
+	AppCommandKind.SubmitHost => { label: string, address: string },
+	AppCommandKind.DismissHostDialog => {},
+	AppCommandKind.ConfirmClose => {},
+	AppCommandKind.CancelClose => {},
 };
 
 export function commandOf(action: Action): AppCommand | null {
@@ -123,4 +133,23 @@ test "an action the pane runs itself is no app command" {
 	assert commandOf(Action.Copy) === null;
 	assert commandOf(Action.PageUp) === null;
 	assert commandOf(Action.SendText) === null;
+}
+
+test "host dialog commands keep the submitted fields and the chosen host" {
+	const submit: AppCommand = {
+		kind: AppCommandKind.SubmitHost,
+		label: "build",
+		address: "user@build",
+	};
+	assert submit.kind == AppCommandKind.SubmitHost;
+	if (submit.kind == AppCommandKind.SubmitHost) {
+		assert submit.label == "build" && submit.address == "user@build";
+	}
+	const chosen: AppCommand = {
+		kind: AppCommandKind.ChooseHost, host: 7 as HostId,
+	};
+	assert chosen.kind == AppCommandKind.ChooseHost;
+	if (chosen.kind == AppCommandKind.ChooseHost) {
+		assert chosen.host == (7 as HostId);
+	}
 }

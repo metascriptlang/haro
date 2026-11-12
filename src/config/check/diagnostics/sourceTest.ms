@@ -42,4 +42,3 @@ test "checkConfig preserves available syntax type and unknown-field diagnostic l
 	}
 	assert scratchEntries() == scratch;
 }
-

@@ -101,4 +101,3 @@ test "checkConfig freshly reads imported settings on every check" {
 	assert writeFile(`${dir}/settings.ms`, "export const size = 14;\n").ok;
 	assert checkConfig(path, API, METASCRIPT).ok;
 }
-

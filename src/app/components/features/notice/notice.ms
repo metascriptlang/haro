@@ -1,12 +1,13 @@
 import { Accessor, Setter, createSignal } from "../../../../../../neon/src/core/signal";
 import { List, createList } from "../../../../../../neon/src/core/list";
-import { ForList, Show } from "../../../../../../neon/src/macros/ui/flow";
+import { For, Show } from "../../../../../../neon/src/macros/ui/flow";
 import { NeonNode } from "../../../../../../neon/src/render/node";
 import { NeonEvent } from "../../../../../../neon/src/render/event";
 import { View } from "../../../../../../neon/src/components/primitives";
-import { visible } from "../../../../input/paste";
-import { NOTICE_BACKGROUND, NOTICE_PADDING, NOTICE_RADIUS, NOTICE_STYLE } from "../../../theme";
-import { CellMetrics, CellText } from "../../ui/cellText";
+import {
+	AppCommandKind, CellText, HaroSurface, HostPane, NoticeView,
+	NOTICE_BACKGROUND, NOTICE_PADDING, NOTICE_RADIUS, NOTICE_STYLE, visible,
+} from "../../../../surface/surface";
 
 const FALLBACK_COLS: int32 = 80;
 
@@ -54,28 +55,32 @@ export function dismissNotice(this n: NoticeModel): void {
 	n.showNotice("", FALLBACK_COLS);
 }
 
-export function Notice(props: {
-	model: NoticeModel;
-	metrics: CellMetrics;
-	inset: Accessor<number>;
-}): NeonNode {
-	const n = props.model;
-	const m = props.metrics;
+export function noticeView(this n: NoticeModel): NoticeView {
+	const rows = n.rows.read();
+	return { shown: n.shown(), rows: rows.slice(0, rows.length) };
+}
+
+export function Notice(props: { haro: HaroSurface; pane: HostPane }): NeonNode {
+	const h = props.haro;
+	const n = (): NoticeView | null => h.notice(props.pane);
+	const m = h.metrics;
 	const row = (item: Accessor<string>): NeonNode =>
 		<CellText metrics={m} spans={[{ text: item(), style: NOTICE_STYLE }]} widths={[]} />;
-	return <Show when={n.shown()}>
+	return <Show when={n()?.shown ?? false}>
 		<View
 			style={{
 				position: "absolute",
-				left: props.inset(),
-				right: props.inset(),
-				top: props.inset(),
+				left: 0,
+				right: 0,
+				top: 0,
 				padding: NOTICE_PADDING,
 				backgroundColor: NOTICE_BACKGROUND,
 				borderRadius: NOTICE_RADIUS,
 			}}
-			onPointerDown={(e: NeonEvent): void => { n.dismissNotice(); }}>
-			<ForList each={n.rows}>{row}</ForList>
+			onPointerDown={(e: NeonEvent): void => {
+				h.run({ kind: AppCommandKind.DismissNotice, pane: props.pane });
+			}}>
+			<For each={n()?.rows ?? []} keyed={false}>{row}</For>
 		</View>
 	</Show>;
 }

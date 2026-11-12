@@ -75,6 +75,7 @@ import {
 	DividerStyle,
 	FrameLayout,
 	frameOf,
+	frameLayoutView,
 	paneBox,
 } from "./components/features/workspace/frameLayout";
 import {
@@ -82,7 +83,11 @@ import {
 	FrameLook,
 } from "./components/features/workspace/paneFrame";
 import {
+	ClosePrompt,
+	FrameView,
 	HaroSurface,
+	HostDialogView,
+	NoticeView,
 	SidebarHost,
 	SidebarPane,
 	SidebarTab,
@@ -95,6 +100,7 @@ import {
 	ConfirmModel,
 	ask,
 	closeNeedsConfirm,
+	closePrompt,
 	dismiss,
 	open,
 } from "./components/features/confirm/confirmClose";
@@ -105,10 +111,13 @@ import {
 	askAdd,
 	askForget,
 	askPick,
+	hostDialogView,
 	open,
 	shut,
+	steppedPick,
 	visible,
 } from "./components/features/hosts/hostDialog";
+import { dismissNotice, noticeView } from "./components/features/notice/notice";
 
 const START_COLS: int32 = 80;
 const START_ROWS: int32 = 24;
@@ -1310,6 +1319,22 @@ export function run(this v: WorkspaceView, c: AppCommand): void {
 			if (v.confirm.visible()) { v.confirmed(); }
 		},
 		AppCommandKind.CancelClose => { v.cancelled(); },
+		AppCommandKind.StepHostChoice => {
+			const d = v.hostDialog;
+			if (d.ask() == HostAsk.Pick || d.ask() == HostAsk.Forget) {
+				d.setPicked(steppedPick(d.picked(), c.by, d.choices().length as int32));
+			}
+		},
+		AppCommandKind.EditHostLabel => {
+			if (v.hostDialog.ask() == HostAsk.Add) { v.hostDialog.setLabel(c.label); }
+		},
+		AppCommandKind.EditHostAddress => {
+			if (v.hostDialog.ask() == HostAsk.Add) { v.hostDialog.setAddress(c.address); }
+		},
+		AppCommandKind.DismissNotice => {
+			const p = v.paneAt(c.pane);
+			if (p !== null) { p.model.notice.dismissNotice(); }
+		},
 	}
 }
 
@@ -1318,6 +1343,15 @@ export function surface(this v: WorkspaceView): HaroSurface {
 		hosts: v.tabs,
 		sidebarCols: accessor((): int32 => v.chrome().sidebarCols),
 		metrics: v.font.metrics,
+		frame: accessor((): FrameView => ({
+			host: v.shown(), layout: v.layout().frameLayoutView(), look: { ...v.look() }, inset: v.inset(),
+		})),
+		closePrompt: accessor((): ClosePrompt => v.confirm.closePrompt()),
+		hostDialog: accessor((): HostDialogView => v.hostDialog.hostDialogView()),
+		notice: (at: HostPane): NoticeView | null => {
+			const p = v.paneAt(at);
+			return p === null ? null : p.model.notice.noticeView();
+		},
 		theme: accessor((): ViewTheme => {
 			const c = v.chrome();
 			return {

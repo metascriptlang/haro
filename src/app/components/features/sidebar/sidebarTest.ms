@@ -24,6 +24,7 @@ import {
 	ViewTheme,
 } from "../../../../surface/surface";
 import { Sidebar } from "./sidebar";
+import { mockSurface } from "../../../surfaceTestSupport";
 
 interface Rig {
 	root: MockNode;
@@ -54,6 +55,7 @@ function rig(): Rig {
 	});
 	const commands: AppCommand[] = [];
 	const haro: HaroSurface = {
+		...mockSurface(),
 		hosts: hosts,
 		sidebarCols: cols,
 		theme: theme,

@@ -1,14 +1,13 @@
 import { NeonNode } from "../../../neon/src/render/node";
 import { NeonEvent } from "../../../neon/src/render/event";
 import { For, Show } from "../../../neon/src/macros/ui/flow";
-import { Accessor, untrack } from "../../../neon/src/core/signal";
+import { Accessor } from "../../../neon/src/core/signal";
 import { createEffect } from "../../../neon/src/core/effect";
 import { Cleanup } from "../../../neon/src/core/types";
 import { PixelRatio } from "../../../neon/src/api/pixelRatio";
 import { View, Void } from "../../../neon/src/components/primitives";
-import { Axis, PaneId, Placed } from "../workspace/tree";
+import { Placed } from "../workspace/tree";
 import { HostId, HostPane } from "../workspace/hosted";
-import { AppCommandKind } from "../command/command";
 import { Notice } from "./components/features/notice/notice";
 import { PasteDialog } from "./components/features/paste/pasteDialog";
 import { cancelDialog, confirmDialog } from "./components/features/terminal/paneEvents";
@@ -25,7 +24,6 @@ import {
 	laidOut,
 	paneAt,
 	relayout,
-	run,
 	surface,
 } from "./workspaceView";
 
@@ -56,7 +54,7 @@ function RunningPaneView(props: { view: WorkspaceView; at: HostPane }): NeonNode
 			onConfirm={(): void => { m.confirmDialog(); }}
 			onCancel={(): void => { m.cancelDialog(); }}
 		/>
-		<Notice model={m.notice} metrics={m.metrics} inset={0} />
+		<Notice haro={v.surface()} pane={props.at} />
 	</View>;
 }
 
@@ -65,21 +63,10 @@ function SidebarOf(props: { view: WorkspaceView }): NeonNode {
 	return <Sidebar haro={v.surface()} />;
 }
 
-function HostFrame(props: { view: WorkspaceView; host: HostId }): NeonNode {
+function HostFrame(props: { view: WorkspaceView }): NeonNode {
 	const v = props.view;
-	const host = props.host;
-	return <PaneFrame
-		layout={v.layout()}
-		metrics={v.font.metrics}
-		inset={v.inset()}
-		look={v.look()}
-		pane={(id: PaneId): NeonNode => <PaneView view={v} at={{ host: host, pane: id }} />}
-		onFocusPane={(id: PaneId): void => {
-			v.run({ kind: AppCommandKind.FocusPane, pane: { host: host, pane: id } });
-		}}
-		onMoveDivider={(before: PaneId, axis: Axis, by: int32): void => {
-			v.run({ kind: AppCommandKind.MoveDivider, host: host, pane: before, axis: axis, by: by });
-		}}
+	return <PaneFrame haro={v.surface()}
+		pane={(at: HostPane): NeonNode => <PaneView view={v} at={at} />}
 	/>;
 }
 
@@ -102,29 +89,14 @@ export function App(v: WorkspaceView): NeonNode {
 				style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}
 				onLayout={(e: NeonEvent): void => { v.laidOut(e); }}>
 				<For each={[v.shown()]} keyed={(h: HostId): number => h as int32}>
-					{(shown: Accessor<HostId>): NeonNode => <HostFrame view={v} host={untrack((): HostId => shown())} />}
+					{(shown: Accessor<HostId>): NeonNode => <HostFrame view={v} />}
 				</For>
 			</View>
 			<Show when={v.sidebarShown() && !v.chrome().sidebarLeft}>
 				<SidebarOf view={v} />
 			</Show>
 		</View>
-		<HostDialog
-			model={v.hostDialog}
-			metrics={v.font.metrics}
-			onPick={(id: int32): void => {
-				v.run({ kind: AppCommandKind.ChooseHost, host: id as HostId });
-			}}
-			onAdd={(label: string, address: string): void => {
-				v.run({ kind: AppCommandKind.SubmitHost, label: label, address: address });
-			}}
-			onClose={(): void => { v.run({ kind: AppCommandKind.DismissHostDialog }); }}
-		/>
-		<ConfirmClose
-			model={v.confirm}
-			metrics={v.font.metrics}
-			onConfirm={(): void => { v.run({ kind: AppCommandKind.ConfirmClose }); }}
-			onCancel={(): void => { v.run({ kind: AppCommandKind.CancelClose }); }}
-		/>
+		<HostDialog haro={v.surface()} />
+		<ConfirmClose haro={v.surface()} />
 	</Void>;
 }

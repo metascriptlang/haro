@@ -1,6 +1,7 @@
 import { removeAll } from "std/fs";
 import { join } from "std/fs/path";
 import { tmpDir } from "std/os";
+import { flush } from "../../../neon/src/core/runtime";
 import { CloseReason, Connection, connectToUnix, listenUnix } from "../server/transport";
 import { MAX_SCREEN_BYTES, Message, MessageKind, ScreenFormat, encode } from "../server/protocol";
 import { append } from "../pty/bytes";
@@ -666,10 +667,20 @@ test "the surface reads live queries and runs the same window dispatch" {
 	try {
 		const h = v.surface();
 		v.setChrome({ ...v.chrome(), sidebarCols: 31, accent: "#123456" });
+		flush();
 		assert h.sidebarCols() == 31;
 		assert h.theme().accent == "#123456";
+		assert h.frame().host == v.shown();
+		let frame = h.frame();
+		frame.look.divider = "changed";
+		assert v.look().divider != "changed";
+		const missing = { host: v.shown(), pane: 999 as PaneId };
+		assert h.notice(missing) === null;
+		h.run({ kind: AppCommandKind.DismissNotice, pane: missing });
+		assert h.notice(missing) === null;
 		const shown = v.sidebarShown();
 		h.run({ kind: AppCommandKind.ToggleSidebar });
+		flush();
 		assert v.sidebarShown() != shown;
 		v.run({ kind: AppCommandKind.ConfirmClose });
 		assert !v.quitting;
@@ -684,22 +695,44 @@ test "host dialog commands keep a rejected submission open and close a saved one
 	notes.book = freshPath() + ".hosts";
 	const v = WorkspaceView.open(hostOf(notes), defaults(), "", null, null, null);
 	try {
+		const h = v.surface();
 		v.run({ kind: AppCommandKind.AddHost });
-		assert v.hostDialog.ask() == HostAsk.Add;
+		flush();
+		assert h.hostDialog().ask == HostAsk.Add;
+		h.run({ kind: AppCommandKind.EditHostLabel, label: "draft" });
+		h.run({ kind: AppCommandKind.EditHostAddress, address: "user@draft" });
+		flush();
+		assert h.hostDialog().label == "draft" && h.hostDialog().address == "user@draft";
+		h.run({ kind: AppCommandKind.StepHostChoice, by: 1 });
+		assert h.hostDialog().picked == 0;
 		v.run({ kind: AppCommandKind.SubmitHost, label: "", address: "build" });
+		flush();
 		assert v.hostDialog.ask() == HostAsk.Add;
 		assert v.hostDialog.error() == "A host needs a label.";
 		v.run({
 			kind: AppCommandKind.SubmitHost, label: "build", address: freshPath(),
 		});
+		flush();
 		assert v.hostDialog.ask() == HostAsk.Closed;
 		assert v.hostDialog.error() == "";
+		h.run({ kind: AppCommandKind.EditHostLabel, label: "stale" });
+		assert h.hostDialog().label == "draft";
 		assert v.kept.length == 1 && v.kept[0].label == "build";
 		const kept = readKept(notes.book);
 		assert kept.ok && kept.value.length == 1;
 		v.run({ kind: AppCommandKind.PickHost });
+		flush();
 		assert v.hostDialog.ask() == HostAsk.Pick;
+		const count = h.hostDialog().choices.length as int32;
+		assert count > 1;
+		h.run({ kind: AppCommandKind.StepHostChoice, by: -1 });
+		flush();
+		assert h.hostDialog().picked == count - 1;
+		h.run({ kind: AppCommandKind.StepHostChoice, by: 1 });
+		flush();
+		assert h.hostDialog().picked == 0;
 		v.run({ kind: AppCommandKind.DismissHostDialog });
+		flush();
 		assert v.hostDialog.ask() == HostAsk.Closed;
 	} finally {
 		await v.quit();

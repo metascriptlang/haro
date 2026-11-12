@@ -1,31 +1,18 @@
 import { Accessor, Setter, createSignal } from "../../../../../../neon/src/core/signal";
 import { flush } from "../../../../../../neon/src/core/runtime";
 import { List, createList } from "../../../../../../neon/src/core/list";
-import { ForList, Show } from "../../../../../../neon/src/macros/ui/flow";
+import { For, Show } from "../../../../../../neon/src/macros/ui/flow";
 import { NeonNode } from "../../../../../../neon/src/render/node";
 import { NeonEvent, neonEvent } from "../../../../../../neon/src/render/event";
+import { TextSpan } from "../../../../../../neon/src/render/hostTypes";
 import { View, ViewHandle } from "../../../../../../neon/src/components/primitives";
-import { Line, Reply, Tone, replyToClose, visible, wrap } from "../../../../input/paste";
-import { modsOf } from "../../../../keys/keys";
 import {
-	ButtonLook,
-	DIALOG_BORDER,
-	DIALOG_CARD,
-	DIALOG_GAP,
-	DIALOG_PADDING,
-	PRIMARY_BUTTON,
-	SECONDARY_BUTTON,
-} from "../../../theme";
-import { Button } from "../../ui/button";
-import { CellMetrics, CellText } from "../../ui/cellText";
-import { ModalLayer } from "../../layout/modalLayer";
-import {
-	CLOSE_CANCEL,
-	CLOSE_CONFIRM,
-	ShownLine,
-	dialogCols,
-	fill,
-} from "../paste/pasteDialog";
+	AppCommandKind, Button, ButtonLook, CellText, ClosePrompt, HaroSurface,
+	Line, ModalLayer, Reply, ShownLine, Tone, CLOSE_CANCEL, CLOSE_CONFIRM,
+	DIALOG_BORDER, DIALOG_CARD, DIALOG_GAP, DIALOG_PADDING,
+	PRIMARY_BUTTON, SECONDARY_BUTTON, dialogCols, fill, modsOf,
+	replyToClose, visible, wrap,
+} from "../../../../surface/surface";
 
 export enum Closing {
 	Pane,
@@ -110,30 +97,32 @@ export function dismiss(this c: ConfirmModel): void {
 	c.setVisible(false);
 }
 
-export function ConfirmClose(props: {
-	model: ConfirmModel;
-	metrics: CellMetrics;
-	onConfirm: () => void;
-	onCancel: () => void;
-}): NeonNode {
-	const c = props.model;
-	const m = props.metrics;
-	const confirm = (): void => {
-		c.dismiss();
-		props.onConfirm();
+export function closePrompt(this c: ConfirmModel): ClosePrompt {
+	return {
+		visible: c.visible(), cols: c.cols(),
+		lines: c.lines.read().map((line: ShownLine): ShownLine => ({
+			spans: line.spans.map((span: TextSpan): TextSpan => {
+				const style = span.style;
+				return { text: span.text, style: style === null ? null : { ...style } };
+			}),
+		})),
 	};
-	const cancel = (): void => {
-		c.dismiss();
-		props.onCancel();
-	};
+}
+
+export function ConfirmClose(props: { haro: HaroSurface }): NeonNode {
+	const h = props.haro;
+	const c = h.closePrompt;
+	const m = h.metrics;
+	const confirm = (): void => { h.run({ kind: AppCommandKind.ConfirmClose }); };
+	const cancel = (): void => { h.run({ kind: AppCommandKind.CancelClose }); };
 	const row = (item: Accessor<ShownLine>): NeonNode =>
 		<CellText metrics={m} spans={item().spans} widths={[]} />;
-	return <Show when={c.visible()}>
+	return <Show when={c().visible}>
 		<ModalLayer>
 			<View
 				style={{
 					backgroundColor: DIALOG_CARD, padding: DIALOG_PADDING, gap: DIALOG_GAP,
-					width: (c.cols() as float64) * m.cellWidth() + 2 * DIALOG_PADDING + 2,
+					width: (c().cols as float64) * m.cellWidth() + 2 * DIALOG_PADDING + 2,
 					borderWidth: 1, borderColor: DIALOG_BORDER,
 				}}
 				focusable
@@ -145,7 +134,7 @@ export function ConfirmClose(props: {
 						Reply.Ignore => {},
 					}
 				}}>
-				<ForList each={c.lines}>{row}</ForList>
+				<For each={c().lines} keyed={false}>{row}</For>
 				<View style={{ flexDirection: "row", justifyContent: "flex-end", gap: DIALOG_GAP }}>
 					<Button look={SQUARE_SECONDARY} label={CLOSE_CANCEL} metrics={m} onPress={cancel} />
 					<Button look={SQUARE_PRIMARY} label={CLOSE_CONFIRM} metrics={m} onPress={confirm} />

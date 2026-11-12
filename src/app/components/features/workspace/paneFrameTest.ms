@@ -18,8 +18,11 @@ import {
 	apply,
 	create,
 } from "../../../../workspace/workspace";
-import { CellMetrics } from "../../ui/cellText";
-import { DividerStyle, FrameLayout, frameOf } from "./frameLayout";
+import {
+	AppCommand, AppCommandKind, CellMetrics, FrameView, HostId, HostPane,
+} from "../../../../surface/surface";
+import { mockSurface } from "../../../surfaceTestSupport";
+import { DividerStyle, FrameLayout, frameLayoutView, frameOf } from "./frameLayout";
 import { DEFAULT_FRAME_LOOK, FrameLook, PaneFrame } from "./paneFrame";
 
 const COLS: int32 = 81;
@@ -32,7 +35,9 @@ interface Rig {
 	vh: VoidHost;
 	w: Workspace;
 	setLayout: Setter<FrameLayout>;
+	setHost: Setter<HostId>;
 	log: string[];
+	built: HostPane[];
 }
 
 function must(w: Workspace, c: WorkspaceCommand): void {
@@ -61,13 +66,14 @@ function laidOutView(vh: VoidHost): void {
 	vh.layout((COLS as float64) * CELL as float32, (ROWS as float64) * ROW as float32);
 }
 
-function rigWith(divider: int32, look: FrameLook): Rig {
+function rigWith(divider: int32, look: FrameLook, deferLayout: boolean = false): Rig {
 	const created = Workspace.create(divider);
 	if (!created.ok) { throw new Error("divider refused"); }
 	const w = created.value;
 	must(w, { kind: CommandKind.NewTab });
 	must(w, { kind: CommandKind.Split, pane: 1 as PaneId, axis: Axis.SideBySide });
 	const [layout, setLayout] = createSignal<FrameLayout>(laidOut(w));
+	const [host, setHost] = createSignal<HostId>(7 as HostId);
 	registerFace("assets/JetBrainsMonoNL-Regular.ttf", FAMILY, 400, FontStyle.Normal);
 	const metrics: CellMetrics = {
 		fontSize: accessor((): number => 14),
@@ -79,22 +85,32 @@ function rigWith(divider: int32, look: FrameLook): Rig {
 		Scene2D.create(rgba(0.0, 0.0, 0.0, 1.0)),
 		DEFAULT_FONT,
 	);
-	const r: Rig = { vh: vh, w: w, setLayout: setLayout, log: [] };
-	render(element(<PaneFrame
-		layout={layout()}
-		metrics={metrics}
-		inset={0}
-		look={look}
-		pane={(id: PaneId): NeonNode => <View style={{ flexGrow: 1 }} />}
-		onFocusPane={(id: PaneId): void => {
-			r.log.push(`focus ${id as int32}`);
-			run(r, { kind: CommandKind.FocusPane, pane: id });
-		}}
-		onMoveDivider={(before: PaneId, axis: Axis, by: int32): void => {
-			r.log.push(`move ${before as int32} ${by}`);
-			run(r, { kind: CommandKind.MoveDivider, pane: before, axis: axis, by: by });
-		}}
-	/>), vh.host, vh.root);
+	const r: Rig = { vh: vh, w: w, setLayout: setLayout, setHost: setHost, log: [], built: [] };
+	const h = mockSurface();
+	h.metrics = metrics;
+	h.frame = accessor((): FrameView => ({
+		host: host(), layout: layout().frameLayoutView(), look: look, inset: 0,
+	}));
+	h.run = (c: AppCommand): void => {
+		match (c.kind) {
+			AppCommandKind.FocusPane => {
+				if (c.pane.host != host()) { throw new Error("focus command lost its host"); }
+				r.log.push(`focus ${c.pane.pane as int32}`);
+				run(r, { kind: CommandKind.FocusPane, pane: c.pane.pane });
+			},
+			AppCommandKind.MoveDivider => {
+				if (c.host != host()) { throw new Error("divider command lost its host"); }
+				r.log.push(`move ${c.pane as int32} ${c.by}`);
+				const move: WorkspaceCommand = { kind: CommandKind.MoveDivider, pane: c.pane, axis: c.axis, by: c.by };
+				if (deferLayout) { must(w, move); } else { run(r, move); }
+			},
+			_ => { throw new Error(`unexpected frame command ${c.kind.toString()}`); },
+		}
+	};
+	render(element(<PaneFrame haro={h} pane={(at: HostPane): NeonNode => {
+		r.built.push(at);
+		return <View style={{ flexGrow: 1 }} />;
+	}} />), vh.host, vh.root);
 	laidOutView(vh);
 	return r;
 }
@@ -149,6 +165,24 @@ test "dragging the divider resizes cell by cell from where the model left it" {
 	assert laidOut(r.w).lines[0].at == 39;
 }
 
+test "a drag observes applied moves while the next layout is still deferred" {
+	const r = rigWith(1, DEFAULT_FRAME_LOOK, true);
+	r.vh.pointerDown(405.0, 100.0, 1);
+	flush();
+	r.vh.pointerMove(431.0, 100.0, 1, true);
+	flush();
+	assert r.log.join("|") == "move 1 3", r.log.join("|");
+	r.vh.pointerMove(431.0, 100.0, 1, true);
+	flush();
+	assert r.log.length == 1, r.log.join("|");
+	r.vh.pointerMove(395.0, 100.0, 1, true);
+	flush();
+	assert r.log.join("|") == "move 1 3|move 1 -4", r.log.join("|");
+	assert laidOut(r.w).lines[0].at == 39;
+	r.vh.pointerUp(395.0, 100.0, 1);
+	flush();
+}
+
 test "dragging a divider away from the focused pane moves it and keeps the focus" {
 	const r = rig();
 	settle(r, { kind: CommandKind.FocusPane, pane: 1 as PaneId });
@@ -178,6 +212,26 @@ test "the middle divider of four columns can be dragged" {
 	flush();
 	assert r.log.join("|") == "move 3 3", r.log.join("|");
 	assert laidOut(r.w).focused == (4 as PaneId);
+}
+
+test "changing host during a drag cancels it and rebuilds pane content with qualified identities" {
+	const r = rig();
+	assert r.built.length == 2 && r.built[0].host == (7 as HostId);
+	r.vh.pointerDown(405.0, 100.0, 1);
+	flush();
+	r.setHost(9 as HostId);
+	flush();
+	laidOutView(r.vh);
+	assert r.built.length == 4;
+	assert r.built[2].host == (9 as HostId) && r.built[3].host == (9 as HostId);
+	r.vh.pointerMove(431.0, 100.0, 1, true);
+	flush();
+	assert r.log.length == 0;
+	r.vh.pointerUp(431.0, 100.0, 1);
+	flush();
+	r.vh.pointerDown(100.0, 100.0, 1);
+	flush();
+	assert r.log.join("|") == "focus 1";
 }
 
 test "a thin line without divider cells is grabbed around it and snaps to cell boundaries" {

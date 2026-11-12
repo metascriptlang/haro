@@ -3,57 +3,56 @@ import { flush } from "../../../../../../neon/src/core/runtime";
 import { element } from "../../../../../../neon/src/macros/ui/element";
 import { neonEvent } from "../../../../../../neon/src/render/event";
 import {
-	HostNode,
-	MockNode,
-	fireEventWith,
-	mockHost,
-	mockNode,
-	mockToString,
-	render,
+	HostNode, fireEventWith, mockHost, mockNode, mockToString, render,
 } from "../../../../../../neon/src/render/host";
-import { CellMetrics } from "../../ui/cellText";
-import { HostAsk, HostDialog, HostDialogModel, askAdd, open, shut } from "./hostDialog";
+import { AppCommand, AppCommandKind, HostDialogView } from "../../../../surface/surface";
+import { eventNodes, mockSurface, namedButton } from "../../../surfaceTestSupport";
+import {
+	HostAsk, HostDialog, HostDialogModel, askAdd, hostDialogView, open, shut,
+} from "./hostDialog";
 
-function button(node: MockNode, label: string): MockNode | null {
-	if (node.events.some((e): boolean => e.name == "onPress") &&
-		mockToString(node).includes(`>${label}<`)) { return node; }
-	for (const child of node.children) {
-		const found = button(child, label);
-		if (found !== null) { return found; }
-	}
-	return null;
-}
-
-test "the host dialog submits arguments and reads the command's error state" {
+test "host inputs dispatch edits and submission reads command-owned drafts and errors" {
 	const model = HostDialogModel.open();
 	model.askAdd();
-	model.label = "build";
-	model.address = "user@build";
-	const metrics: CellMetrics = {
-		fontSize: accessor((): number => 14),
-		fontFamily: accessor((): string => "monospace"),
-		cellWidth: accessor((): number => 8),
-		rowHeight: accessor((): number => 16),
-	};
-	const host = mockHost();
-	const root = mockNode("root");
+	const h = mockSurface();
+	h.hostDialog = accessor((): HostDialogView => model.hostDialogView());
+	const commands: AppCommand[] = [];
+	let applyEdits = false;
 	let submitted = "";
 	let accept = false;
-	const dispose = render(element(<HostDialog
-		model={model}
-		metrics={metrics}
-		onPick={(id: int32): void => {}}
-		onAdd={(label: string, address: string): void => {
-			submitted = `${label}:${address}`;
-			model.setError(accept ? "" : "declined");
-			if (accept) { model.shut(); }
-		}}
-		onClose={(): void => { model.shut(); }}
-	/>), host, root as unknown as HostNode);
+	h.run = (c: AppCommand): void => {
+		commands.push(c);
+		match (c.kind) {
+			AppCommandKind.EditHostLabel => { if (applyEdits) { model.setLabel(c.label); } },
+			AppCommandKind.EditHostAddress => { if (applyEdits) { model.setAddress(c.address); } },
+			AppCommandKind.SubmitHost => {
+				submitted = `${c.label}:${c.address}`;
+				model.setError(accept ? "" : "declined");
+				if (accept) { model.shut(); }
+			},
+			_ => { throw new Error(`unexpected command ${c.kind.toString()}`); },
+		}
+	};
+	const root = mockNode("root");
+	const dispose = render(element(<HostDialog haro={h} />), mockHost(), root as unknown as HostNode);
 	try {
-		const add = button(root, "Add");
-		assert add !== null, mockToString(root);
-		if (add === null) { return; }
+		const inputs = eventNodes(root, "onChangeText");
+		assert inputs.length == 2;
+		const label = neonEvent("change");
+		label.value = "build";
+		fireEventWith(inputs[0], "onChangeText", label);
+		flush();
+		assert model.label() == "";
+		assert commands.length == 1;
+		assert commands[0].kind == AppCommandKind.EditHostLabel;
+		applyEdits = true;
+		fireEventWith(inputs[0], "onChangeText", label);
+		const address = neonEvent("change");
+		address.value = "user@build";
+		fireEventWith(inputs[1], "onChangeText", address);
+		flush();
+		assert model.label() == "build" && model.address() == "user@build";
+		const add = namedButton(root, "Add");
 		fireEventWith(add, "onPress", neonEvent("click"));
 		flush();
 		assert submitted == "build:user@build", submitted;

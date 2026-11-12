@@ -1,0 +1,53 @@
+import { accessor } from "../../../neon/src/core/signal";
+import { MockNode, mockToString } from "../../../neon/src/render/host";
+import {
+	AppCommand, ClosePrompt, HaroSurface, HostAsk, HostDialogView,
+	FrameView, HostId, HostPane, NoticeView, PaneId, SidebarHost, ViewTheme, DEFAULT_FRAME_LOOK,
+} from "../surface/surface";
+
+export function mockSurface(): HaroSurface {
+	return {
+		hosts: accessor((): SidebarHost[] => []),
+		sidebarCols: accessor((): int32 => 20),
+		metrics: {
+			fontSize: accessor((): number => 14),
+			fontFamily: accessor((): string => "monospace"),
+			cellWidth: accessor((): number => 8),
+			rowHeight: accessor((): number => 16),
+		},
+		theme: accessor((): ViewTheme => ({
+			foreground: "#cccccc", background: "#111111", accent: "#5fafd7", dim: "#888888",
+		})),
+		frame: accessor((): FrameView => ({
+			host: 0 as HostId, inset: 0, look: DEFAULT_FRAME_LOOK,
+			layout: {
+				cols: 0, rows: 0, divider: 1, focused: 0 as PaneId,
+				panes: [], lines: [], segments: [], titles: [],
+			},
+		})),
+		closePrompt: accessor((): ClosePrompt => ({ visible: false, cols: 16, lines: [] })),
+		hostDialog: accessor((): HostDialogView => ({
+			ask: HostAsk.Closed, choices: [], picked: 0, error: "", label: "", address: "",
+		})),
+		notice: (at: HostPane): NoticeView | null => null,
+		run: (command: AppCommand): void => {
+			throw new Error(`unexpected command ${command.kind.toString()}`);
+		},
+	};
+}
+
+export function eventNodes(root: MockNode, name: string): MockNode[] {
+	const out: MockNode[] = [];
+	if (root.events.some((e): boolean => e.name == name)) { out.push(root); }
+	for (const child of root.children) {
+		for (const node of eventNodes(child, name)) { out.push(node); }
+	}
+	return out;
+}
+
+export function namedButton(root: MockNode, label: string): MockNode {
+	for (const node of eventNodes(root, "onPress")) {
+		if (mockToString(node).includes(`>${label}<`)) { return node; }
+	}
+	throw new Error(`button ${label} is missing: ${mockToString(root)}`);
+}

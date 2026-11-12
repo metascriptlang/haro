@@ -35,6 +35,10 @@ export enum AppCommandKind {
 	DismissHostDialog,
 	ConfirmClose,
 	CancelClose,
+	StepHostChoice,
+	EditHostLabel,
+	EditHostAddress,
+	DismissNotice,
 }
 
 export struct AppCommand = match (kind: AppCommandKind) {
@@ -63,6 +67,10 @@ export struct AppCommand = match (kind: AppCommandKind) {
 	AppCommandKind.DismissHostDialog => {},
 	AppCommandKind.ConfirmClose => {},
 	AppCommandKind.CancelClose => {},
+	AppCommandKind.StepHostChoice => { by: int32 },
+	AppCommandKind.EditHostLabel => { label: string },
+	AppCommandKind.EditHostAddress => { address: string },
+	AppCommandKind.DismissNotice => { pane: HostPane },
 };
 
 export function commandOf(action: Action): AppCommand | null {

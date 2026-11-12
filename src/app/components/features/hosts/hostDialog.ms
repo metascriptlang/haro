@@ -10,21 +10,13 @@ import {
 	ViewHandle,
 } from "../../../../../../neon/src/components/primitives";
 import {
-	BODY_STYLE,
-	ButtonLook,
-	DIALOG_BORDER,
-	DIALOG_CARD,
-	DIALOG_GAP,
-	DIALOG_PADDING,
-	DIALOG_WELL,
-	DIM_STYLE,
-	PRIMARY_BUTTON,
-	SECONDARY_BUTTON,
-	TITLE_STYLE,
-} from "../../../theme";
-import { Button } from "../../ui/button";
-import { CellMetrics, CellText } from "../../ui/cellText";
-import { ModalLayer } from "../../layout/modalLayer";
+	AppCommandKind, Button, ButtonLook, CellMetrics, CellText, HaroSurface,
+	HostAsk, HostChoice, HostDialogView, HostId, ModalLayer,
+	BODY_STYLE, DIALOG_BORDER, DIALOG_CARD, DIALOG_GAP,
+	DIALOG_PADDING, DIALOG_WELL, DIM_STYLE, PRIMARY_BUTTON,
+	SECONDARY_BUTTON, TITLE_STYLE,
+} from "../../../../surface/surface";
+export { HostAsk, HostChoice } from "../../../../surface/surface";
 
 const DIALOG_COLS: int32 = 48;
 const PICK_TITLE = "New tab on host";
@@ -33,19 +25,6 @@ const FORGET_TITLE = "Remove remote host";
 const ADDRESS_HINT = "an ssh alias, user@host or tailnet name";
 const SQUARE_PRIMARY: ButtonLook = { ...PRIMARY_BUTTON, radius: 0 };
 const SQUARE_SECONDARY: ButtonLook = { ...SECONDARY_BUTTON, radius: 0 };
-
-export enum HostAsk {
-	Closed,
-	Pick,
-	Add,
-	Forget,
-}
-
-export struct HostChoice {
-	id: int32;
-	label: string;
-	state: string;
-}
 
 export interface HostDialogModel {
 	ask: Accessor<HostAsk>;
@@ -56,8 +35,10 @@ export interface HostDialogModel {
 	setPicked: Setter<int32>;
 	error: Accessor<string>;
 	setError: Setter<string>;
-	label: string;
-	address: string;
+	label: Accessor<string>;
+	setLabel: Setter<string>;
+	address: Accessor<string>;
+	setAddress: Setter<string>;
 }
 
 export function open(this typeof HostDialogModel): HostDialogModel {
@@ -65,10 +46,12 @@ export function open(this typeof HostDialogModel): HostDialogModel {
 	const [choices, setChoices] = createSignal<HostChoice[]>([]);
 	const [picked, setPicked] = createSignal<int32>(0);
 	const [error, setError] = createSignal<string>("");
+	const [label, setLabel] = createSignal<string>("");
+	const [address, setAddress] = createSignal<string>("");
 	return {
 		ask: ask, setAsk: setAsk, choices: choices, setChoices: setChoices,
 		picked: picked, setPicked: setPicked, error: error, setError: setError,
-		label: "", address: "",
+		label: label, setLabel: setLabel, address: address, setAddress: setAddress,
 	};
 }
 
@@ -88,8 +71,8 @@ export function askForget(this d: HostDialogModel, choices: HostChoice[]): void 
 }
 
 export function askAdd(this d: HostDialogModel): void {
-	d.label = "";
-	d.address = "";
+	d.setLabel("");
+	d.setAddress("");
 	d.setError("");
 	d.setAsk(HostAsk.Add);
 }
@@ -108,44 +91,48 @@ export function steppedPick(picked: int32, by: int32, count: int32): int32 {
 	return (((picked + by) % count) + count) % count;
 }
 
-function Line(props: { metrics: CellMetrics; text: string; dim: boolean }): NeonNode {
+function Line(props: { metrics: CellMetrics; text: Accessor<string>; dim: Accessor<boolean> }): NeonNode {
 	return <CellText
 		metrics={props.metrics}
-		spans={[{ text: props.text, style: props.dim ? DIM_STYLE : BODY_STYLE }]}
+		spans={[{ text: props.text(), style: props.dim() ? DIM_STYLE : BODY_STYLE }]}
 		widths={[]}
 	/>;
 }
 
-export function HostDialog(props: {
-	model: HostDialogModel;
-	metrics: CellMetrics;
-	onPick: (id: int32) => void;
-	onAdd: (label: string, address: string) => void;
-	onClose: () => void;
-}): NeonNode {
-	const d = props.model;
-	const m = props.metrics;
+export function hostDialogView(this d: HostDialogModel): HostDialogView {
+	const choices = d.choices();
+	return {
+		ask: d.ask(), choices: choices.map((c: HostChoice): HostChoice => ({ ...c })),
+		picked: d.picked(), error: d.error(), label: d.label(), address: d.address(),
+	};
+}
+
+export function HostDialog(props: { haro: HaroSurface }): NeonNode {
+	const h = props.haro;
+	const d = h.hostDialog;
+	const m = h.metrics;
 	let addressField: TextInputHandle | null = null;
 	const width = (): float64 => (DIALOG_COLS as float64) * m.cellWidth() + 2 * DIALOG_PADDING + 2;
 	const pick = (): void => {
-		const all = d.choices();
-		if (all.length == 0) { return; }
-		const chosen = all[d.picked()].id;
-		props.onPick(chosen);
+		const state = d();
+		if (state.choices.length == 0) { return; }
+		h.run({ kind: AppCommandKind.ChooseHost, host: state.choices[state.picked].id as HostId });
 	};
-	const add = (): void => { props.onAdd(d.label, d.address); };
+	const add = (): void => {
+		h.run({ kind: AppCommandKind.SubmitHost, label: d().label, address: d().address });
+	};
+	const close = (): void => { h.run({ kind: AppCommandKind.DismissHostDialog }); };
 	const pickKey = (e: NeonEvent): void => {
-		const count = d.choices().length as int32;
 		match (e.code) {
-			"ArrowUp" => { d.setPicked(steppedPick(d.picked(), -1, count)); },
-			"ArrowDown" => { d.setPicked(steppedPick(d.picked(), 1, count)); },
+			"ArrowUp" => { h.run({ kind: AppCommandKind.StepHostChoice, by: -1 }); },
+			"ArrowDown" => { h.run({ kind: AppCommandKind.StepHostChoice, by: 1 }); },
 			"Enter" | "NumpadEnter" => { pick(); },
-			"Escape" => { props.onClose(); },
+			"Escape" => { close(); },
 			_ => {},
 		}
 	};
 	const addKey = (e: NeonEvent): void => {
-		if (e.code == "Escape") { props.onClose(); }
+		if (e.code == "Escape") { close(); }
 	};
 	const card = {
 		backgroundColor: DIALOG_CARD,
@@ -162,9 +149,9 @@ export function HostDialog(props: {
 		height: m.rowHeight() + 8,
 		paddingLeft: 4,
 	}));
-	return <Show when={d.visible()}>
+	return <Show when={d().ask != HostAsk.Closed}>
 		<ModalLayer>
-			<Show when={d.ask() == HostAsk.Pick || d.ask() == HostAsk.Forget}>
+			<Show when={d().ask == HostAsk.Pick || d().ask == HostAsk.Forget}>
 				<View
 					style={{ ...card, width: width() }}
 					focusable
@@ -172,43 +159,51 @@ export function HostDialog(props: {
 					onKeyDown={pickKey}>
 					<CellText
 						metrics={m}
-						spans={[{ text: d.ask() == HostAsk.Forget ? FORGET_TITLE : PICK_TITLE, style: TITLE_STYLE }]}
+						spans={[{ text: d().ask == HostAsk.Forget ? FORGET_TITLE : PICK_TITLE, style: TITLE_STYLE }]}
 						widths={[]}
 					/>
-					<For each={d.choices()} keyed={(c: HostChoice): number => c.id}>
+					<For each={d().choices} keyed={(c: HostChoice): number => c.id}>
 						{(c: Accessor<HostChoice>): NeonNode => <View
-							onPointerDown={(e: NeonEvent): void => { props.onPick(c().id); }}>
+							onPointerDown={(e: NeonEvent): void => {
+								h.run({ kind: AppCommandKind.ChooseHost, host: c().id as HostId });
+							}}>
 							<Line
 								metrics={m}
-								text={choiceText(c(), d.choices()[d.picked()]?.id == c().id)}
+								text={choiceText(c(), d().choices[d().picked]?.id == c().id)}
 								dim={c().state != ""}
 							/>
 						</View>}
 					</For>
 				</View>
 			</Show>
-			<Show when={d.ask() == HostAsk.Add}>
+			<Show when={d().ask == HostAsk.Add}>
 				<View style={{ ...card, width: width() }} onKeyDown={addKey}>
 					<CellText metrics={m} spans={[{ text: ADD_TITLE, style: TITLE_STYLE }]} widths={[]} />
 					<Line metrics={m} text="Label" dim={true} />
 					<TextInput
 						style={field}
 						autoFocus={true}
-						onChangeText={(t: string): void => { d.label = t; }}
+						value={d().label}
+						onChangeText={(t: string): void => {
+							h.run({ kind: AppCommandKind.EditHostLabel, label: t });
+						}}
 						onSubmitEditing={(e: NeonEvent): void => { addressField?.focus(); }}
 					/>
 					<Line metrics={m} text={`Address: ${ADDRESS_HINT}`} dim={true} />
 					<TextInput
 						style={field}
 						ref={(h: TextInputHandle): void => { addressField = h; }}
-						onChangeText={(t: string): void => { d.address = t; }}
+						value={d().address}
+						onChangeText={(t: string): void => {
+							h.run({ kind: AppCommandKind.EditHostAddress, address: t });
+						}}
 						onSubmitEditing={(e: NeonEvent): void => { add(); }}
 					/>
-					<Show when={d.error() != ""}>
-						<CellText metrics={m} spans={[{ text: d.error(), style: TITLE_STYLE }]} widths={[]} />
+					<Show when={d().error != ""}>
+						<CellText metrics={m} spans={[{ text: d().error, style: TITLE_STYLE }]} widths={[]} />
 					</Show>
 					<View style={{ flexDirection: "row", justifyContent: "flex-end", gap: DIALOG_GAP }}>
-						<Button look={SQUARE_SECONDARY} label="Cancel" metrics={m} onPress={props.onClose} />
+						<Button look={SQUARE_SECONDARY} label="Cancel" metrics={m} onPress={close} />
 						<Button look={SQUARE_PRIMARY} label="Add" metrics={m} onPress={add} />
 					</View>
 				</View>

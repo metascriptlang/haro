@@ -39,6 +39,9 @@ export enum AppCommandKind {
 	EditHostLabel,
 	EditHostAddress,
 	DismissNotice,
+	CloseWindow,
+	OpenConfig,
+	ReloadConfig,
 }
 
 export struct AppCommand = match (kind: AppCommandKind) {
@@ -71,10 +74,16 @@ export struct AppCommand = match (kind: AppCommandKind) {
 	AppCommandKind.EditHostLabel => { label: string },
 	AppCommandKind.EditHostAddress => { address: string },
 	AppCommandKind.DismissNotice => { pane: HostPane },
+	AppCommandKind.CloseWindow => {},
+	AppCommandKind.OpenConfig => {},
+	AppCommandKind.ReloadConfig => {},
 };
 
 export function commandOf(action: Action): AppCommand | null {
 	match (action) {
+		Action.CloseWindow => { return { kind: AppCommandKind.CloseWindow }; },
+		Action.OpenConfig => { return { kind: AppCommandKind.OpenConfig }; },
+		Action.ReloadConfig => { return { kind: AppCommandKind.ReloadConfig }; },
 		Action.IncreaseFontSize => { return { kind: AppCommandKind.FontSize, change: FontChange.Increase }; },
 		Action.DecreaseFontSize => { return { kind: AppCommandKind.FontSize, change: FontChange.Decrease }; },
 		Action.ResetFontSize => { return { kind: AppCommandKind.FontSize, change: FontChange.Reset }; },
@@ -113,7 +122,6 @@ export function commandOf(action: Action): AppCommand | null {
 		Action.AddRemoteHost => { return { kind: AppCommandKind.AddHost }; },
 		Action.RemoveRemoteHost => { return { kind: AppCommandKind.RemoveHost }; },
 		Action.SendText |
-		Action.CloseWindow |
 		Action.Copy |
 		Action.Paste |
 		Action.SelectAll |
@@ -125,9 +133,7 @@ export function commandOf(action: Action): AppCommand | null {
 		Action.Top |
 		Action.Bottom |
 		Action.PromptUp |
-		Action.PromptDown |
-		Action.OpenConfig |
-		Action.ReloadConfig => { return null; },
+		Action.PromptDown => { return null; },
 	}
 }
 

@@ -13,6 +13,7 @@ import { CommandDone, writeText } from "../vt/vt";
 import { Action } from "../input/bindings";
 import { AppCommandKind } from "../command/command";
 import { HostAsk } from "./components/features/hosts/hostDialog";
+import { Closing, ask } from "./components/features/confirm/confirmClose";
 import { vtBuild } from "../vt/snapshot";
 import { Axis, PaneId, panes } from "../workspace/tree";
 import { HostId, HostPane } from "../workspace/hosted";
@@ -99,6 +100,9 @@ class Notes {
 	wakes: int32 = 0;
 	due: (() => void)[] = [];
 	book: string = "";
+	opened: int32 = 0;
+	reloaded: int32 = 0;
+	quits: int32 = 0;
 }
 
 function hostOf(notes: Notes): WindowHost {
@@ -108,9 +112,9 @@ function hostOf(notes: Notes): WindowHost {
 		openLink: (uri: string): void => {},
 		attention: (): void => {},
 		setHand: (on: boolean): void => {},
-		openConfig: (): void => {},
-		reloadConfig: (): void => {},
-		quit: (): void => {},
+		openConfig: (): void => { notes.opened += 1; },
+		reloadConfig: (): void => { notes.reloaded += 1; },
+		quit: (): void => { notes.quits += 1; },
 		wake: (): void => {
 			notes.wakes += 1;
 			notes.woke();
@@ -174,6 +178,25 @@ function runningIds(v: WorkspaceView): string {
 function focusedIs(v: WorkspaceView, id: int32): boolean {
 	const f = v.primary().w.focusedPane();
 	return f !== null && f == (id as PaneId);
+}
+
+test "window close and config commands share the public dispatcher and keep close confirmation" {
+	const notes = new Notes();
+	const v = WorkspaceView.open(hostOf(notes), defaults(), "", null, null, null);
+	const h = v.surface();
+	h.run({ kind: AppCommandKind.OpenConfig });
+	v.windowAction(Action.ReloadConfig);
+	assert notes.opened == 1 && notes.reloaded == 1;
+	v.confirm.ask({ what: Closing.Window, program: "vim", count: 1 }, 8, 800);
+	flush();
+	h.run({ kind: AppCommandKind.CloseWindow });
+	assert notes.quits == 0 && v.confirm.visible();
+	h.run({ kind: AppCommandKind.CancelClose });
+	flush();
+	assert !v.confirm.visible();
+	h.run({ kind: AppCommandKind.CloseWindow });
+	assert await until((): boolean => notes.quits == 1);
+	assert notes.lines.includes("Close Window, Quit or a keybind asked to close");
 }
 
 test "a window over a real socket shows the server's panes, sends typing as input, and follows the server's events" {

@@ -512,9 +512,6 @@ function desktopFor(this v: WorkspaceView, id: HostPane): Desktop {
 		openLink: h.openLink,
 		attention: h.attention,
 		setHand: h.setHand,
-		openConfig: h.openConfig,
-		reloadConfig: h.reloadConfig,
-		close: (): void => { v.closeWindow(); },
 		exited: (code: int32): void => { v.exited(id, code); },
 		windowAction: (action: Action): void => { v.windowAction(action); },
 	};
@@ -1273,6 +1270,9 @@ export async function removeHost(this v: WorkspaceView, id: HostId): Promise<voi
 
 export function run(this v: WorkspaceView, c: AppCommand): void {
 	match (c.kind) {
+		AppCommandKind.CloseWindow => { v.closeWindow(); },
+		AppCommandKind.OpenConfig => { v.host.openConfig(); },
+		AppCommandKind.ReloadConfig => { v.host.reloadConfig(); },
 		AppCommandKind.FontSize => {
 			v.font.stepped(c.change);
 			v.relayout();

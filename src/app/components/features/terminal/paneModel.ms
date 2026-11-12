@@ -47,9 +47,6 @@ export interface Desktop {
 	openLink: (uri: string) => void;
 	attention: () => void;
 	setHand: (on: boolean) => void;
-	openConfig: () => void;
-	reloadConfig: () => void;
-	close: () => void;
 	exited: (code: int32) => void;
 	windowAction: (action: Action) => void;
 }
@@ -281,7 +278,7 @@ function answerAsks(this m: PaneModel, asks: Asks): void {
 		});
 	}
 	for (const action of asks.actions) { m.hosted(action); }
-	if (asks.close) { m.desktop.close(); }
+	if (asks.close) { m.hosted(Action.CloseWindow); }
 }
 
 export function hosted(this m: PaneModel, action: Action): void {
@@ -289,11 +286,7 @@ export function hosted(this m: PaneModel, action: Action): void {
 		m.desktop.windowAction(action);
 		return;
 	}
-	match (action) {
-		Action.OpenConfig => { m.desktop.openConfig(); },
-		Action.ReloadConfig => { m.desktop.reloadConfig(); },
-		_ => { m.failed(Where.Key, `the window does not run ${action.toString()}`); },
-	}
+	m.failed(Where.Key, `the window does not run ${action.toString()}`);
 }
 
 function watchHold(this m: PaneModel): void {
@@ -507,7 +500,7 @@ function menuClicked(this m: PaneModel, id: string): void {
 		return;
 	}
 	if (action == Action.CloseWindow) {
-		m.desktop.close();
+		m.hosted(action);
 		return;
 	}
 	match (action) {

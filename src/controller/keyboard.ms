@@ -35,13 +35,12 @@ export function act(
 	text: string = "",
 ): Result<boolean, TermError> {
 	if (action == Action.CloseWindow) {
-		c.closeWindow();
+		c.asks.actions.push(action);
 		return Result.ok(true);
 	}
 	const vt = t.vtOf();
 	if (vt === null) { return Result.ok(false); }
-	if (commandOf(action) !== null ||
-		action == Action.OpenConfig || action == Action.ReloadConfig) {
+	if (commandOf(action) !== null) {
 		c.asks.actions.push(action);
 		return Result.ok(true);
 	}
@@ -50,7 +49,6 @@ export function act(
 			try t.sendText(text);
 			try c.typed(t);
 		},
-		Action.CloseWindow => { c.closeWindow(); },
 		Action.Copy => { return c.copySelection(t); },
 		Action.Paste => { c.pasteFrom(); },
 		Action.SelectAll => { try c.selectAll(vt); },

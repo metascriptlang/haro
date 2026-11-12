@@ -72,11 +72,16 @@ function desktopFor(calls: Calls): Desktop {
 			calls.hand = on;
 			calls.handSets += 1;
 		},
-		openConfig: (): void => { calls.opened += 1; },
-		reloadConfig: (): void => { calls.reloaded += 1; },
-		close: (): void => { calls.closed += 1; },
 		exited: (code: int32): void => { calls.exits += `${code} `; },
-		windowAction: (action: Action): void => { calls.actions += `${action.toString()} `; },
+		windowAction: (action: Action): void => {
+			calls.actions += `${action.toString()} `;
+			match (action) {
+				Action.OpenConfig => { calls.opened += 1; },
+				Action.ReloadConfig => { calls.reloaded += 1; },
+				Action.CloseWindow => { calls.closed += 1; },
+				_ => {},
+			}
+		},
 	};
 }
 
@@ -583,6 +588,7 @@ test "the open and reload config actions reach the host, and an action the windo
 		m.hosted(Action.ReloadConfig);
 		assert calls.opened == 1;
 		assert calls.reloaded == 2;
+		assert calls.actions == "OpenConfig ReloadConfig ReloadConfig ";
 		assert calls.fatal == "";
 		m.hosted(Action.Copy);
 		assert calls.fatal.includes("the window does not run Copy");
@@ -603,6 +609,7 @@ test "a menu item runs the action it is named for, and one that names no action 
 			menu("open_config");
 			menu("reload_config");
 			assert calls.opened == 1 && calls.reloaded == 1;
+			assert calls.actions == "IncreaseFontSize OpenConfig ReloadConfig ";
 			assert calls.fatal == "";
 			menu("quit_everything");
 			assert m.notice.text.includes("names no action");
@@ -679,6 +686,7 @@ test "the host's wake drains the shell and refreshes on the scheduler; its close
 			assert closeRequest !== null;
 			if (closeRequest !== null) { closeRequest(); }
 			assert calls.closed == 2;
+			assert calls.actions == "CloseWindow CloseWindow ";
 		}
 	}).ok;
 }

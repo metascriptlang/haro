@@ -27,6 +27,16 @@ test "parseDo accepts exactly the named actions that map to app commands" {
 	}
 }
 
+test "parseDo exposes window close and config commands through the same catalog" {
+	const names = ["close_window", "open_config", "reload_config"];
+	const kinds = ["CloseWindow", "OpenConfig", "ReloadConfig"];
+	for (let i: int32 = 0; i < names.length; i++) {
+		const command = parsed([names[i]]);
+		assert command.kind.toString() == kinds[i];
+		assert commandHelp().includes(`  ${names[i]}\n`);
+	}
+}
+
 test "parseDo preserves font change values" {
 	const names = ["increase_font_size", "decrease_font_size", "reset_font_size"];
 	const changes = [FontChange.Increase, FontChange.Decrease, FontChange.Reset];
@@ -195,7 +205,7 @@ test "parseDo move_divider keeps both axes and signed int32 amounts" {
 test "parseDo refuses empty unknown and non window names" {
 	const cases: string[][] = [
 		[], [""], ["unknown"], ["NewTab"], ["new-tab"], [" new_tab"],
-		["send_text"], ["close_window"], ["copy"], ["reload_config"],
+		["send_text"], ["copy"],
 		["confirm_close"], ["submit_host", "label", "address"],
 	];
 	for (const args of cases) {

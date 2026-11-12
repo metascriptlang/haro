@@ -1,6 +1,7 @@
 import { MouseButton } from "./mouseButton";
 import { KeyAction, KeyEvent, KeyMod, NO_MODS, keyEvent } from "../keys/keys";
 import { Spot } from "../input/pointer";
+import { Action } from "../input/bindings";
 import { Pty, PtyError } from "../pty/transport";
 import { Replay } from "../pty/replay";
 import { atBottom, geometryOf, scrollOffset } from "../vt/vt";
@@ -131,7 +132,10 @@ export function settle(this board: Board, c: Controls, t: Term): Result<void, Te
 	if (copy !== null) { board.copied = copy; }
 	for (const uri of asks.opens) { board.opened = uri; }
 	if (asks.close) { board.closed += 1; }
-	for (const action of asks.actions) { board.actions += `${action.toString()} `; }
+	for (const action of asks.actions) {
+		board.actions += `${action.toString()} `;
+		if (action == Action.CloseWindow) { board.closed += 1; }
+	}
 	for (let i = 0; i < asks.reads; i++) {
 		board.reads += 1;
 		const _answered = try c.clipboardText(t, board.offer);

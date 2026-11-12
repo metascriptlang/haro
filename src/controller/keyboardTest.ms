@@ -321,6 +321,20 @@ test "close window asks the window at once, a program running or not, and holds 
 	}).ok;
 }
 
+test "close window queues its public action even without a terminal session" {
+	assert onTerm("ready", (t: Term, sink: Sink): void => {
+		const session = t.session;
+		t.session = null;
+		try {
+			const c = Controls.open();
+			assert handled(c.act(t, Action.CloseWindow));
+			const asks = c.takeAsks();
+			assert asks.actions.length == 1 && asks.actions[0] == Action.CloseWindow;
+			assert !asks.close && sink.sent == "";
+		} finally { t.session = session; }
+	}).ok;
+}
+
 test "a close_window keybind asks the window to close, like the menu" {
 	const binds: Vec<Keybind> = [
 		{

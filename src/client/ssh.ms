@@ -15,6 +15,7 @@ when (!windows) {
 	@include("unistd.h");
 	@include("../server/version.h");
 
+	extern type cchar: int8 from "char";
 	extern struct SpawnFiles from "posix_spawn_file_actions_t" {}
 	extern struct SpawnAttr from "posix_spawnattr_t" {}
 	extern const AF_UNIX: int32 from "AF_UNIX";
@@ -58,8 +59,8 @@ when (!windows) {
 		file: cstring,
 		files: Ptr<SpawnFiles>,
 		attr: Ptr<SpawnAttr>,
-		argv: Ptr<Ptr<char>>,
-		envp: Ptr<Ptr<char>>,
+		argv: Ptr<Ptr<cchar>>,
+		envp: Ptr<Ptr<cchar>>,
 	): int32;
 }
 
@@ -67,9 +68,9 @@ when (macos) {
 	@include("crt_externs.h");
 
 	extern const POSIX_SPAWN_CLOEXEC_DEFAULT: int16 from "POSIX_SPAWN_CLOEXEC_DEFAULT";
-	extern function nsEnviron(): Ptr<Ptr<Ptr<char>>> from "_NSGetEnviron";
+	extern function nsEnviron(): Ptr<Ptr<Ptr<cchar>>> from "_NSGetEnviron";
 
-	function environment(): Ptr<Ptr<char>> {
+	function environment(): Ptr<Ptr<cchar>> {
 		return nsEnviron()[0];
 	}
 
@@ -77,9 +78,9 @@ when (macos) {
 		return posix_spawnattr_setflags(attr, POSIX_SPAWN_CLOEXEC_DEFAULT);
 	}
 } else when (!windows) {
-	extern const environ: Ptr<Ptr<char>> from "environ";
+	extern const environ: Ptr<Ptr<cchar>> from "environ";
 
-	function environment(): Ptr<Ptr<char>> {
+	function environment(): Ptr<Ptr<cchar>> {
 		return environ;
 	}
 
@@ -240,8 +241,8 @@ when (!windows) {
 			);
 		}
 		if (rc == 0) { rc = spawnFlags(attributes); }
-		let argv: Vec<Ptr<char> | null> = [];
-		for (const a of args) { argv.push((a as cstring) as Ptr<char>); }
+		let argv: Vec<Ptr<cchar> | null> = [];
+		for (const a of args) { argv.push((a as cstring) as Ptr<cchar>); }
 		argv.push(null);
 		let pid: Vec<int32> = [0];
 		if (rc == 0) {
@@ -250,7 +251,7 @@ when (!windows) {
 				args[0],
 				fileActions,
 				attributes,
-				argv as Span<Ptr<char> | null> as Ptr<Ptr<char>>,
+				argv as Span<Ptr<cchar> | null> as Ptr<Ptr<cchar>>,
 				environment(),
 			);
 		}

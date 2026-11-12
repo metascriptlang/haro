@@ -3,14 +3,10 @@ import { flush } from "../../../../../../neon/src/core/runtime";
 import { List, createList } from "../../../../../../neon/src/core/list";
 import { ForList, Show } from "../../../../../../neon/src/macros/ui/flow";
 import { NeonNode } from "../../../../../../neon/src/render/node";
-import { TextSpan } from "../../../../../../neon/src/render/hostTypes";
-import { Style } from "../../../../../../neon/src/render/style";
 import { View } from "../../../../../../neon/src/components/primitives";
 import {
 	Dialog,
 	Held,
-	Line,
-	Tone,
 	Warning,
 	askDialogOf,
 	dialogOf,
@@ -34,10 +30,8 @@ import { Pending, PendingKind, pendingOf, samePending } from "../../../../contro
 import { Button } from "../../ui/button";
 import { CellMetrics, CellText } from "../../ui/cellText";
 import { ModalLayer } from "../../layout/modalLayer";
-
-export struct ShownLine {
-	spans: TextSpan[];
-}
+import { ShownLine, dialogCols, fill } from "../../../../surface/dialog";
+export { ShownLine, CLOSE_CANCEL, CLOSE_CONFIRM, dialogCols, fill } from "../../../../surface/dialog";
 
 export interface PasteDialogModel {
 	visible: Accessor<boolean>;
@@ -53,42 +47,13 @@ export interface PasteDialogModel {
 	shown: Pending;
 }
 
-const MARGIN: float64 = 24;
 const MIN_COLS: int32 = 16;
-const MAX_COLS: int32 = 88;
 const PREVIEW_ROWS: int32 = 8;
 
 const PASTE_CANCEL = "Cancel (Esc)";
 const PASTE_CONFIRM = "Paste anyway (Enter)";
 const READ_CANCEL = "Deny (Esc)";
 const READ_CONFIRM = "Allow (Ctrl+Enter)";
-export const CLOSE_CANCEL = "Cancel (Esc)";
-export const CLOSE_CONFIRM = "Close (Enter)";
-
-export function dialogCols(viewWidth: float64, cellWidth: float64): int32 {
-	if (cellWidth <= 0) { return MIN_COLS; }
-	const room = viewWidth - 2 * MARGIN - 2 * DIALOG_PADDING - 2;
-	const fit = Math.floor(room / cellWidth) as int32;
-	return Math.max(MIN_COLS, Math.min(fit, MAX_COLS));
-}
-
-function styleOf(tone: Tone): Style {
-	return match (tone) {
-		Tone.Title => TITLE_STYLE,
-		Tone.Dim => DIM_STYLE,
-		_ => BODY_STYLE,
-	};
-}
-
-function shownLine(this line: Line): ShownLine {
-	return { spans: [{ text: line.text, style: styleOf(line.tone) }] };
-}
-
-export function fill(list: List<ShownLine>, lines: Readonly<Span<Line>>): void {
-	while (list.length() > 0) { list.remove(list.length() - 1); }
-	for (const line of lines) { list.push(line.shownLine()); }
-}
-
 export function open(this typeof PasteDialogModel): PasteDialogModel {
 	const [visible, setVisible] = createSignal<boolean>(false);
 	const [cols, setCols] = createSignal<int32>(MIN_COLS);

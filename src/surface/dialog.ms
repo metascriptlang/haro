@@ -1,0 +1,67 @@
+import { List } from "../../../neon/src/core/list";
+import { TextSpan } from "../../../neon/src/render/hostTypes";
+import { Style } from "../../../neon/src/render/style";
+import { Line, Tone } from "../input/paste";
+import { BODY_STYLE, DIM_STYLE, DIALOG_PADDING, TITLE_STYLE } from "../app/theme";
+
+export struct ShownLine {
+	spans: TextSpan[];
+}
+
+export const CLOSE_CANCEL = "Cancel (Esc)";
+export const CLOSE_CONFIRM = "Close (Enter)";
+
+export function dialogCols(viewWidth: float64, cellWidth: float64): int32 {
+	if (cellWidth <= 0) { return 16; }
+	const room = viewWidth - 48 - 2 * DIALOG_PADDING - 2;
+	const fit = Math.floor(room / cellWidth) as int32;
+	return Math.max(16, Math.min(fit, 88));
+}
+
+function styleOf(tone: Tone): Style {
+	return match (tone) {
+		Tone.Title => TITLE_STYLE,
+		Tone.Dim => DIM_STYLE,
+		_ => BODY_STYLE,
+	};
+}
+
+export function fill(list: List<ShownLine>, lines: Readonly<Span<Line>>): void {
+	while (list.length() > 0) { list.remove(list.length() - 1); }
+	for (const line of lines) {
+		list.push({ spans: [{ text: line.text, style: styleOf(line.tone) }] });
+	}
+}
+
+export enum HostAsk {
+	Closed,
+	Pick,
+	Add,
+	Forget,
+}
+
+export struct HostChoice {
+	id: int32;
+	label: string;
+	state: string;
+}
+
+export struct HostDialogView {
+	ask: HostAsk;
+	choices: HostChoice[];
+	picked: int32;
+	error: string;
+	label: string;
+	address: string;
+}
+
+export struct ClosePrompt {
+	visible: boolean;
+	cols: int32;
+	lines: ShownLine[];
+}
+
+export struct NoticeView {
+	shown: boolean;
+	rows: string[];
+}

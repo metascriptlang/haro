@@ -14,36 +14,14 @@ import {
 } from "../../../../workspace/tree";
 import { Tab, layout } from "../../../../workspace/workspace";
 
-export enum DividerStyle {
-	Cell,
-	Line,
-}
+import { FrameLayoutView, FrameLine, FramePane, Segment, TitleSpot } from "../../../../surface/frame";
+export { Box, DividerStyle, Segment, TitleSpot, lineBox, paneBox } from "../../../../surface/frame";
 
 export struct DividerLine {
 	split: Split;
 	rect: CellRect;
 	at: int32;
 	before: PaneId;
-}
-
-export struct Segment {
-	axis: Axis;
-	x: int32;
-	y: int32;
-	length: int32;
-	glyphs: string;
-	focused: boolean;
-	line: int32;
-	joinsBefore: boolean;
-	joinsAfter: boolean;
-}
-
-export struct TitleSpot {
-	pane: PaneId;
-	x: int32;
-	y: int32;
-	text: string;
-	focused: boolean;
 }
 
 export struct FrameLayout {
@@ -55,13 +33,6 @@ export struct FrameLayout {
 	lines: DividerLine[];
 	segments: Segment[];
 	titles: TitleSpot[];
-}
-
-export struct Box {
-	left: float64;
-	top: float64;
-	width: float64;
-	height: float64;
 }
 
 const UP: int32 = 1;
@@ -326,45 +297,14 @@ export function dragStep(
 	return target - l.currentAt(divider);
 }
 
-export function paneBox(
-	rect: CellRect,
-	cols: int32,
-	rows: int32,
-	cellWidth: float64,
-	rowHeight: float64,
-	gapPixels: float64,
-): Box {
-	const half = gapPixels / 2;
-	const left = rect.x > 0 ? half : 0;
-	const right = rect.x + rect.cols < cols ? half : 0;
-	const top = rect.y > 0 ? half : 0;
-	const bottom = rect.y + rect.rows < rows ? half : 0;
+export function frameLayoutView(this f: FrameLayout): FrameLayoutView {
 	return {
-		left: rect.x * cellWidth + left,
-		top: rect.y * rowHeight + top,
-		width: Math.max(rect.cols * cellWidth - left - right, 0),
-		height: Math.max(rect.rows * rowHeight - top - bottom, 0),
+		cols: f.cols, rows: f.rows, divider: f.divider, focused: f.focused,
+		panes: f.panes.map((p: Placed): FramePane => ({ id: p.pane.id, rect: { ...p.rect } })),
+		lines: f.lines.map((l: DividerLine): FrameLine => ({
+			axis: l.split.axis, rect: { ...l.rect }, at: l.currentAt(f.divider), before: l.before,
+		})),
+		segments: f.segments.map((s: Segment): Segment => ({ ...s })),
+		titles: f.titles.map((t: TitleSpot): TitleSpot => ({ ...t })),
 	};
-}
-
-export function lineBox(
-	s: Segment,
-	divider: int32,
-	cellWidth: float64,
-	rowHeight: float64,
-	thickness: float64,
-): Box {
-	const vertical = s.axis == Axis.SideBySide;
-	const cell = vertical ? cellWidth : rowHeight;
-	const run = vertical ? rowHeight : cellWidth;
-	const across = (vertical ? s.x : s.y) * cell + divider * cell / 2 -
-		thickness / 2;
-	const before = s.joinsBefore ? run / 2 : 0;
-	const after = s.joinsAfter ? run / 2 : 0;
-	const from = (vertical ? s.y : s.x) * run - before;
-	const length = s.length * run + before + after;
-	if (vertical) {
-		return { left: across, top: from, width: thickness, height: length };
-	}
-	return { left: from, top: across, width: length, height: thickness };
 }

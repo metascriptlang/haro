@@ -1,4 +1,5 @@
 import { Axis, PaneId, cellRect } from "../../../../workspace/tree";
+import { dragStep as snapshotDragStep } from "../../../../surface/frame";
 import {
 	CommandKind,
 	Tab,
@@ -15,6 +16,7 @@ import {
 	currentAt,
 	dragStep,
 	frameOf,
+	frameLayoutView,
 	lineBox,
 	paneBox,
 	titleText,
@@ -246,6 +248,21 @@ test "dragging a divider moves it by whole cells, negative toward the start" {
 	assert frame(splitOnce(1, Axis.Stacked)).lines[0].dragStep(3.5, 1) == -9;
 }
 
+test "a public snapshot reads the current divider before a new layout is published" {
+	for (const axis of [Axis.SideBySide, Axis.Stacked]) {
+		const w = splitOnce(1, axis);
+		const retained = frame(w);
+		const initial = retained.frameLayoutView();
+		const at = initial.lines[0].at;
+		must(w, { kind: CommandKind.MoveDivider, pane: initial.lines[0].before, axis: axis, by: 3 });
+		const current = retained.frameLayoutView();
+		assert initial.lines[0].at == at;
+		assert current.lines[0].at == at + 3;
+		assert snapshotDragStep(current.lines[0], at + 1, 1) == -2;
+		assert snapshotDragStep(current.lines[0], at + 3, 1) == 0;
+	}
+}
+
 test "without divider cells a drag snaps to the nearest cell boundary" {
 	const l = frame(splitOnce(0, Axis.SideBySide)).lines[0];
 	assert l.dragStep(41.4, 0) == 0;
@@ -283,6 +300,32 @@ test "a zoomed pane fills the tab alone with no dividers" {
 	assert f.panes[0].pane.id == pane(4);
 	assert f.panes[0].rect == cellRect(0, 0, COLS, ROWS);
 	assert f.segments.length == 0 && f.titles.length == 0;
+}
+
+test "a public frame snapshot contains values rather than mutable pane or split objects" {
+	const w = grid(opened(1));
+	const f = frameOf(tabOf(w), COLS, ROWS, 1, named);
+	const view = f.frameLayoutView();
+	assert view.cols == f.cols && view.rows == f.rows && view.focused == f.focused;
+	assert view.panes[0].id == f.panes[0].pane.id;
+	assert view.lines[0].axis == f.lines[0].split.axis;
+	assert view.lines[0].at == f.lines[0].at;
+	const rect = f.panes[0].rect;
+	const lineRect = f.lines[0].rect;
+	const glyphs = f.segments[0].glyphs;
+	const title = f.titles[0].text;
+	view.panes[0].rect.x = 999;
+	view.lines[0].rect.cols = 999;
+	view.lines[0].at = 999;
+	view.segments[0].glyphs = "changed";
+	view.titles[0].text = "changed";
+	assert f.panes[0].rect == rect && f.lines[0].rect == lineRect;
+	assert f.lines[0].at != 999;
+	assert f.segments[0].glyphs == glyphs && f.titles[0].text == title;
+	must(w, { kind: CommandKind.MoveDivider, pane: view.lines[0].before, axis: view.lines[0].axis, by: 1 });
+	const next = frame(w).frameLayoutView();
+	assert next.lines[0].at == f.lines[0].at + 1;
+	assert view.lines[0].at == 999;
 }
 
 test "a pixel gap shrinks only the sides that face another pane" {

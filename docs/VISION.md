@@ -102,6 +102,8 @@ Kitty graphics is a later decision.
 Decided by the person on 2026-10-20. Haro goes deep (blocks, an input editor, a
 palette, panels), but Haro keeps a small core and exposes it, and those
 features are written against that surface as user code and plugins rather than built into Haro.
+Since 2026-11-12 that holds for Haro's own interface as well: see "Haro's own interface is
+replaceable views" below.
 
 The surface is the `haro` package (`assets/haro/index.ms`), and `~/.config/haro/config.ms` is
 written against it. `config`, its `onKey`, `onPrompt` and `onCommandDone` hooks, and the host
@@ -163,12 +165,66 @@ A bundled Haro.app evaluates the config against the std it carries in
 `Contents/Resources/metascript` (`scripts/buildApp.sh` copies it there), so it runs without
 MetaScript installed; an unbundled build reads the std from `~/.metascript`.
 
+### Haro's own interface is replaceable views
+
+Decided by the person on 2026-11-12, reversing the 2026-10-20 choice that kept plugins to cells
+and left Neon components out. The window's views (the sidebar, a pane's frame, the dialogs and
+notices, later bars and overlays) are Neon components written against one public surface, and
+a user or their agent replaces one from `config.ms`. The cell surface above stays: it is what
+a hook draws inside a terminal, and a view may use it too.
+
+- **One surface, two kinds of member.** A command changes something and takes typed
+  arguments; a query is live read-only state (hosts, tabs, panes, focus, layout, theme, cell
+  metrics, and what only a terminal has: a pane's directory, title, selection and OSC 133
+  blocks). Keys, clicks, a replacement view and a command line all run the same commands. The
+  shipped views import only that surface and Neon, which is the test that it is whole.
+- **Commands are typed functions, not names with a bag of values**, so msc reports a wrong
+  call on its line in the user's file. A name is the spelling for a keybind and a command line.
+- **A replacement is code, not a file name.** A view is a value in a typed field of `config`,
+  as a hook is; the file is only where the code lives. So msc checks the slot and the
+  component, a replacement can wrap the shipped view or choose by a condition, and Haro scans
+  no directory. The cost: a view that fails to compile fails the whole `config.ms`, which
+  falls back to the last good config. Rejected: a folder per view found by its name, which
+  needs no edit to `config.ms` to install but has no type for the slot and no way to compose.
+- **The shipped views are compiled; only a replacement runs on Raiser**, from the same kind
+  of source. Rejected for now: every view on Raiser, which would be one path instead of two
+  but pays the evaluation below at every start.
+- **The window, layout and keys stay typed `.ms`.** What Haro writes back by itself (a dragged
+  size) goes to a separate state file, so it never rewrites the person's source.
+- **The bridge between Raiser and the native tree is Neon's**, not Haro's: a Neon `Host`
+  whose operations cross as host routines, with event handlers kept in the interpreter and
+  called back by number.
+
+Measured with `probe/raiserUi` (tree `a2cd6966aaff`, msc `e21c6e7c3666`, macOS arm64, `msc build
+probe/raiserUi/host.ms --release`, run from the repository root): `panel.ms`, one source with a
+`View`, a `Pressable` and a `Text`, is mounted compiled in one slot of a void tree and,
+evaluated by the embedded Raiser, in another; a press on the Raiser panel updates its text; and
+after both are disposed and the slots cleared, the Raiser panel mounts in the slot the compiled
+one held.
+
+| | compiled | on Raiser |
+|---|---|---|
+| mount | 0.4–0.5 ms | 0.6–0.8 ms, 15 host calls |
+| press and update | 12 µs | 187–195 µs |
+| evaluating the module (Neon, 168 modules) | — | 1.7–2.5 s |
+| peak resident memory | 13 MB | 478 MB |
+
+How much of the evaluation time and memory is compiling rather than running was not measured.
+What the probe had to go around, each of which the real path needs closed:
+
+- The embed API does not apply a project's `build.ms` `globalImports`, which Neon's `element`
+  macro output needs; the probe calls the compiler's `applyProjectConfig` itself.
+- A `Style` does not cross as a whole (`JSON.stringify` refuses it and a host value lists no
+  fields), so the probe reads eight named fields.
+- The void host takes a `Text` only through its paragraph capability; the probe flattens the
+  spans in the script and feeds a native signal, dropping span styles and span presses.
+- A `Pressable`'s `onTouchStart` fails under the embed with `attempt to access a nil address`
+  and each press reaches the handler twice; the same component under `msc run --target=raiser`
+  on Neon's mock host (`mockPressable.ms`) runs. A compiler card holds it.
+- Neon's `render` dispose leaves the mounted nodes, so a swap clears the slot.
+
 ### Rejected, and why
 
-- **Plugins that build Neon components** (free-form UI). Script code would have
-  to run Neon's component model inside Raiser and hand the nodes to the host to draw. That is a
-  new mechanism in both Neon and the compiler, and it would grow the API into all of Neon. Cells
-  first; this stays open.
 - **Hooks as exported functions** (`export function onKey`). Haro's runner module would have
   to re-export whichever hooks `config.ms` exports without knowing which, and the embed API does
   not find a re-exported function. A hook as a field of `config` needs no re-export and is

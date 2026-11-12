@@ -4,7 +4,7 @@ import { PixelRatio } from "../../../neon/src/api/pixelRatio";
 import { familyFont } from "../../../neon/src/platform/void/host";
 import { spriteCellFor } from "../../../void/src/void2d/font";
 import { Config, defaults, pxOf, steppedFont } from "../config/config";
-import { Action } from "../input/bindings";
+import { FontChange } from "../command/command";
 import { CellMetrics } from "./components/ui/cellText";
 
 const FONT_STEP_POINTS: float64 = 1;
@@ -56,23 +56,21 @@ function sized(this f: CellFont, points: float64): void {
 	flush();
 }
 
-export function stepped(this f: CellFont, action: Action): boolean {
-	match (action) {
-		Action.IncreaseFontSize => {
+export function stepped(this f: CellFont, change: FontChange): void {
+	match (change) {
+		FontChange.Increase => {
 			f.adjusted = true;
 			f.sized(steppedFont(f.points, FONT_STEP_POINTS));
 		},
-		Action.DecreaseFontSize => {
+		FontChange.Decrease => {
 			f.adjusted = true;
 			f.sized(steppedFont(f.points, -FONT_STEP_POINTS));
 		},
-		Action.ResetFontSize => {
+		FontChange.Reset => {
 			f.adjusted = false;
 			f.sized(f.configPoints);
 		},
-		_ => { return false; },
 	}
-	return true;
 }
 
 export function reconfigured(
@@ -118,20 +116,19 @@ test "the font steps by a point, resets to the config's, and keeps a step over a
 	const f = CellFont.open(started, "");
 	const base = started.fontSize;
 	assert f.metrics.fontSize() == pxOf(base);
-	assert f.stepped(Action.IncreaseFontSize);
-	assert f.stepped(Action.IncreaseFontSize);
+	f.stepped(FontChange.Increase);
+	f.stepped(FontChange.Increase);
 	assert f.metrics.fontSize() == pxOf(base + 2);
-	assert f.stepped(Action.DecreaseFontSize);
+	f.stepped(FontChange.Decrease);
 	assert f.metrics.fontSize() == pxOf(base + 1);
 	assert !f.reconfigured({ ...defaults(), fontSize: 30 }, "");
 	assert f.metrics.fontSize() == pxOf(base + 1);
-	assert f.stepped(Action.ResetFontSize);
+	f.stepped(FontChange.Reset);
 	assert f.metrics.fontSize() == pxOf(30);
 	assert f.reconfigured({ ...defaults(), fontSize: 20 }, "");
 	assert f.metrics.fontSize() == pxOf(20);
 	assert f.reconfigured({ ...defaults(), fontSize: 20 }, "Other Mono");
 	assert f.metrics.fontFamily() == "Other Mono";
-	for (let i = 0; i < 400; i++) { f.stepped(Action.DecreaseFontSize); }
+	for (let i = 0; i < 400; i++) { f.stepped(FontChange.Decrease); }
 	assert f.metrics.fontSize() == pxOf(1);
-	assert !f.stepped(Action.Copy);
 }

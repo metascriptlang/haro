@@ -13,6 +13,7 @@ import {
 	SidebarSide,
 } from "../config/config";
 import { Action } from "../input/bindings";
+import { AppCommand, AppCommandKind, commandOf } from "../command/command";
 import { Rgb } from "../vt/vt";
 import { vtBuild } from "../vt/snapshot";
 import { gridSize } from "../grid/size";
@@ -1254,66 +1255,53 @@ export async function removeHost(this v: WorkspaceView, id: HostId): Promise<voi
 	v.redraw();
 }
 
-export function windowAction(this v: WorkspaceView, action: Action): void {
-	match (action) {
-		Action.IncreaseFontSize |
-		Action.DecreaseFontSize |
-		Action.ResetFontSize => {
-			if (v.font.stepped(action)) { v.relayout(); }
+export function run(this v: WorkspaceView, c: AppCommand): void {
+	match (c.kind) {
+		AppCommandKind.FontSize => {
+			v.font.stepped(c.change);
+			v.relayout();
 		},
-		Action.SplitRight => { v.split(Axis.SideBySide); },
-		Action.SplitDown => { v.split(Axis.Stacked); },
-		Action.ClosePane => {
-			const id = v.focusedAt();
+		AppCommandKind.SplitPane => { v.split(c.axis); },
+		AppCommandKind.ClosePane => {
+			const id = c.pane ?? v.focusedAt();
 			if (id !== null) { v.askClosePane(id); }
 		},
-		Action.FocusPaneLeft => {
-			v.send({ kind: CommandKind.FocusDirection, direction: Direction.Left });
+		AppCommandKind.FocusPane => { v.focusPane(c.pane); },
+		AppCommandKind.FocusDirection => {
+			v.send({ kind: CommandKind.FocusDirection, direction: c.direction });
 		},
-		Action.FocusPaneRight => {
-			v.send({ kind: CommandKind.FocusDirection, direction: Direction.Right });
+		AppCommandKind.CyclePane => { v.send({ kind: CommandKind.CyclePane, by: c.by }); },
+		AppCommandKind.ResizePane => { v.resized(c.direction); },
+		AppCommandKind.ZoomPane => { v.send({ kind: CommandKind.ToggleZoom }); },
+		AppCommandKind.MoveDivider => {
+			const h = v.hostOf(c.host);
+			if (h !== null) {
+				v.sendTo(h, { kind: CommandKind.MoveDivider, pane: c.pane, axis: c.axis, by: c.by });
+			}
 		},
-		Action.FocusPaneUp => {
-			v.send({ kind: CommandKind.FocusDirection, direction: Direction.Up });
-		},
-		Action.FocusPaneDown => {
-			v.send({ kind: CommandKind.FocusDirection, direction: Direction.Down });
-		},
-		Action.FocusPanePrevious => {
-			v.send({ kind: CommandKind.CyclePane, by: -1 });
-		},
-		Action.FocusPaneNext => { v.send({ kind: CommandKind.CyclePane, by: 1 }); },
-		Action.ResizePaneLeft => { v.resized(Direction.Left); },
-		Action.ResizePaneRight => { v.resized(Direction.Right); },
-		Action.ResizePaneUp => { v.resized(Direction.Up); },
-		Action.ResizePaneDown => { v.resized(Direction.Down); },
-		Action.TogglePaneZoom => { v.send({ kind: CommandKind.ToggleZoom }); },
-		Action.NewTab => { v.newTabOn(v.shownHost().id); },
-		Action.CloseTab => { v.askCloseTab(); },
-		Action.PreviousTab => { v.cycleTab(-1); },
-		Action.NextTab => { v.cycleTab(1); },
-		Action.GotoTab1 => { v.gotoTab(0); },
-		Action.GotoTab2 => { v.gotoTab(1); },
-		Action.GotoTab3 => { v.gotoTab(2); },
-		Action.GotoTab4 => { v.gotoTab(3); },
-		Action.GotoTab5 => { v.gotoTab(4); },
-		Action.GotoTab6 => { v.gotoTab(5); },
-		Action.GotoTab7 => { v.gotoTab(6); },
-		Action.GotoTab8 => { v.gotoTab(7); },
-		Action.GotoTab9 => { v.gotoTab(8); },
-		Action.MoveTabLeft => { v.send({ kind: CommandKind.MoveTab, by: -1 }); },
-		Action.MoveTabRight => { v.send({ kind: CommandKind.MoveTab, by: 1 }); },
-		Action.RenameTab => {
+		AppCommandKind.NewTab => { v.newTabOn(c.host ?? v.shownHost().id); },
+		AppCommandKind.CloseTab => { v.askCloseTab(); },
+		AppCommandKind.SelectTab => { v.selectTab(c.tab); },
+		AppCommandKind.GotoTab => { v.gotoTab(c.index); },
+		AppCommandKind.CycleTab => { v.cycleTab(c.by); },
+		AppCommandKind.MoveTab => { v.send({ kind: CommandKind.MoveTab, by: c.by }); },
+		AppCommandKind.RenameTab => {
 			v.focusedModel()?.notify("Renaming a tab is not available yet.");
 		},
-		Action.ToggleSidebar => { v.toggleSidebar(); },
-		Action.NewTabOnHost => { v.askHost(); },
-		Action.AddRemoteHost => { v.askNewHost(); },
-		Action.RemoveRemoteHost => { v.askRemoveHost(); },
-		_ => {
-			v.host.report.note(`the window does not run ${action.toString()}`);
-		},
+		AppCommandKind.ToggleSidebar => { v.toggleSidebar(); },
+		AppCommandKind.PickHost => { v.askHost(); },
+		AppCommandKind.AddHost => { v.askNewHost(); },
+		AppCommandKind.RemoveHost => { v.askRemoveHost(); },
 	}
+}
+
+export function windowAction(this v: WorkspaceView, action: Action): void {
+	const c = commandOf(action);
+	if (c === null) {
+		v.host.report.note(`the window does not run ${action.toString()}`);
+		return;
+	}
+	v.run(c);
 }
 
 export function begin(this v: WorkspaceView): void {

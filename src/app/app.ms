@@ -8,7 +8,7 @@ import { PixelRatio } from "../../../neon/src/api/pixelRatio";
 import { View, Void } from "../../../neon/src/components/primitives";
 import { Axis, PaneId, Placed, TabId } from "../workspace/tree";
 import { HostId, HostPane } from "../workspace/hosted";
-import { CommandKind, WorkspaceCommand } from "../workspace/workspace";
+import { AppCommandKind } from "../command/command";
 import { Notice } from "./components/features/notice/notice";
 import { PasteDialog } from "./components/features/paste/pasteDialog";
 import { cancelDialog, confirmDialog } from "./components/features/terminal/paneEvents";
@@ -21,21 +21,16 @@ import { CursorTrail } from "./components/content/cursor";
 import {
 	WorkspaceView,
 	addHost,
-	askClosePane,
 	begin,
 	cancelled,
 	confirmed,
 	connect,
-	focusPane,
 	hostDialogShut,
 	hostPicked,
-	hostOf,
 	laidOut,
-	newTabOn,
 	paneAt,
 	relayout,
-	selectTab,
-	sendTo,
+	run,
 } from "./workspaceView";
 
 function PaneView(props: { view: WorkspaceView; at: HostPane }): NeonNode {
@@ -79,15 +74,15 @@ function SidebarOf(props: { view: WorkspaceView }): NeonNode {
 		background={v.chrome().background}
 		accent={v.chrome().accent}
 		dim={v.chrome().dim}
-		onHost={(host: int32): void => { v.newTabOn(host as HostId); }}
+		onHost={(host: int32): void => { v.run({ kind: AppCommandKind.NewTab, host: host as HostId }); }}
 		onSelectTab={(host: int32, id: int32): void => {
-			v.selectTab({ host: host as HostId, tab: id as TabId });
+			v.run({ kind: AppCommandKind.SelectTab, tab: { host: host as HostId, tab: id as TabId } });
 		}}
 		onFocusPane={(host: int32, id: int32): void => {
-			v.focusPane({ host: host as HostId, pane: id as PaneId });
+			v.run({ kind: AppCommandKind.FocusPane, pane: { host: host as HostId, pane: id as PaneId } });
 		}}
 		onClosePane={(host: int32, id: int32): void => {
-			v.askClosePane({ host: host as HostId, pane: id as PaneId });
+			v.run({ kind: AppCommandKind.ClosePane, pane: { host: host as HostId, pane: id as PaneId } });
 		}}
 	/>;
 }
@@ -95,19 +90,17 @@ function SidebarOf(props: { view: WorkspaceView }): NeonNode {
 function HostFrame(props: { view: WorkspaceView; host: HostId }): NeonNode {
 	const v = props.view;
 	const host = props.host;
-	const send = (c: WorkspaceCommand): void => {
-		const h = v.hostOf(host);
-		if (h !== null) { v.sendTo(h, c); }
-	};
 	return <PaneFrame
 		layout={v.layout()}
 		metrics={v.font.metrics}
 		inset={v.inset()}
 		look={v.look()}
 		pane={(id: PaneId): NeonNode => <PaneView view={v} at={{ host: host, pane: id }} />}
-		onFocusPane={(id: PaneId): void => { v.focusPane({ host: host, pane: id }); }}
+		onFocusPane={(id: PaneId): void => {
+			v.run({ kind: AppCommandKind.FocusPane, pane: { host: host, pane: id } });
+		}}
 		onMoveDivider={(before: PaneId, axis: Axis, by: int32): void => {
-			send({ kind: CommandKind.MoveDivider, pane: before, axis: axis, by: by });
+			v.run({ kind: AppCommandKind.MoveDivider, host: host, pane: before, axis: axis, by: by });
 		}}
 	/>;
 }

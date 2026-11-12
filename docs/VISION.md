@@ -191,6 +191,16 @@ a hook draws inside a terminal, and a view may use it too.
   but pays the evaluation below at every start.
 - **The window, layout and keys stay typed `.ms`.** What Haro writes back by itself (a dragged
   size) goes to a separate state file, so it never rewrites the person's source.
+- **A view is given the surface as one value**, not as functions it imports. The shipped
+  views already take their data and callbacks that way, and one source then compiles for both:
+  the window fills the value for a compiled view, the script runner for one on Raiser.
+- **A slot is a region of the compiled tree, not a second root.** Disposing a Neon root stops
+  its effects and leaves its nodes (Neon pins that in its render tests), so a root mounted by
+  hand into a slot would have to be cleared by hand; a region removes its own nodes.
+- **A command does not cross as JSON yet.** `JSON.parse` reads back a tagged struct only when
+  every variant holds plain scalars; a variant with a struct or a nullable field fails (C does
+  not compile, Raiser answers a wrong error; measured with msc `d7cb5337a11f`, a compiler card
+  holds it). The command type keeps its struct fields and the command line waits.
 - **The bridge between Raiser and the native tree is Neon's**, not Haro's: a Neon `Host`
   whose operations cross as host routines, with event handlers kept in the interpreter and
   called back by number.

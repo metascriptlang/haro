@@ -205,7 +205,7 @@ one held.
 | | compiled | on Raiser |
 |---|---|---|
 | mount | 0.4–0.5 ms | 0.6–0.8 ms, 15 host calls |
-| press and update | 12 µs | 187–195 µs |
+| press and update | 12–42 µs | 504 ms (see below) |
 | evaluating the module (Neon, 168 modules) | — | 1.7–2.5 s |
 | peak resident memory | 13 MB | 478 MB |
 
@@ -218,9 +218,17 @@ What the probe had to go around, each of which the real path needs closed:
   fields), so the probe reads eight named fields.
 - The void host takes a `Text` only through its paragraph capability; the probe flattens the
   spans in the script and feeds a native signal, dropping span styles and span presses.
-- A `Pressable`'s `onTouchStart` fails under the embed with `attempt to access a nil address`
-  and each press reaches the handler twice; the same component under `msc run --target=raiser`
-  on Neon's mock host (`mockPressable.ms`) runs. A compiler card holds it.
+- The event has to cross whole. While the probe rebuilt it in the script from its type and
+  position, `onTouchStart` failed with `attempt to access a nil address` (a compiler card holds
+  it) and each press counted twice: the void host marks the press it derives from a pointer
+  with `pointerOrigin`, and `Pressability.click` returns on it because the touch path already
+  pressed. With `timeStamp`, `button`, `pressed` and `pointerOrigin` carried (tree `2519c5fc8299`, msc
+  `d7cb5337a11f`), 22 presses ran with no failure and each counted once.
+- A host call does not return while a timer armed inside it is pending. Once the touch reaches
+  `Pressability`, its 500 ms long-press timer holds every press for 504 ms of wall time (20
+  presses, same tree), so a click on a view running on Raiser would freeze the window half a
+  second; before the touch reached it the press took 0.19 ms. A view on Raiser also keeps no
+  timer between calls, since each call clears them. Both wait on the compiler's embed.
 - Neon's `render` dispose leaves the mounted nodes, so a swap clears the slot.
 
 ### Rejected, and why

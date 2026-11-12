@@ -1,6 +1,6 @@
 import { ensureDir, isDir, writeFile } from "std/fs";
 import { Config, StartKind, defaults } from "../config/config";
-import { Loaded, configStamp, empty, load } from "../config/source";
+import { Loaded, checkConfig, configStamp, empty, load } from "../config/source";
 import { resourcePath } from "../../../ion/src/index";
 import { cwd } from "std/process";
 import { homeDir } from "std/os";
@@ -23,6 +23,10 @@ export interface ConfigWatch {
 
 export function forFile(this typeof ConfigWatch, file: string): ConfigWatch {
 	return { file: file, loaded: Loaded.empty(), error: "" };
+}
+
+export function check(this w: ConfigWatch): Result<void, string> {
+	return checkConfig(w.file, API, METASCRIPT);
 }
 
 function reload(this w: ConfigWatch): Result<Config, string> {

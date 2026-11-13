@@ -1,7 +1,9 @@
 export type PaneId = distinct int32;
 export type TabId = distinct int32;
+export type SessionId = distinct int32;
 @delegate export function `==`(this a: PaneId, b: PaneId): boolean;
 @delegate export function `==`(this a: TabId, b: TabId): boolean;
+@delegate export function `==`(this a: SessionId, b: SessionId): boolean;
 
 export const MIN_PANE_CELLS: int32 = 1;
 

@@ -8,6 +8,7 @@ import {
 	Pane,
 	PaneId,
 	Placed,
+	SessionId,
 	TabId,
 	along,
 	ancestors,
@@ -32,8 +33,17 @@ export enum Direction {
 	Down,
 }
 
+export interface Session {
+	id: SessionId;
+	name: string;
+	active: TabId | null;
+	cols: int32;
+	rows: int32;
+}
+
 export interface Tab {
 	id: TabId;
+	session: SessionId;
 	title: string | null;
 	root: Node;
 	focused: PaneId;
@@ -41,6 +51,8 @@ export interface Tab {
 }
 
 export interface Workspace {
+	sessions: Session[];
+	issuedSessions: int32;
 	tabs: Tab[];
 	active: TabId | null;
 	dividerCells: int32;
@@ -59,6 +71,8 @@ export enum WorkspaceError {
 	NoRoomToSplit,
 	NoDivider,
 	EmptyWorkspace,
+	UnknownSession,
+	EmptySessionName,
 }
 
 export enum CommandKind {
@@ -77,6 +91,10 @@ export enum CommandKind {
 	MoveDivider,
 	ToggleZoom,
 	Fit,
+	NewSession,
+	SelectSession,
+	RenameSession,
+	SelectTab,
 }
 
 export struct WorkspaceCommand = match (kind: CommandKind) {
@@ -95,6 +113,10 @@ export struct WorkspaceCommand = match (kind: CommandKind) {
 	CommandKind.MoveDivider => { pane: PaneId, axis: Axis, by: int32 },
 	CommandKind.ToggleZoom => {},
 	CommandKind.Fit => {},
+	CommandKind.NewSession => { name: string | null },
+	CommandKind.SelectSession => { session: SessionId },
+	CommandKind.RenameSession => { session: SessionId, name: string },
+	CommandKind.SelectTab => { tab: TabId },
 };
 
 export struct TabEntry {
@@ -133,6 +155,7 @@ struct ZoomEntry {
 }
 
 struct Snapshot {
+	sessions: Session[];
 	panes: PaneId[];
 	tabs: TabEntry[];
 	active: TabId | null;
@@ -148,6 +171,8 @@ export function create(
 		return Result.err(WorkspaceError.DividerOutOfRange);
 	}
 	return Result.ok({
+		sessions: [],
+		issuedSessions: 0,
 		tabs: [],
 		active: null,
 		dividerCells: dividerCells,
@@ -170,6 +195,22 @@ export function layout(
 	return placed.map((p: Placed): Placed =>
 		p.pane.id == zoomed ? { pane: p.pane, rect: whole } : p
 	);
+}
+
+export function sessionWith(this w: Workspace, id: SessionId): Session | null {
+	for (const session of w.sessions) {
+		if (session.id == id) { return session; }
+	}
+	return null;
+}
+
+export function sessionTabs(this w: Workspace, id: SessionId): Tab[] {
+	return w.tabs.filter((tab: Tab): boolean => tab.session == id);
+}
+
+export function activeSession(this w: Workspace): Session | null {
+	const tab = w.activeTab();
+	return tab === null ? null : w.sessionWith(tab.session);
 }
 
 export function activeTab(this w: Workspace): Tab | null {
@@ -229,11 +270,12 @@ function issuePane(this w: Workspace, origin: PaneId | null): Pane {
 	};
 }
 
-function newTab(this w: Workspace): void {
+function newTabIn(this w: Workspace, session: Session): void {
 	w.issuedTabs += 1;
 	const pane = w.issuePane(null);
 	const tab: Tab = {
 		id: w.issuedTabs as TabId,
+		session: session.id,
 		title: null,
 		root: leaf(pane),
 		focused: pane.id,
@@ -241,43 +283,69 @@ function newTab(this w: Workspace): void {
 	};
 	w.tabs.push(tab);
 	w.active = tab.id;
+	session.active = tab.id;
 	w.touch(pane);
+}
+
+function newSession(this w: Workspace, name: string | null, cols: int32, rows: int32): void {
+	w.issuedSessions += 1;
+	const session: Session = {
+		id: w.issuedSessions as SessionId,
+		name: name === null ? `Session ${w.issuedSessions}` : name.trim(),
+		active: null,
+		cols: cols,
+		rows: rows,
+	};
+	w.sessions.push(session);
+	w.newTabIn(session);
+}
+
+function newTab(this w: Workspace, cols: int32, rows: int32): void {
+	const session = w.activeSession();
+	if (session === null) { w.newSession(null, cols, rows); }
+	else { w.newTabIn(session); }
 }
 
 function closeTab(this w: Workspace, id: TabId): Result<void, WorkspaceError> {
 	const index = w.tabIndex(id);
 	if (index < 0) { return Result.err(WorkspaceError.UnknownTab); }
-	const kept: Tab[] = [];
-	for (const tab of w.tabs) {
-		if (!(tab.id == id)) { kept.push(tab); }
+	const closing = w.tabs[index];
+	const siblings = w.sessionTabs(closing.session);
+	let at: int32 = 0;
+	while (!(siblings[at].id == id)) { at += 1; }
+	w.tabs = w.tabs.filter((tab: Tab): boolean => !(tab.id == id));
+	const remaining = w.sessionTabs(closing.session);
+	const session = w.sessionWith(closing.session);
+	if (session === null) { throw new Error("tab has no session"); }
+	if (remaining.length == 0) {
+		w.sessions = w.sessions.filter((s: Session): boolean => !(s.id == session.id));
+	} else if (session.active !== null && session.active == id) {
+		session.active = remaining[Math.min(at, remaining.length - 1)].id;
 	}
-	w.tabs = kept;
 	const active = w.active;
 	if (active !== null && active == id) {
-		w.active = kept.length == 0
-			? null
-			: kept[Math.min(index, kept.length - 1)].id;
+		w.active = remaining.length > 0 ? session.active
+			: w.tabs.length == 0 ? null : w.tabs[Math.min(index, w.tabs.length - 1)].id;
 	}
 	return Result.ok(null);
 }
 
 function moveTab(this w: Workspace, by: int32): void {
-	const active = w.active;
+	const active = w.activeTab();
 	if (active === null) { return; }
-	const from = w.tabIndex(active);
-	const to = wrapped(from + by, w.tabs.length);
-	const moving = w.tabs[from];
-	const others: Tab[] = [];
-	for (const tab of w.tabs) {
-		if (!(tab.id == active)) { others.push(tab); }
-	}
-	const order: Tab[] = [];
-	for (let i: int32 = 0; i < others.length; i++) {
-		if (i == to) { order.push(moving); }
-		order.push(others[i]);
-	}
-	if (to == others.length) { order.push(moving); }
-	w.tabs = order;
+	const siblings = w.sessionTabs(active.session);
+	let from: int32 = 0;
+	while (!(siblings[from].id == active.id)) { from += 1; }
+	const to = wrapped(from + by, siblings.length);
+	const order = siblings.filter((tab: Tab): boolean => !(tab.id == active.id));
+	order.splice(to, 0, active);
+	let at: int32 = 0;
+	w.tabs = w.tabs.map((tab: Tab): Tab => {
+		if (!(tab.session == active.session)) { return tab; }
+		const moved = order[at];
+		at += 1;
+		return moved;
+	});
 }
 
 function split(
@@ -522,8 +590,30 @@ function run(
 	cols: int32,
 	rows: int32,
 ): Result<void, WorkspaceError> {
+	if (c.kind == CommandKind.SelectTab) {
+		const tab = w.tabWith(c.tab);
+		if (tab === null) { return Result.err(WorkspaceError.UnknownTab); }
+		w.active = tab.id;
+		return Result.ok(null);
+	}
+	if (c.kind == CommandKind.NewSession) {
+		if (c.name !== null && c.name.trim() == "") { return Result.err(WorkspaceError.EmptySessionName); }
+		w.newSession(c.name, cols, rows);
+		return Result.ok(null);
+	}
+	if (c.kind == CommandKind.SelectSession || c.kind == CommandKind.RenameSession) {
+		const session = w.sessionWith(c.session);
+		if (session === null) { return Result.err(WorkspaceError.UnknownSession); }
+		if (c.kind == CommandKind.RenameSession) {
+			if (c.name.trim() == "") { return Result.err(WorkspaceError.EmptySessionName); }
+			session.name = c.name.trim();
+		} else {
+			w.active = session.active;
+		}
+		return Result.ok(null);
+	}
 	if (c.kind == CommandKind.NewTab) {
-		w.newTab();
+		w.newTab(cols, rows);
 		return Result.ok(null);
 	}
 	if (c.kind == CommandKind.CloseTab) { return w.closeTab(c.tab); }
@@ -545,17 +635,21 @@ function run(
 	}
 	if (c.kind == CommandKind.Fit) { return Result.ok(null); }
 	if (c.kind == CommandKind.GotoTab) {
-		if (c.index < 0 || c.index >= w.tabs.length) {
+		const session = w.activeSession();
+		const tabs = session === null ? [] : w.sessionTabs(session.id);
+		if (c.index < 0 || c.index >= tabs.length) {
 			return Result.err(WorkspaceError.NoTabAtIndex);
 		}
-		w.active = w.tabs[c.index].id;
+		w.active = tabs[c.index].id;
 		return Result.ok(null);
 	}
 	const tab = w.activeTab();
 	if (tab === null) { return Result.err(WorkspaceError.EmptyWorkspace); }
 	if (c.kind == CommandKind.CycleTab) {
-		const at = w.tabIndex(tab.id);
-		w.active = w.tabs[wrapped(at + c.by, w.tabs.length)].id;
+		const tabs = w.sessionTabs(tab.session);
+		let at: int32 = 0;
+		while (!(tabs[at].id == tab.id)) { at += 1; }
+		w.active = tabs[wrapped(at + c.by, tabs.length)].id;
 	} else if (c.kind == CommandKind.MoveTab) {
 		w.moveTab(c.by);
 	} else if (c.kind == CommandKind.FocusDirection) {
@@ -581,6 +675,9 @@ function snapshot(this w: Workspace): Snapshot {
 		zooms.push({ tab: tab.id, pane: tab.zoomed });
 	}
 	return {
+		sessions: w.sessions.map((s: Session): Session => ({
+			id: s.id, name: s.name, active: s.active, cols: s.cols, rows: s.rows,
+		})),
 		panes: ids,
 		tabs: entries,
 		active: w.active,
@@ -602,6 +699,15 @@ function sameId(a: PaneId | null, b: PaneId | null): boolean {
 }
 
 function sameTabs(a: Snapshot, b: Snapshot): boolean {
+	if (a.sessions.length != b.sessions.length) { return false; }
+	for (let i: int32 = 0; i < a.sessions.length; i++) {
+		const x = a.sessions[i];
+		const y = b.sessions[i];
+		if (!(x.id == y.id) || x.name != y.name) { return false; }
+		if (x.active === null || y.active === null) {
+			if (!(x.active === null && y.active === null)) { return false; }
+		} else if (!(x.active == y.active)) { return false; }
+	}
 	if (a.tabs.length != b.tabs.length) { return false; }
 	const x = a.active;
 	const y = b.active;
@@ -644,7 +750,9 @@ function changes(
 	}
 	const resized: WorkspaceEvent[] = [];
 	for (const tab of w.tabs) {
-		for (const p of tab.layout(cols, rows, w.dividerCells)) {
+		const session = w.sessionWith(tab.session);
+		if (session === null) { throw new Error("tab has no session"); }
+		for (const p of tab.layout(session.cols, session.rows, w.dividerCells)) {
 			if (!holds(before.panes, p.pane.id)) {
 				events.push({
 					kind: EventKind.PaneOpened,
@@ -690,5 +798,11 @@ export function apply(
 	}
 	const before = w.snapshot();
 	try w.run(c, cols, rows);
+	const selected = w.activeSession();
+	if (selected !== null) {
+		selected.active = w.active;
+		selected.cols = cols;
+		selected.rows = rows;
+	}
 	return Result.ok(w.changes(before, cols, rows));
 }

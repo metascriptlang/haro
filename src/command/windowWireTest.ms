@@ -1,0 +1,142 @@
+import { Axis, PaneId, TabId } from "../workspace/tree";
+import { HostId } from "../workspace/hosted";
+import { AppCommand, AppCommandKind } from "./command";
+import {
+	MAX_WINDOW_PACKET_BYTES, WindowPacket, WindowReply, WindowReplyKind,
+	WindowRequest, WindowRequestKind, readWindowReply, readWindowRequest,
+} from "./windowWire";
+
+function decoded(text: string): WindowRequest {
+	const got = readWindowRequest(text);
+	if (!got.ok) { throw new Error(got.error); }
+	return got.value;
+}
+
+test "the window wire preserves real nullable distinct and nested commands" {
+	const commands: AppCommand[] = [
+		{ kind: AppCommandKind.NewTab, host: null },
+		{ kind: AppCommandKind.NewTab, host: 3 as HostId },
+		{ kind: AppCommandKind.ChooseHost, host: 7 as HostId },
+		{ kind: AppCommandKind.ClosePane, pane: null },
+		{
+			kind: AppCommandKind.ClosePane,
+			pane: { host: 3 as HostId, pane: 2 as PaneId },
+		},
+		{
+			kind: AppCommandKind.FocusPane,
+			pane: { host: 3 as HostId, pane: 2 as PaneId },
+		},
+		{
+			kind: AppCommandKind.SelectTab,
+			tab: { host: 3 as HostId, tab: 2 as TabId },
+		},
+		{
+			kind: AppCommandKind.MoveDivider,
+			host: 3 as HostId, pane: 2 as PaneId,
+			axis: Axis.SideBySide, by: -2147483648,
+		},
+		{ kind: AppCommandKind.OpenConfig },
+		{ kind: AppCommandKind.ReloadConfig },
+		{ kind: AppCommandKind.CloseWindow },
+		{ kind: AppCommandKind.SubmitHost, label: "café", address: "a\nb" },
+	];
+	for (const command of commands) {
+		const request: WindowRequest = { kind: WindowRequestKind.Run, command };
+		const text = JSON.stringify(request);
+		assert JSON.stringify(decoded(text)) == text;
+	}
+	assert decoded('{"kind":"Status"}').kind == WindowRequestKind.Status;
+}
+
+test "window requests refuse invalid shapes and identifier domains" {
+	for (const text of [
+		"not json", "null", "[]", "{}", '{"kind":"Missing"}',
+		'{"kind":"Run"}',
+		'{"kind":"Run","command":{"kind":"Missing"}}',
+		'{"kind":"Run","command":{"kind":"ChooseHost","host":"x"}}',
+		'{"kind":"Run","command":{"kind":"ChooseHost","host":-1}}',
+		'{"kind":"Run","command":{"kind":"FocusPane","pane":{"host":0,"pane":0}}}',
+		'{"kind":"Run","command":{"kind":"SelectTab","tab":{"host":0,"tab":0}}}',
+		'{"kind":"Run","command":{"kind":"GotoTab","index":-1}}',
+	]) {
+		assert !readWindowRequest(text).ok, text;
+	}
+}
+
+test "wire integers never narrow silently or accept floating encodings" {
+	for (const token of [
+		"2147483648", "-2147483649", "4294967297", "18446744073709551617",
+		"3.5", "3.0", "3e0", "01", "-",
+	]) {
+		const text = '{"kind":"Run","command":' +
+			`{"kind":"ChooseHost","host":${token}}}`;
+		assert !readWindowRequest(text).ok, token;
+	}
+}
+
+test "request bounds are checked before recursive typed decoding" {
+	assert !readWindowRequest("[".repeat(65) + "0" + "]".repeat(65)).ok;
+	assert !readWindowRequest(" ".repeat(MAX_WINDOW_PACKET_BYTES + 1)).ok;
+	const quoted = JSON.stringify({
+		kind: "Run", command: {
+			kind: "SubmitHost", label: "[".repeat(100), address: "-1e20",
+		},
+	});
+	assert readWindowRequest(quoted).ok;
+}
+
+test "newline packets preserve fragmented UTF8 and escaped JSON newlines" {
+	const packet = new WindowPacket();
+	const text = '{"kind":"Run","command":' +
+		'{"kind":"SubmitHost","label":"café","address":"a\\nb"}}';
+	const bytes = (text + "\n").asBytes();
+	for (let i: int32 = 0; i < bytes.length - 1; i++) {
+		const got = packet.push(bytes.slice(i, i + 1));
+		assert got.ok && got.value === null;
+	}
+	const got = packet.push(bytes.slice(bytes.length - 1));
+	assert got.ok && got.value == text;
+	assert !packet.push("\n".asBytes()).ok;
+}
+
+test "packets reject multiple requests and bounded accumulation overflow" {
+	assert !new WindowPacket().push("{}\n{}\n".asBytes()).ok;
+	const packet = new WindowPacket();
+	assert packet.push("x".repeat(MAX_WINDOW_PACKET_BYTES).asBytes()).ok;
+	assert !packet.push("\n".asBytes()).ok;
+}
+
+test "packets refuse lossy text decoding" {
+	const invalid: uint8[] = [0x22, 0x80, 0x22, 10];
+	const got = new WindowPacket().push(invalid);
+	assert !got.ok && got.error.includes("encoding");
+}
+
+test "window replies enforce identity shape and nesting limits" {
+	const valid = readWindowReply('{"kind":"Accepted","pid":2147483647}');
+	assert valid.ok;
+	for (const text of [
+		'null', '{}', '{"kind":"Other"}',
+		'{"kind":"Accepted"}', '{"kind":"Accepted","pid":"7"}',
+		'{"kind":"Accepted","pid":0}', '{"kind":"Accepted","pid":-1}',
+		'{"kind":"Accepted","pid":4294967297}',
+		'{"kind":"Failed","message":""}',
+		"[".repeat(65) + "0" + "]".repeat(65),
+	]) {
+		const got = readWindowReply(text);
+		assert !got.ok, text;
+	}
+}
+
+test "acceptance and error replies use the ordinary tagged JSON codec" {
+	const replies: WindowReply[] = [
+		{ kind: WindowReplyKind.Accepted, pid: 7 },
+		{ kind: WindowReplyKind.Failed, message: "no such window" },
+	];
+	for (const reply of replies) {
+		const text = JSON.stringify(reply);
+		const got = JSON.parse<WindowReply>(text);
+		assert got.ok, got.ok ? "" : got.error;
+		assert JSON.stringify(got.value) == text;
+	}
+}

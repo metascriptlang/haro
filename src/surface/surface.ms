@@ -4,6 +4,9 @@ import { CellMetrics } from "../app/components/ui/cellText";
 import { HostPane } from "../workspace/hosted";
 import { ClosePrompt, HostDialogView, NoticeView } from "./dialog";
 import { FrameView } from "./frame";
+import { SidebarHost, ViewTheme } from "./sidebar";
+
+export { SidebarPane, SidebarTab, SidebarHost, ViewTheme } from "./sidebar";
 
 export { AppCommand, AppCommandKind, FontChange } from "../command/command";
 export { HostId, HostPane, HostTab } from "../workspace/hosted";
@@ -25,40 +28,6 @@ export {
 	NOTICE_PADDING, NOTICE_RADIUS, NOTICE_STYLE, PRIMARY_BUTTON,
 	SECONDARY_BUTTON, TITLE_STYLE,
 } from "../app/theme";
-
-export struct SidebarPane {
-	id: int32;
-	title: string;
-	cwd: string;
-	focused: boolean;
-	badge: string;
-}
-
-export struct SidebarTab {
-	id: int32;
-	title: string;
-	active: boolean;
-	attention: boolean;
-	panes: SidebarPane[];
-}
-
-export struct SidebarHost {
-	id: int32;
-	label: string;
-	state: string;
-	latency: string;
-	reason: string;
-	header: boolean;
-	live: boolean;
-	tabs: SidebarTab[];
-}
-
-export struct ViewTheme {
-	foreground: string;
-	background: string;
-	accent: string;
-	dim: string;
-}
 
 export interface HaroSurface {
 	hosts: Accessor<SidebarHost[]>;

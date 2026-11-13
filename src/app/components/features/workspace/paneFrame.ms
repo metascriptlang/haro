@@ -162,12 +162,23 @@ export function PaneFrame(props: PaneFrameProps): NeonNode {
 				top: box().top,
 				width: box().width,
 				height: box().height,
-				overflow: "hidden",
+				overflow: "visible",
 			}}
 			onPointerDown={(e: NeonEvent): void => {
 				if (at.pane != frame().focused) { h.run({ kind: AppCommandKind.FocusPane, pane: at }); }
 			}}>
-			{props.pane(at)}
+			<View style={{ position: "absolute", left: 0, top: 0,
+				right: 0, bottom: 0, overflow: "hidden" }}>
+				{props.pane(at)}
+			</View>
+			<Show when={frame().divider > 0}>
+				<View style={{
+					position: "absolute", left: -1, top: -1,
+					right: -1, bottom: -1, borderWidth: 1, borderRadius: 4,
+					borderColor: colourOf(look(), at.pane == frame().focused),
+					pointerEvents: "none",
+				}} />
+			</Show>
 		</View>;
 	};
 	const segmentView = (item: Accessor<Segment>, index: number): NeonNode => {

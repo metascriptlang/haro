@@ -524,13 +524,13 @@ function unpacked(bytes: uint8[], start: int32, end: int32): Result<uint8[], Pro
 		const step = Math.min(end, at + INFLATE_STEP_BYTES);
 		const got = inflateFeed(stream, bytes[at..step].slice());
 		if (!got.ok) { return Result.err(ProtocolError.BadPacking); }
-		out.append(got.value as uint8[]);
+		out.append(got.value);
 		if ((out.length as int64) > (length as int64)) { return Result.err(abandoned(stream)); }
 		at = step;
 	}
 	const tail = inflateFinish(stream);
 	if (!tail.ok) { return Result.err(ProtocolError.BadPacking); }
-	out.append(tail.value as uint8[]);
+	out.append(tail.value);
 	if ((out.length as int64) != (length as int64)) { return Result.err(ProtocolError.BadPacking); }
 	return Result.ok(out);
 }
@@ -596,7 +596,7 @@ function i64(this r: Reader): Result<int64, ProtocolError> {
 
 function f64(this r: Reader): Result<float64, ProtocolError> {
 	const at = try r.take(8);
-	const bits = r.bytes.slice(at, at + 8) as Buffer;
+	const bits = Buffer.from(r.bytes[at..at + 8]);
 	return Result.ok(bits.readDoubleBE(0));
 }
 
@@ -621,7 +621,7 @@ function blob(this r: Reader): Result<uint8[], ProtocolError> {
 }
 
 function text(this r: Reader): Result<string, ProtocolError> {
-	const bytes = (try r.blob()) as Buffer;
+	const bytes = Buffer.from(try r.blob());
 	if (!Buffer.isUtf8(bytes)) {
 		return Result.err(ProtocolError.MalformedText);
 	}

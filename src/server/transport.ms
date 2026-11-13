@@ -18,7 +18,7 @@ import { chmod, exists, isLinkLike, mkdir, remove } from "std/fs";
 import { dirname, join } from "std/fs/path";
 import { tmpDir } from "std/os";
 import { env } from "std/process";
-import { copyInto } from "../pty/bytes";
+import { append } from "../pty/bytes";
 import { MAX_PAYLOAD_BYTES } from "./protocol";
 
 extern function msIoEngineCancelFd_ms(fd: int32): void;
@@ -340,14 +340,8 @@ export class Connection {
 		}
 		for (const q of batch) { this.fly(q.tag, q.bytes.length as int64); }
 		if (batch.length == 1) { return batch[0].bytes; }
-		let total: int32 = 0;
-		for (const q of batch) { total += q.bytes.length; }
-		const joined = Buffer.allocUnsafe(total) as uint8[];
-		let at: int32 = 0;
-		for (const q of batch) {
-			copyInto(joined, at, q.bytes);
-			at += q.bytes.length;
-		}
+		const joined: uint8[] = [];
+		for (const q of batch) { joined.append(q.bytes); }
 		return joined;
 	}
 
@@ -380,7 +374,9 @@ async function readLoop(c: Connection): Promise<void> {
 			c.end(CloseReason.PeerClosed);
 			return;
 		}
-		c.deliver(chunk);
+		const bytes: uint8[] = [];
+		bytes.append(chunk);
+		c.deliver(bytes);
 	}
 }
 

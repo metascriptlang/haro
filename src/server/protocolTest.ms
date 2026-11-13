@@ -45,6 +45,7 @@ import {
 	screenFormat,
 } from "./protocol";
 import { deflateRaw } from "std/compress/deflate";
+import { append } from "../pty/bytes";
 
 // msc card 2026-11-04-literal-into-nullable-variant-field-dies-at-clang:
 // a non-null value in a variant's nullable field fails in the C compiler.
@@ -675,7 +676,8 @@ test "a packed frame whose deflate is broken, whose length lies or claims too mu
 	const squeezed = deflateRaw(body, 1);
 	assert squeezed.ok;
 	if (!squeezed.ok) { return; }
-	const good = squeezed.value as uint8[];
+	const good: uint8[] = [];
+	good.append(squeezed.value);
 	assert decodeAll(packedFrame(MessageKind.Output, body.length as uint32, good), 64).length == 1;
 	const broken: uint8[] = [0xff, 0xff, 0xff, 0xff, 0xff, 0xff];
 	assert refusal(packedFrame(MessageKind.Output, body.length as uint32, broken)) == ProtocolError.BadPacking;

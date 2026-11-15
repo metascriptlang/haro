@@ -207,6 +207,7 @@ function wrap(terminal: GhosttyTerminal, restored: boolean): Result<Vt, VtError>
 		freeHandles(terminal, state, iterator, cells);
 		return Result.err(configured.error);
 	}
+	if (restored) { effects.value.events.titleChanged = true; }
 	return Result.ok({
 		terminal: terminal,
 		state: state,

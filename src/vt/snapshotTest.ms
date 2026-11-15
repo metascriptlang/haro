@@ -17,7 +17,9 @@ import {
 	setPalette,
 	scrollTop,
 	size,
+	takeEvents,
 	title,
+	titleChanged,
 	update,
 	write,
 	writeText,
@@ -279,6 +281,26 @@ function nativeInto(a: Vt, body: (b: Vt) => void): boolean {
 	if (!b.update().ok) { return false; }
 	body(b);
 	return true;
+}
+
+test "a native snapshot exposes restored title and directory once" {
+	for (const name of ["editing", ""]) {
+		assert withVt(20, 4, (a: Vt): void => {
+			a.writeText(`\x1b]2;${name}\x07` +
+				"\x1b]7;file://host/tmp/work\x07hi");
+			assert nativeInto(a, (b: Vt): void => {
+				const named = b.title();
+				assert named.ok;
+				if (named.ok) { assert named.value == name; }
+				const dir = b.pwd();
+				assert dir.ok;
+				if (dir.ok) { assert dir.value == "file://host/tmp/work"; }
+				assert b.titleChanged();
+				assert b.takeEvents().titleChanged;
+				assert !b.titleChanged();
+			});
+		});
+	}
 }
 
 test "a native snapshot keeps the normal screen under the alternate screen" {

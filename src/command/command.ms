@@ -49,6 +49,7 @@ export enum AppCommandKind {
 	BeginTabRename,
 	SetTabTitle,
 	CancelTabRename,
+	ResizeSidebar,
 }
 
 export struct AppCommand = match (kind: AppCommandKind) {
@@ -91,6 +92,7 @@ export struct AppCommand = match (kind: AppCommandKind) {
 	AppCommandKind.BeginTabRename => { tab: HostTab },
 	AppCommandKind.SetTabTitle => { tab: HostTab, title: string | null },
 	AppCommandKind.CancelTabRename => {},
+	AppCommandKind.ResizeSidebar => { cols: int32 },
 };
 
 export function commandOf(action: Action): AppCommand | null {

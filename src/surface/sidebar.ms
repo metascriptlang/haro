@@ -88,10 +88,19 @@ export function sidebarPixels(cols: int32, cellWidth: float64): float64 {
 	return sidebarRailed(cols, cellWidth) ? SIDEBAR_RAIL_WIDTH : cols * cellWidth;
 }
 
+export function draggedSidebarCols(width: float64, cellWidth: float64): int32 {
+	return cellWidth <= 0 ? 1 : Math.max(Math.round(width / cellWidth), 1) as int32;
+}
+
 test "a sidebar narrower than the rail threshold draws the rail at its own width" {
 	assert !sidebarRailed(20, 8) && sidebarPixels(20, 8) == 160;
 	assert sidebarRailed(19, 8) && sidebarPixels(19, 8) == SIDEBAR_RAIL_WIDTH;
 	assert sidebarPixels(1, 8) == SIDEBAR_RAIL_WIDTH;
+}
+
+test "a dragged sidebar width rounds to whole cells and keeps at least one" {
+	assert draggedSidebarCols(163, 8) == 20 && draggedSidebarCols(165, 8) == 21;
+	assert draggedSidebarCols(-40, 8) == 1 && draggedSidebarCols(80, 0) == 1;
 }
 
 export function counted(n: int32, one: string, many: string): string {

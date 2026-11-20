@@ -100,7 +100,7 @@ const PANE_RESIZE_STEP: int64 = 10;
 const MAX_PANE_RESIZE_STEP: int64 = 1000;
 const SIDEBAR_WIDTH: int64 = 22;
 const MIN_SIDEBAR_WIDTH: int64 = 8;
-const MAX_SIDEBAR_WIDTH: int64 = 200;
+export const MAX_SIDEBAR_WIDTH: int64 = 200;
 const SERVER_TAILNET_PORT: int32 = 7681;
 const MAX_PORT: int64 = 65535;
 

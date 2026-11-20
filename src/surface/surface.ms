@@ -8,7 +8,7 @@ import { SidebarHost, ViewTheme } from "./sidebar";
 
 export {
 	SidebarAgent, SidebarPane, SidebarTab, SidebarSession, SidebarHost, ViewTheme,
-	SIDEBAR_RAIL_WIDTH, counted, machineName, shownPath, sidebarPixels,
+	SIDEBAR_RAIL_WIDTH, counted, draggedSidebarCols, machineName, shownPath, sidebarPixels,
 	sidebarRailed,
 } from "./sidebar";
 export { ProgramNeed, ProgramState } from "../vt/programStatus";

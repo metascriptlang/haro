@@ -31,7 +31,7 @@ import { dialUnix } from "../client/connect";
 import { Stats, empty } from "./stats";
 import { registerChromeFont } from "./components/ui/chromeText";
 import { CHROME_FONT_FAMILY } from "./theme";
-import { ConfigChange } from "./components/features/terminal/paneModel";
+import { ConfigChange, ConfigOutcome } from "./components/features/terminal/paneModel";
 import { paneOf } from "./panes";
 import {
 	WindowHost,
@@ -113,6 +113,7 @@ class Notes {
 	opened: int32 = 0;
 	reloaded: int32 = 0;
 	quits: int32 = 0;
+	configured: (change: ConfigChange) => void = (change: ConfigChange): void => {};
 }
 
 function hostOf(notes: Notes): WindowHost {
@@ -148,7 +149,7 @@ function hostOf(notes: Notes): WindowHost {
 			onWake: (handler: () => void): void => { notes.woke = handler; },
 			onMenu: (handler: (id: string) => void): void => {},
 			onCloseRequest: (handler: () => void): void => {},
-			onConfig: (handler: (change: ConfigChange) => void): void => {},
+			onConfig: (handler: (change: ConfigChange) => void): void => { notes.configured = handler; },
 		},
 		stats: Stats.empty(),
 		fontFamily: "",
@@ -921,6 +922,30 @@ test "the surface reads live queries and runs the same window dispatch" {
 		v.confirm.setVisible(true);
 		v.run({ kind: AppCommandKind.CancelClose });
 		assert !v.confirm.visible() && !v.quitting;
+	} finally { await v.quit(); }
+}
+
+test "a dragged sidebar width stays through a config reload until the config changes it" {
+	const notes = new Notes();
+	const v = WorkspaceView.open(hostOf(notes), defaults(), "", null, null, null);
+	try {
+		v.connect();
+		const h = v.surface();
+		h.run({ kind: AppCommandKind.ResizeSidebar, cols: 0 });
+		assert h.sidebarCols() == 1;
+		h.run({ kind: AppCommandKind.ResizeSidebar, cols: 9999 });
+		assert h.sidebarCols() == 200;
+		h.run({ kind: AppCommandKind.ResizeSidebar, cols: 30 });
+		registerChromeFont();
+		const family = CHROME_FONT_FAMILY;
+		let padded = defaults();
+		padded.padding = 3;
+		notes.configured({ outcome: ConfigOutcome.Loaded, config: padded, family: family, error: "" });
+		assert h.sidebarCols() == 30, `${h.sidebarCols()}`;
+		let wider = defaults();
+		wider.sidebarWidth = 40;
+		notes.configured({ outcome: ConfigOutcome.Loaded, config: wider, family: family, error: "" });
+		assert h.sidebarCols() == 40, `${h.sidebarCols()}`;
 	} finally { await v.quit(); }
 }
 

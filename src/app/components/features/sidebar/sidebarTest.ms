@@ -3,7 +3,7 @@ import { Setter, accessor, createSignal } from "../../../../../../neon/src/core/
 import { flush } from "../../../../../../neon/src/core/runtime";
 import { Dispose } from "../../../../../../neon/src/core/types";
 import { element } from "../../../../../../neon/src/macros/ui/element";
-import { neonEvent } from "../../../../../../neon/src/render/event";
+import { NeonEvent, neonEvent } from "../../../../../../neon/src/render/event";
 import {
 	HostNode,
 	MockNode,
@@ -30,7 +30,7 @@ import {
 	TabId,
 	ViewTheme,
 } from "../../../../surface/surface";
-import { Sidebar } from "./sidebar";
+import { Sidebar, SidebarDrag, SidebarEdge } from "./sidebar";
 import { memoryStore, mockSurface } from "../../../surfaceTestSupport";
 
 interface Rig {
@@ -307,4 +307,57 @@ test "a sidebar narrower than the rail threshold draws session and agent marks t
 		flush();
 		assert mockToString(r.root).includes("Sessions");
 	} finally { r.dispose(); }
+}
+
+function pointer(type: string, x: float64, pressed: boolean): NeonEvent {
+	const event = neonEvent(type);
+	event.x = x;
+	event.button = 1;
+	event.pressed = pressed;
+	return event;
+}
+
+test "dragging the sidebar edge resizes it in whole cells, into the rail and back" {
+	const [cols, setCols] = createSignal<int32>(20);
+	const commands: AppCommand[] = [];
+	const haro: HaroSurface = {
+		...mockSurface(),
+		sidebarCols: cols,
+		run: (command: AppCommand): void => {
+			commands.push(command);
+			if (command.kind == AppCommandKind.ResizeSidebar) {
+				setCols(command.cols);
+				flush();
+			}
+		},
+	};
+	const [left, setLeft] = createSignal<boolean>(true);
+	const drag: SidebarDrag = { held: false, from: 0, width: 0 };
+	const root = mockNode("root");
+	const dispose = render(element(<SidebarEdge haro={haro} left={left()} drag={drag} />),
+		mockHost(), root as unknown as HostNode);
+	try {
+		const strip = rows(root)[0];
+		const style = strip.style;
+		assert style !== null;
+		if (style !== null) { assert style.left == 156 && style.right === null; }
+		drag.dragged(haro, true, pointer("pointermove", 300, true));
+		assert commands.length == 0;
+		fireEventWith(strip, "onPointerDown", pointer("pointerdown", 160, true));
+		drag.dragged(haro, true, pointer("pointermove", 200, true));
+		assert cols() == 25;
+		drag.dragged(haro, true, pointer("pointermove", 100, true));
+		assert cols() == 13 && commands.length == 2;
+		drag.dragged(haro, true, pointer("pointermove", 400, false));
+		assert !drag.held && cols() == 13;
+		fireEventWith(strip, "onPointerDown", pointer("pointerdown", 52, true));
+		drag.dragged(haro, true, pointer("pointermove", 172, true));
+		assert cols() == 22;
+		drag.held = false;
+		setLeft(false);
+		flush();
+		fireEventWith(strip, "onPointerDown", pointer("pointerdown", 600, true));
+		drag.dragged(haro, false, pointer("pointermove", 560, true));
+		assert cols() == 27;
+	} finally { dispose(); }
 }

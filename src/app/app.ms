@@ -15,7 +15,7 @@ import { TerminalPane } from "./components/features/terminal/terminalPane";
 import { PaneFrame } from "./components/features/workspace/paneFrame";
 import { PANE_MARGIN, StatusBar, TopBar } from "./components/features/workspace/chrome";
 import { paneHeaderRows } from "../surface/frame";
-import { Sidebar } from "./components/features/sidebar/sidebar";
+import { Sidebar, SidebarDrag, SidebarEdge } from "./components/features/sidebar/sidebar";
 import { ConfirmClose } from "./components/features/confirm/confirmClose";
 import { HostDialog } from "./components/features/hosts/hostDialog";
 import { CursorTrail } from "./components/content/cursor";
@@ -83,13 +83,16 @@ export function App(v: WorkspaceView): NeonNode {
 		},
 	);
 	v.begin();
+	const drag: SidebarDrag = { held: false, from: 0, width: 0 };
 	const besideSidebar = (left: boolean): float64 =>
 		v.sidebarShown() && v.chrome().sidebarLeft == left ? 0 : PANE_MARGIN;
 	return <Void style={{ backgroundColor: h.theme().background,
 		flexDirection: "column" }}>
 		<TopBar haro={h} sidebar={v.sidebarShown()} />
 		<View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0,
-			flexDirection: "row" }}>
+			flexDirection: "row" }}
+			onPointerMove={(e: NeonEvent): void => { drag.dragged(h, v.chrome().sidebarLeft, e); }}
+			onPointerUp={(e: NeonEvent): void => { drag.held = false; }}>
 			<Show when={v.sidebarShown() && v.chrome().sidebarLeft}>
 				<SidebarOf view={v} />
 			</Show>
@@ -110,6 +113,9 @@ export function App(v: WorkspaceView): NeonNode {
 			</View>
 			<Show when={v.sidebarShown() && !v.chrome().sidebarLeft}>
 				<SidebarOf view={v} />
+			</Show>
+			<Show when={v.sidebarShown()}>
+				<SidebarEdge haro={h} left={v.chrome().sidebarLeft} drag={drag} />
 			</Show>
 		</View>
 		<StatusBar haro={h} sidebar={v.sidebarShown()} />

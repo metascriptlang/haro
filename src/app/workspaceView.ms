@@ -7,6 +7,7 @@ import {
 	DividerStyle as ConfigDivider,
 	PaneCwd,
 	dividerCellsOf,
+	MAX_SIDEBAR_WIDTH,
 	PaneTitle,
 	RemoteHost,
 	SidebarSide,
@@ -663,10 +664,11 @@ export function connect(this v: WorkspaceView): void {
 function reconfigure(this v: WorkspaceView, change: ConfigChange): void {
 	if (change.outcome === ConfigOutcome.Refused) { return; }
 	const c = change.config;
+	const dragged = c.sidebarWidth == v.config.sidebarWidth ? v.chrome().sidebarCols : null;
 	v.config = c;
 	v.launch.cwd = newPaneCwdOf(c);
 	v.setLook(lookOf(c));
-	v.setChrome(chromeOf(c));
+	v.setChrome({ ...chromeOf(c), sidebarCols: dragged ?? c.sidebarWidth as int32 });
 	v.setInset(c.padding);
 	v.setSidebarWanted(c.sidebarVisible);
 	v.setSidebarToggled(null);
@@ -1310,6 +1312,13 @@ export function toggleSidebar(this v: WorkspaceView): void {
 	flush();
 }
 
+function resizeSidebar(this v: WorkspaceView, cols: int32): void {
+	const fitted = Math.min(Math.max(cols, 1), MAX_SIDEBAR_WIDTH as int32);
+	if (fitted == v.chrome().sidebarCols) { return; }
+	v.setChrome({ ...v.chrome(), sidebarCols: fitted });
+	flush();
+}
+
 export function newTabOn(this v: WorkspaceView, id: HostId): void {
 	const h = v.hostOf(id);
 	if (h === null) { return; }
@@ -1529,6 +1538,7 @@ export function run(this v: WorkspaceView, c: AppCommand): void {
 			v.redraw();
 		},
 		AppCommandKind.ToggleSidebar => { v.toggleSidebar(); },
+		AppCommandKind.ResizeSidebar => { v.resizeSidebar(c.cols); },
 		AppCommandKind.PickHost => { v.askHost(); },
 		AppCommandKind.AddHost => { v.askNewHost(); },
 		AppCommandKind.RemoveHost => { v.askRemoveHost(); },

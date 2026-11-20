@@ -14,9 +14,11 @@ import {
 	AttentionInformational,
 	CursorHand,
 	CursorIbeam,
+	MessageStyle,
 	WindowEventCloseRequested,
 	getWindow,
 	listen,
+	messageBox,
 	notify,
 	onExitRequested,
 	onWake,
@@ -43,6 +45,12 @@ import { KeyEvent, OptionAsAlt } from "../keys/keys";
 import { cacheDir, configPath } from "../config/source";
 import { commandHelp } from "../command/cli";
 import { ToolKind, parseTool, toolHelp } from "../command/frontDoor";
+import {
+	WindowControl, askWindow, findWindow, listenWindow, windowPid, windowSocket,
+} from "../command/windowControl";
+import {
+	WindowReplyKind, WindowRequest, WindowRequestKind, WindowStatus,
+} from "../command/windowWire";
 import {
 	HookPane,
 	Hooks,
@@ -76,7 +84,7 @@ import { join } from "std/fs/path";
 import { tmpDir } from "std/os";
 import { Connection, connectToUnix, socketPath } from "../server/transport";
 import { otherVersion, otherVersionAdvice } from "../server/control";
-import { Attached, Dial, Failure, ServerLink, attach } from "../client/link";
+import { Attached, Dial, Failure, ServerLink, attach, attachFrom } from "../client/link";
 import { connectLocal, dialLocal, dialUnix } from "../client/connect";
 import { startFake } from "../client/fakeServer";
 import { ScreenFormat } from "../server/protocol";
@@ -89,7 +97,9 @@ import { vtBuild } from "../vt/snapshot";
 import { ptySetWake } from "../pty/nativePty.h";
 import { ConfigChange, ConfigOutcome } from "./components/features/terminal/paneModel";
 import { RunningPane } from "./panes";
-import { WindowHost, WorkspaceView, addHosts, closeShells, open, quit } from "./workspaceView";
+import {
+	WindowHost, WorkspaceView, addHosts, closeShells, open, quit, surface,
+} from "./workspaceView";
 import { keptHostsPath } from "../client/hostBook";
 
 const APP_TITLE = "Haro";
@@ -229,7 +239,8 @@ function fail(message: string): never {
 }
 
 function failVisibly(message: string): never {
-	notify(APP_TITLE, message, NOTIFICATION_ID);
+	const shown = messageBox(APP_TITLE, message, [], MessageStyle.Critical);
+	if (!shown.ok) { note(shown.error); }
 	fail(message);
 }
 
@@ -319,6 +330,7 @@ async function openWindow(
 	registerFallbacks();
 	ptySetWake(ionWakeLoop);
 	const families = familyList(config.loaded.faces);
+	let control: WindowControl | null = null;
 	const host: WindowHost = {
 		setTitle: (title: string, belled: boolean): void => {
 			setWindowTitle(`${belled ? "🔔 " : ""}${titleOr(title)}`);
@@ -337,7 +349,11 @@ async function openWindow(
 		},
 		openConfig: openConfig,
 		reloadConfig: reloadConfig,
-		quit: (): void => { exit(0); },
+		quit: (): void => {
+			const active = control;
+			if (active !== null) { active.close(); }
+			exit(0);
+		},
 		wake: (): void => { ionWakeLoop(); },
 		report: { note: note, fail: fail },
 		timing: { clock: (): float64 => performance.now(), schedule: inFrame },
@@ -438,10 +454,30 @@ async function openWindow(
 		font: families[0],
 		fontFamily: families.join(", "),
 	};
-	const code = runWindow(opts, (): NeonNode => App(view));
-	note("the window closed");
-	await view.closeShells();
-	return code;
+	const publicView = view.surface();
+	const listening = listenWindow(windowSocket(windowPid()), {
+		status: (): WindowStatus => ({
+			pid: windowPid(),
+			hosts: publicView.hosts(),
+			sidebarCols: publicView.sidebarCols(),
+			frame: publicView.frame(),
+			theme: publicView.theme(),
+			closePrompt: publicView.closePrompt().visible,
+			hostDialog: publicView.hostDialog(),
+		}),
+		run: publicView.run,
+	});
+	if (!listening.ok) { fail(listening.error); }
+	control = listening.value;
+	try {
+		return runWindow(opts, (): NeonNode => App(view));
+	} finally {
+		const active = control;
+		control = null;
+		if (active !== null) { active.close(); }
+		note("the window closed");
+		await view.closeShells();
+	}
 }
 
 function quitter(v: WorkspaceView): () => void {
@@ -491,18 +527,19 @@ async function runReplay(path: string): Promise<int32> {
 	});
 }
 
+function quietUpload(): void {}
+
 async function attachedTo(connection: Connection, path: string): Promise<Reattach> {
-	const link = new ServerLink(connection);
-	link.begin();
-	const got = await attach(link, vtBuild(), HELLO_COLS, HELLO_ROWS, ATTACH_TIMEOUT_MS);
+	const got = await attachFrom(
+		connection, dialUnix(path), quietUpload, vtBuild(), HELLO_COLS, HELLO_ROWS, ATTACH_TIMEOUT_MS,
+	);
 	if (!got.ok) {
-		link.connection.close();
 		if (got.error.failure == Failure.Refused) {
 			failVisibly(await otherVersion(path) ?? otherVersionAdvice(path, got.error.why, null));
 		}
 		failVisibly(`Haro could not attach to its server at ${path}: ${got.error.why}`);
 	}
-	return { link: link, attached: got.value };
+	return { link: got.value.link, attached: got.value.attached };
 }
 
 const CLIENT_LAUNCH: Launch = { command: "", startIn: null, shellScripts: null, recording: null };
@@ -536,11 +573,11 @@ async function runRemote(destination: string): Promise<int32> {
 async function reattachAt(path: string): Promise<Result<Reattach, string>> {
 	const c = await connectToUnix(path, ATTACH_TIMEOUT_MS);
 	if (!c.ok) { return Result.err(`no server answered at ${path}: ${c.error.toString()}`); }
-	const link = new ServerLink(c.value);
-	link.begin();
-	const got = await attach(link, vtBuild(), HELLO_COLS, HELLO_ROWS, ATTACH_TIMEOUT_MS);
+	const got = await attachFrom(
+		c.value, dialUnix(path), quietUpload, vtBuild(), HELLO_COLS, HELLO_ROWS, ATTACH_TIMEOUT_MS,
+	);
 	if (!got.ok) { return Result.err(got.error.why); }
-	return Result.ok({ link: link, attached: got.value });
+	return Result.ok({ link: got.value.link, attached: got.value.attached });
 }
 
 interface PrivateServer {
@@ -623,6 +660,29 @@ async function runSmokeHosts(): Promise<int32> {
 	return code;
 }
 
+async function windowTool(pid: int32 | null, request: WindowRequest): Promise<int32> {
+	const found = await findWindow(pid);
+	if (!found.ok) {
+		console.error(`haro: ${found.error}`);
+		return 1;
+	}
+	const got = await askWindow(found.value, request);
+	if (!got.ok) {
+		console.error(`haro: ${got.error}`);
+		return 1;
+	}
+	const reply = got.value;
+	match (reply.kind) {
+		WindowReplyKind.Status => { console.log(JSON.stringify(reply.status)); },
+		WindowReplyKind.Accepted => { console.log(JSON.stringify(reply)); },
+		WindowReplyKind.Failed => {
+			console.error(`haro: ${reply.message}`);
+			return 1;
+		},
+	}
+	return 0;
+}
+
 async function main(): Promise<int32> {
 	const parsed = parseTool(argv.slice(1));
 	if (!parsed.ok) {
@@ -639,6 +699,14 @@ async function main(): Promise<int32> {
 			ToolKind.Commands => {
 				console.log(commandHelp());
 				return 0;
+			}
+			ToolKind.Do => {
+				return await windowTool(tool.window, {
+					kind: WindowRequestKind.Run, command: tool.command,
+				});
+			}
+			ToolKind.Status => {
+				return await windowTool(tool.window, { kind: WindowRequestKind.Status });
 			}
 			ToolKind.Check => {
 				const probe = ConfigWatch.forFile(tool.file ?? configPath());

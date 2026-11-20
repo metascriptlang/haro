@@ -2,7 +2,6 @@ import { Accessor, Setter, accessor, createSignal } from "../../../neon/src/core
 import { flush } from "../../../neon/src/core/runtime";
 import { NeonEvent } from "../../../neon/src/render/event";
 import { PixelRatio } from "../../../neon/src/api/pixelRatio";
-import { homeDir } from "std/os";
 import {
 	Config,
 	DividerStyle as ConfigDivider,
@@ -15,32 +14,44 @@ import {
 import { Action } from "../input/bindings";
 import { AppCommand, AppCommandKind, commandOf } from "../command/command";
 import { Rgb } from "../vt/vt";
+import { chromeBackground } from "./theme";
 import { vtBuild } from "../vt/snapshot";
 import { gridSize } from "../grid/size";
 import { TermError } from "../controller/term";
 import { closed } from "../controller/shell";
 import { predicts } from "../controller/predict";
-import { Axis, Pane, PaneId, panes } from "../workspace/tree";
+import { Axis, DividerCells, Pane, PaneId, panes } from "../workspace/tree";
 import { HostId, HostPane, HostTab } from "../workspace/hosted";
-import { Message, MessageKind } from "../server/protocol";
+import { Message, MessageKind, splitsBefore } from "../server/protocol";
 import { Attached, Dial, DialError, Failure, ServerLink, linkTo } from "../client/link";
 import { destinationOf } from "../client/destination";
 import { Feed, add } from "../client/feeds";
 import { HostBook, readKept, writeKept } from "../client/hostBook";
 import { Layout, screenParts } from "../client/wire";
+import { PaneContext, copied } from "../workspace/paneContext";
+import { ContextWatch, create, refresh } from "../controller/context";
+import {
+	firstContext, sessionDetail, sessionLabel, sidebarAgents, tabLabel,
+} from "./navigation";
 import {
 	CommandKind,
 	Direction,
 	EventKind,
+	Session,
+	Tab,
 	Workspace,
 	WorkspaceCommand,
 	WorkspaceError,
 	WorkspaceEvent,
+	activeSession,
 	activeTab,
 	apply,
 	create,
 	focusedPane,
 	layout,
+	sessionWith,
+	sessionTabs,
+	tabWith,
 } from "../workspace/workspace";
 import { hexOf } from "./frame";
 import { Stats, noteWake } from "./stats";
@@ -69,14 +80,13 @@ import {
 	ShellHook,
 	Timing,
 	notify,
-	placeAt,
+	placeCursor,
 } from "./components/features/terminal/paneModel";
 import {
 	DividerStyle,
 	FrameLayout,
 	frameOf,
 	frameLayoutView,
-	paneBox,
 } from "./components/features/workspace/frameLayout";
 import {
 	DEFAULT_FRAME_LOOK,
@@ -87,13 +97,14 @@ import {
 	FrameView,
 	HaroSurface,
 	HostDialogView,
+	TabRenameView,
 	NoticeView,
 	SidebarHost,
 	SidebarPane,
+	SidebarSession,
 	SidebarTab,
 	ViewTheme,
 } from "../surface/surface";
-import { lonePane } from "./components/features/sidebar/sidebar";
 import {
 	CloseAsk,
 	Closing,
@@ -122,7 +133,6 @@ import { dismissNotice, noticeView } from "./components/features/notice/notice";
 const START_COLS: int32 = 80;
 const START_ROWS: int32 = 24;
 const DIVIDER_GREY = 239;
-const FOCUS_BLUE = 74;
 const BRIGHT_BLACK = 8;
 const DIM_FALLBACK = "#7a7a7a";
 const ATTACH_TIMEOUT_MS: int32 = 5000;
@@ -176,6 +186,8 @@ export interface LinkedHost {
 	inProcess: boolean;
 	link: ServerLink | null;
 	w: Workspace;
+	contexts: PaneContext[];
+	watches: ContextWatch[];
 	panes: Panes;
 	state: LinkState;
 	reason: string;
@@ -204,11 +216,6 @@ interface PaneHooks {
 	config: ((change: ConfigChange) => void) | null;
 }
 
-struct KnownCwd {
-	id: HostPane;
-	cwd: string;
-}
-
 export interface WorkspaceView {
 	host: WindowHost;
 	config: Config;
@@ -222,6 +229,8 @@ export interface WorkspaceView {
 	font: CellFont;
 	confirm: ConfirmModel;
 	hostDialog: HostDialogModel;
+	tabRename: Accessor<TabRenameView | null>;
+	setTabRename: Setter<TabRenameView | null>;
 	kept: RemoteHost[];
 	layout: Accessor<FrameLayout>;
 	setLayout: Setter<FrameLayout>;
@@ -242,7 +251,6 @@ export interface WorkspaceView {
 	rows: int32;
 	refitAll: boolean;
 	hooks: PaneHooks[];
-	cwds: KnownCwd[];
 	closing: HostCommand | null;
 	keepsEnded: boolean;
 	quitting: boolean;
@@ -276,19 +284,15 @@ export function lookOf(c: Config): FrameLook {
 			DIVIDER_GREY,
 			DEFAULT_FRAME_LOOK.divider,
 		),
-		focusedDivider: colourOr(
-			c.focusedDividerColor,
-			c,
-			FOCUS_BLUE,
-			DEFAULT_FRAME_LOOK.focusedDivider,
-		),
+		focusedDivider: c.focusedDividerColor?.hexOf() ?? DEFAULT_FRAME_LOOK.focusedDivider,
+		headers: c.paneTitle == PaneTitle.Border,
 	};
 }
 
 function chromeOf(c: Config): Chrome {
 	const look = lookOf(c);
 	return {
-		background: c.background.hexOf(),
+		background: chromeBackground(c.background),
 		foreground: c.foreground.hexOf(),
 		accent: look.focusedDivider,
 		dim: paletteHex(c, BRIGHT_BLACK, DIM_FALLBACK),
@@ -304,7 +308,7 @@ function newPaneCwdOf(c: Config): NewPaneCwd {
 	};
 }
 
-function emptyFrame(divider: int32): FrameLayout {
+function emptyFrame(divider: DividerCells): FrameLayout {
 	return {
 		cols: START_COLS,
 		rows: START_ROWS,
@@ -340,6 +344,7 @@ export function open(
 	const font = CellFont.open(started, host.fontFamily);
 	const [layout, setLayout] = createSignal<FrameLayout>(emptyFrame(divider));
 	const [tabs, setTabs] = createSignal<SidebarHost[]>([]);
+	const [tabRename, setTabRename] = createSignal<TabRenameView | null>(null);
 	const [shown, setShown] = createSignal<HostId>(0 as HostId);
 	const [sidebar, setSidebar] = createSignal<boolean>(started.sidebarVisible);
 	const [toggled, setToggled] = createSignal<boolean | null>(null);
@@ -365,12 +370,14 @@ export function open(
 		font: font,
 		confirm: ConfirmModel.open(),
 		hostDialog: HostDialogModel.open(),
+		tabRename: tabRename,
+		setTabRename: setTabRename,
 		kept: [],
 		layout: layout,
 		setLayout: setLayout,
 		tabs: tabs,
 		setTabs: setTabs,
-		sidebarShown: accessor((): boolean => toggled() ?? (sidebar() && !lonePane(tabs()))),
+		sidebarShown: accessor((): boolean => toggled() ?? sidebar()),
 		setSidebarWanted: setSidebar,
 		setSidebarToggled: setToggled,
 		look: look,
@@ -385,7 +392,6 @@ export function open(
 		rows: START_ROWS,
 		refitAll: false,
 		hooks: [],
-		cwds: [],
 		closing: null,
 		keepsEnded: recording !== null,
 		quitting: false,
@@ -434,6 +440,7 @@ function made(
 		inProcess: inProcess,
 		link: null,
 		w: created.value,
+		contexts: [], watches: [],
 		panes: panes,
 		state: inProcess ? LinkState.InProcess : LinkState.Connecting,
 		reason: "",
@@ -633,6 +640,11 @@ export function fitAll(this v: WorkspaceView): void {
 			v.sendTo(h, { kind: CommandKind.Fit });
 		} else {
 			served = true;
+			const session = h.w.activeSession();
+			if (session !== null) {
+				session.cols = v.cols;
+				session.rows = v.rows;
+			}
 			h.link?.fit(v.cols, v.rows);
 		}
 	}
@@ -724,7 +736,9 @@ function refitPanes(this v: WorkspaceView): void {
 	v.refitAll = false;
 	for (const h of v.hosts) {
 		for (const tab of h.w.tabs) {
-			for (const p of tab.layout(v.cols, v.rows, h.w.dividerCells)) {
+			const session = h.w.sessionWith(tab.session);
+			if (session === null) { throw new Error("tab has no session"); }
+			for (const p of tab.layout(session.cols, session.rows, h.w.dividerCells)) {
 				h.panes.refit(p.pane.id, p.rect);
 			}
 		}
@@ -744,8 +758,12 @@ async function applyEvents(
 		}
 		if (e.kind == EventKind.PaneClosed) { v.forget({ host: h.id, pane: e.pane }); }
 		const failed = await h.panes.applyEvent(e);
-		if (failed !== null && e.kind == EventKind.PaneOpened) {
-			v.notStarted(h, e.pane, failed);
+		if (e.kind == EventKind.PaneOpened) {
+			if (failed !== null) {
+				v.notStarted(h, e.pane, failed);
+			} else {
+				const _metadata = v.learnCwd({ host: h.id, pane: e.pane });
+			}
 		}
 	}
 	if (v.refitAll) { v.refitPanes(); }
@@ -783,42 +801,54 @@ function follow(this v: WorkspaceView, h: LinkedHost): void {
 }
 
 function forget(this v: WorkspaceView, id: HostPane): void {
+	const host = v.hostOf(id.host);
+	if (host !== null) {
+		host.contexts = host.contexts.filter((c: PaneContext): boolean =>
+			c.pane != id.pane);
+		host.watches = host.watches.filter((w: ContextWatch): boolean =>
+			w.value.pane != id.pane);
+	}
 	v.hooks = v.hooks.filter((h: PaneHooks): boolean => !(h.id == id));
-	v.cwds = v.cwds.filter((k: KnownCwd): boolean => !(k.id == id));
 }
 
 function forgetHost(this v: WorkspaceView, host: HostId): void {
 	v.hooks = v.hooks.filter((h: PaneHooks): boolean => !(h.id.host == host));
-	v.cwds = v.cwds.filter((k: KnownCwd): boolean => !(k.id.host == host));
 }
 
 function titleOf(this v: WorkspaceView, id: HostPane): string {
 	return v.paneAt(id)?.model.title ?? "";
 }
 
-function cwdOf(this v: WorkspaceView, id: HostPane): string {
-	for (const k of v.cwds) {
-		if (k.id == id) { return k.cwd; }
-	}
-	return "";
+function contextOf(this v: WorkspaceView, id: HostPane): PaneContext | null {
+	return v.hostOf(id.host)?.contexts.find(
+		(c: PaneContext): boolean => c.pane == id.pane) ?? null;
 }
 
-function shortened(path: string): string {
-	const home = homeDir();
-	if (home != "" && (path == home || path.startsWith(`${home}/`))) {
-		return `~${path.substring(home.length)}`;
-	}
-	return path;
+function cwdOf(this v: WorkspaceView, id: HostPane): string {
+	return v.contextOf(id)?.cwd ?? "";
 }
 
 async function learnCwd(this v: WorkspaceView, id: HostPane): Promise<void> {
+	const host = v.hostOf(id.host);
 	const pane = v.paneAt(id);
-	if (pane === null) { return; }
-	const cwd = await pane.reportedCwd();
-	const shown = cwd === null ? "" : shortened(cwd);
-	if (shown == v.cwdOf(id)) { return; }
-	v.cwds = v.cwds.filter((k: KnownCwd): boolean => !(k.id == id));
-	if (shown != "") { v.cwds.push({ id: id, cwd: shown }); }
+	if (host === null || !host.inProcess || pane === null) { return; }
+	let watch = host.watches.find((w: ContextWatch): boolean =>
+		w.value.pane == id.pane);
+	if (watch === null) {
+		watch = ContextWatch.create(id.pane);
+		host.watches.push(watch);
+	}
+	let changed = false;
+	try {
+		changed = await refresh(pane.shell, watch);
+	} catch (error) {
+		watch.value = { ...watch.value, error: `metadata: ${error}` };
+		changed = true;
+	}
+	if (!changed || v.paneAt(id) !== pane) { return; }
+	host.contexts = host.contexts.filter((c: PaneContext): boolean =>
+		c.pane != id.pane);
+	host.contexts.push(watch.value.copied());
 	v.setTabs(v.sidebarHosts());
 }
 
@@ -870,6 +900,7 @@ function sidebarTabs(this v: WorkspaceView, h: LinkedHost): SidebarTab[] {
 				id: id as int32,
 				title: v.titleOf(at),
 				cwd: v.cwdOf(at),
+				branch: v.contextOf(at)?.branch ?? "",
 				focused: id == tab.focused,
 				badge: "",
 			};
@@ -877,7 +908,8 @@ function sidebarTabs(this v: WorkspaceView, h: LinkedHost): SidebarTab[] {
 		const active = h.w.active;
 		out.push({
 			id: tab.id as int32,
-			title: tab.title ?? v.titleOf({ host: h.id, pane: tab.focused }),
+			session: tab.session as int32,
+			title: tabLabel(tab, h.w.tabs),
 			active: shown && active !== null && active == tab.id,
 			attention: v.belled(h, ids),
 			panes: rows,
@@ -889,6 +921,19 @@ function sidebarTabs(this v: WorkspaceView, h: LinkedHost): SidebarTab[] {
 export function sidebarHosts(this v: WorkspaceView): SidebarHost[] {
 	const headed = v.hosts.length > 1 || v.primary().label != "";
 	return v.hosts.map((h: LinkedHost): SidebarHost => {
+		const tabs = v.sidebarTabs(h);
+		const active = h.w.activeTab();
+		const sessions = h.w.sessions.map((s: Session): SidebarSession => {
+			const context = firstContext(s, h.w.tabs, h.contexts);
+			const name = sessionLabel(s, h.w.tabs, h.contexts);
+			return {
+				id: s.id as int32, name: name, named: s.name != "",
+				cwd: context?.cwd ?? "", detail: sessionDetail(name, context),
+				active: active !== null && active.session == s.id,
+				tabs: tabs.filter((tab: SidebarTab): boolean =>
+					tab.session == (s.id as int32)),
+			};
+		});
 		return {
 			id: h.id as int32,
 			label: v.labelOf(h),
@@ -896,13 +941,33 @@ export function sidebarHosts(this v: WorkspaceView): SidebarHost[] {
 			latency: h.state == LinkState.Connected ? latencyText(h.rttMs) : "",
 			reason: h.reason,
 			header: headed,
+			shown: h.id == v.shown(),
 			live: live(h),
-			tabs: v.sidebarTabs(h),
+			sessions: sessions,
+			agents: sidebarAgents(h.w, h.contexts, h.id == v.shown(),
+				(pane: PaneId): string => v.titleOf({ host: h.id, pane: pane })),
+			metadataError: h.contexts.map((c: PaneContext): string => c.error)
+				.filter((s: string): boolean => s != "").join("\n"),
+			tabs: tabs,
 		};
 	});
 }
 
+function renameTarget(this v: WorkspaceView, at: HostTab): Tab | null {
+	const h = v.hostOf(at.host);
+	if (h === null || h.id != v.shown() || !live(h)) { return null; }
+	const active = h.w.activeTab();
+	if (active === null) { return null; }
+	const session = active.session;
+	return h.w.tabs.find((t: Tab): boolean =>
+		t.id == at.tab && t.session == session);
+}
+
 function showHosts(this v: WorkspaceView): void {
+	const editing = v.tabRename();
+	if (editing !== null && v.renameTarget({
+		host: editing.host, tab: editing.tab,
+	}) === null) { v.setTabRename(null); }
 	v.setTabs(v.sidebarHosts());
 	flush();
 }
@@ -935,36 +1000,25 @@ export function redraw(this v: WorkspaceView): void {
 		(id: PaneId): string => v.paneTitle(h, id),
 	);
 	v.setLayout(f);
-	v.setTabs(v.sidebarHosts());
-	flush();
-	const m = v.font.metrics;
-	const chrome = v.chrome();
-	const left = v.sidebarShown() && chrome.sidebarLeft
-		? (chrome.sidebarCols as float64) * m.cellWidth()
-		: 0;
-	const inset = v.inset();
+	v.showHosts();
 	for (const p of f.panes) {
-		const box = paneBox(
-			p.rect,
-			f.cols,
-			f.rows,
-			m.cellWidth(),
-			m.rowHeight(),
-			v.look().gapPixels,
-		);
 		const model = h.panes.paneOf(p.pane.id)?.model ?? null;
-		model?.placeAt(left + inset + box.left, inset + box.top);
+		model?.placeCursor();
 	}
 	const focused = v.focusedModel();
 	if (focused === null) { return; }
 	const all = h.panes.running.map((r: RunningPane): PaneId => r.id);
 	v.host.setTitle(focused.title, v.belled(h, all));
-	if (!v.confirm.visible() && !v.hostDialog.visible()) { focused.grid?.focus(); }
+	if (!v.confirm.visible() && !v.hostDialog.visible() &&
+		v.tabRename() === null) { focused.grid?.focus(); }
 }
 
 function exited(this v: WorkspaceView, id: HostPane, code: int32): void {
 	v.host.report.note(`pane ${id.pane as int32}: the shell exited with code ${code}`);
 	const h = v.hostOf(id.host);
+	if (h !== null && h.inProcess) {
+		const _metadata = v.learnCwd(id);
+	}
 	if (v.keepsEnded || h === null || !h.inProcess) { return; }
 	v.sendTo(h, { kind: CommandKind.ClosePane, pane: id.pane });
 }
@@ -1059,9 +1113,10 @@ export function askClosePane(this v: WorkspaceView, id: HostPane): void {
 	const _asked = v.askClose(Closing.Pane, h, [id.pane], close);
 }
 
-function askCloseTab(this v: WorkspaceView): void {
-	const h = v.shownHost();
-	const tab = h.w.activeTab();
+function askCloseTab(this v: WorkspaceView, at: HostTab | null = null): void {
+	const h = at === null ? v.shownHost() : v.hostOf(at.host);
+	if (h === null) { return; }
+	const tab = at === null ? h.w.activeTab() : h.w.tabWith(at.tab);
 	if (tab === null) { return; }
 	const ids = tab.root.panes().map((p: Pane): PaneId => p.id);
 	const close: WorkspaceCommand = { kind: CommandKind.CloseTab, tab: tab.id };
@@ -1102,14 +1157,23 @@ export function selectTab(this v: WorkspaceView, id: HostTab): void {
 				v.show(h.id);
 				v.redraw();
 			}
-			v.sendTo(h, { kind: CommandKind.GotoTab, index: i });
+			v.sendTo(h, { kind: CommandKind.SelectTab, tab: id.tab });
 			return;
 		}
 	}
 }
 
+function currentTabs(this v: WorkspaceView): HostTab[] {
+	const h = v.shownHost();
+	const active = h.w.activeTab();
+	if (active === null) { return []; }
+	return h.w.sessionTabs(active.session).map((tab: Tab): HostTab => ({
+		host: h.id, tab: tab.id,
+	}));
+}
+
 function cycleTab(this v: WorkspaceView, by: int32): void {
-	const all = v.allTabs();
+	const all = v.currentTabs();
 	if (all.length == 0) { return; }
 	const h = v.shownHost();
 	const active = h.w.active;
@@ -1123,15 +1187,21 @@ function cycleTab(this v: WorkspaceView, by: int32): void {
 }
 
 function gotoTab(this v: WorkspaceView, index: int32): void {
-	const all = v.allTabs();
+	const all = v.currentTabs();
 	if (index < all.length) { v.selectTab(all[index]); }
 }
 
-function split(this v: WorkspaceView, axis: Axis): void {
+function split(this v: WorkspaceView, axis: Axis, before: boolean): void {
 	const h = v.shownHost();
 	const id = h.w.focusedPane();
 	if (id === null) { return; }
-	v.sendTo(h, { kind: CommandKind.Split, pane: id, axis: axis });
+	const link = h.link;
+	if (before && link !== null && !splitsBefore(link.version)) {
+		v.focusedModel()?.notify(`No split left or up: ${v.labelOf(h)} runs an older ` +
+			`Haro server (protocol ${link.version}). It is replaced once its shells are closed.`);
+		return;
+	}
+	v.sendTo(h, { kind: CommandKind.Split, pane: id, axis: axis, before: before });
 }
 
 function resized(this v: WorkspaceView, direction: Direction): void {
@@ -1277,7 +1347,7 @@ export function run(this v: WorkspaceView, c: AppCommand): void {
 			v.font.stepped(c.change);
 			v.relayout();
 		},
-		AppCommandKind.SplitPane => { v.split(c.axis); },
+		AppCommandKind.SplitPane => { v.split(c.axis, c.before); },
 		AppCommandKind.ClosePane => {
 			const id = c.pane ?? v.focusedAt();
 			if (id !== null) { v.askClosePane(id); }
@@ -1295,14 +1365,65 @@ export function run(this v: WorkspaceView, c: AppCommand): void {
 				v.sendTo(h, { kind: CommandKind.MoveDivider, pane: c.pane, axis: c.axis, by: c.by });
 			}
 		},
+		AppCommandKind.NewSession => {
+			const h = v.hostOf(c.host ?? v.shownHost().id);
+			if (h !== null) {
+				v.show(h.id);
+				v.sendTo(h, { kind: CommandKind.NewSession, name: c.name });
+			}
+		},
+		AppCommandKind.SelectSession => {
+			const h = v.hostOf(c.session.host);
+			if (h !== null) {
+				v.show(h.id);
+				v.sendTo(h, {
+					kind: CommandKind.SelectSession, session: c.session.session,
+				});
+			}
+		},
+		AppCommandKind.RenameSession => {
+			const h = v.hostOf(c.session.host);
+			if (h !== null) {
+				v.sendTo(h, {
+					kind: CommandKind.RenameSession,
+					session: c.session.session, name: c.name,
+				});
+			}
+		},
 		AppCommandKind.NewTab => { v.newTabOn(c.host ?? v.shownHost().id); },
 		AppCommandKind.CloseTab => { v.askCloseTab(); },
+		AppCommandKind.CloseTabAt => { v.askCloseTab(c.tab); },
 		AppCommandKind.SelectTab => { v.selectTab(c.tab); },
 		AppCommandKind.GotoTab => { v.gotoTab(c.index); },
 		AppCommandKind.CycleTab => { v.cycleTab(c.by); },
 		AppCommandKind.MoveTab => { v.send({ kind: CommandKind.MoveTab, by: c.by }); },
 		AppCommandKind.RenameTab => {
-			v.focusedModel()?.notify("Renaming a tab is not available yet.");
+			const h = v.shownHost();
+			const tab = h.w.active;
+			if (tab !== null) {
+				v.run({ kind: AppCommandKind.BeginTabRename,
+					tab: { host: h.id, tab: tab } });
+			}
+		},
+		AppCommandKind.BeginTabRename => {
+			const tab = v.renameTarget(c.tab);
+			if (tab !== null) {
+				v.setTabRename({ ...c.tab, title: tab.title ?? "" });
+			}
+		},
+		AppCommandKind.SetTabTitle => {
+			const h = v.hostOf(c.tab.host);
+			if (h !== null && live(h) &&
+				h.w.tabs.some((t: Tab): boolean => t.id == c.tab.tab)) {
+				v.sendTo(h, { kind: CommandKind.RenameTab, tab: c.tab.tab,
+					title: c.title == "" ? null : c.title });
+				v.setTabRename(null);
+				v.redraw();
+			}
+		},
+		AppCommandKind.CancelTabRename => {
+			v.setTabRename(null);
+			v.redraw();
 		},
 		AppCommandKind.ToggleSidebar => { v.toggleSidebar(); },
 		AppCommandKind.PickHost => { v.askHost(); },
@@ -1348,10 +1469,16 @@ export function surface(this v: WorkspaceView): HaroSurface {
 		})),
 		closePrompt: accessor((): ClosePrompt => v.confirm.closePrompt()),
 		hostDialog: accessor((): HostDialogView => v.hostDialog.hostDialogView()),
+		tabRename: accessor((): TabRenameView | null => {
+			const tab = v.tabRename();
+			return tab === null ? null : { ...tab };
+		}),
 		notice: (at: HostPane): NoticeView | null => {
 			const p = v.paneAt(at);
 			return p === null ? null : p.model.notice.noticeView();
 		},
+		paneBackground: (at: HostPane): string =>
+			v.paneAt(at)?.model.background() ?? v.config.background.hexOf(),
 		theme: accessor((): ViewTheme => {
 			const c = v.chrome();
 			return {
@@ -1391,6 +1518,8 @@ export function begin(this v: WorkspaceView): void {
 }
 
 function adopt(h: LinkedHost, layout: Layout): void {
+	h.contexts = layout.contexts.map((c: PaneContext): PaneContext => c.copied());
+	h.w.sessions = layout.sessions;
 	h.w.tabs = layout.tabs;
 	h.w.active = layout.active;
 }
@@ -1398,7 +1527,9 @@ function adopt(h: LinkedHost, layout: Layout): void {
 function opening(this v: WorkspaceView, h: LinkedHost): WorkspaceEvent[] {
 	const events: WorkspaceEvent[] = [];
 	for (const tab of h.w.tabs) {
-		for (const p of tab.layout(v.cols, v.rows, h.w.dividerCells)) {
+		const session = h.w.sessionWith(tab.session);
+		if (session === null) { throw new Error("tab has no session"); }
+		for (const p of tab.layout(session.cols, session.rows, h.w.dividerCells)) {
 			events.push({
 				kind: EventKind.PaneOpened,
 				pane: p.pane.id,
@@ -1426,6 +1557,9 @@ async function dropPanes(this v: WorkspaceView, h: LinkedHost): Promise<void> {
 	await closeHostShells(h);
 	h.panes.running = [];
 	v.forgetHost(h.id);
+	h.contexts = [];
+	h.watches = [];
+	h.w.sessions = [];
 	h.w.tabs = [];
 	h.w.active = null;
 	if (h.id == v.shown()) { v.setLayout(emptyFrame(h.w.dividerCells)); }

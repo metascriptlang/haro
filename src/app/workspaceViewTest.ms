@@ -2,8 +2,13 @@ import { removeAll } from "std/fs";
 import { join } from "std/fs/path";
 import { tmpDir } from "std/os";
 import { flush } from "../../../neon/src/core/runtime";
+import { neonEvent } from "../../../neon/src/render/event";
+import {
+	ViewHandle, MeasureRect, MeasureError,
+} from "../../../neon/src/components/primitives";
+import { HostNode, mockHost, mockNode } from "../../../neon/src/render/host";
 import { CloseReason, Connection, connectToUnix, listenUnix } from "../server/transport";
-import { MAX_SCREEN_BYTES, Message, MessageKind, ScreenFormat, encode } from "../server/protocol";
+import { MAX_SCREEN_BYTES, Message, MessageKind, OLDEST_PROTOCOL, ScreenFormat, encode } from "../server/protocol";
 import { append } from "../pty/bytes";
 import { Server, start, stop } from "../server/serve";
 import { defaults } from "../config/config";
@@ -15,14 +20,17 @@ import { AppCommandKind } from "../command/command";
 import { HostAsk } from "./components/features/hosts/hostDialog";
 import { Closing, ask } from "./components/features/confirm/confirmClose";
 import { vtBuild } from "../vt/snapshot";
-import { Axis, PaneId, panes } from "../workspace/tree";
+import { Axis, PaneId, TabId, panes } from "../workspace/tree";
 import { HostId, HostPane } from "../workspace/hosted";
-import { CommandKind, focusedPane } from "../workspace/workspace";
-import { Dial, DialError, Failure, ServerLink, attach } from "../client/link";
+import { SidebarTab } from "../surface/sidebar";
+import { CommandKind, activeSession, focusedPane, sessionWith } from "../workspace/workspace";
+import { Dial, DialError, Failure, ServerLink, attach, attachFrom } from "../client/link";
 import { readKept } from "../client/hostBook";
 import { FakeServer, startFake } from "../client/fakeServer";
 import { dialUnix } from "../client/connect";
 import { Stats, empty } from "./stats";
+import { registerChromeFont } from "./components/ui/chromeText";
+import { CHROME_FONT_FAMILY } from "./theme";
 import { ConfigChange } from "./components/features/terminal/paneModel";
 import { paneOf } from "./panes";
 import {
@@ -36,6 +44,8 @@ import {
 	addHost,
 	addHosts,
 	addRemote,
+	laidOut,
+	redraw,
 	newTabOn,
 	open,
 	paneAt,
@@ -87,7 +97,7 @@ function fakeWithTwoPanes(path: string): FakeServer {
 	if (!fake.ok) { throw new Error(`the fake server did not listen: ${fake.error.toString()}`); }
 	const f = fake.value;
 	const _tab = f.apply({ kind: CommandKind.NewTab });
-	const _split = f.apply({ kind: CommandKind.Split, pane: 1 as PaneId, axis: Axis.SideBySide });
+	const _split = f.apply({ kind: CommandKind.Split, pane: 1 as PaneId, axis: Axis.SideBySide, before: false });
 	f.paneOf(1 as PaneId)?.vt.writeText("one-marker\r\n");
 	f.paneOf(2 as PaneId)?.vt.writeText("two-marker\r\n");
 	return f;
@@ -199,6 +209,34 @@ test "window close and config commands share the public dispatcher and keep clos
 	assert notes.lines.includes("Close Window, Quit or a keybind asked to close");
 }
 
+test "on an older server a split left is refused with a notice, and a split right still opens a pane" {
+	const path = freshPath();
+	const fake = fakeWithTwoPanes(path);
+	fake.onlySpeaks = OLDEST_PROTOCOL;
+	const notes = new Notes();
+	const first = await connectToUnix(path, 2000);
+	assert first.ok;
+	if (!first.ok) { return; }
+	const got = await attachFrom(first.value, dialUnix(path), (): void => {}, vtBuild(), 80, 24, 5000);
+	assert got.ok;
+	if (!got.ok) { return; }
+	const link = got.value.link;
+	const v = WorkspaceView.open(hostOf(notes), defaults(), "", null, null, null, link, got.value.attached);
+	v.connect();
+	await v.attachTo(link, got.value.attached);
+	assert runningIds(v) == "1,2";
+	v.windowAction(Action.SplitLeft);
+	const said = v.focusedModel()?.notice.text ?? "";
+	assert said.startsWith("No split left or up") && said.includes(`protocol ${OLDEST_PROTOCOL}`), said;
+	v.windowAction(Action.SplitRight);
+	assert await until((): boolean => runningIds(v) == "1,2,3");
+	assert fake.w.tabs[0].root.panes().length == 3;
+	assert notes.fatal == "" && link.ended === null;
+	link.detach();
+	fake.close();
+	cleanUp(path);
+}
+
 test "a window over a real socket shows the server's panes, sends typing as input, and follows the server's events" {
 	const path = freshPath();
 	const fake = fakeWithTwoPanes(path);
@@ -219,7 +257,7 @@ test "a window over a real socket shows the server's panes, sends typing as inpu
 	assert await shows(v, 1, "typed-in");
 	assert fake.paneOf(1 as PaneId)?.seq == 1;
 
-	v.send({ kind: CommandKind.Split, pane: 2 as PaneId, axis: Axis.Stacked });
+	v.send({ kind: CommandKind.Split, pane: 2 as PaneId, axis: Axis.Stacked, before: false });
 	assert await until((): boolean => runningIds(v) == "1,2,3" && treeIds(v) == "1,2,3" && focusedIs(v, 3));
 	v.send({ kind: CommandKind.ClosePane, pane: 1 as PaneId });
 	assert await until((): boolean => runningIds(v) == "2,3" && treeIds(v) == "2,3");
@@ -429,7 +467,7 @@ test "the first window of a fresh real server shows its first shell's opening ou
 				originCwd: false,
 			},
 			socket: path,
-			dividerCells: 1,
+			dividerCells: { cols: 1, rows: 1 },
 			tailnet: null,
 			screenLimit: MAX_SCREEN_BYTES,
 			log: (line: string): void => {},
@@ -541,10 +579,25 @@ test "two servers' tabs list grouped by host, typing reaches its own server, and
 	v.windowAction(Action.SplitRight);
 	assert await until((): boolean => t.remote.panes.length == 3 && b.panes.running.length == 3);
 	assert t.local.panes.length == 2;
+	const firstRemote = b.w.tabs[0].id;
+	v.run({ kind: AppCommandKind.NewTab, host: b.id });
+	assert await until((): boolean => b.w.tabs.length == 2);
+	const secondRemote = b.w.tabs[1].id;
 	v.windowAction(Action.GotoTab1);
-	assert await until((): boolean => v.shownHost().id == v.primary().id);
+	assert await until((): boolean => {
+		const active = b.w.active;
+		return active !== null && active == firstRemote;
+	});
+	assert v.shownHost().id == b.id;
 	v.windowAction(Action.NextTab);
-	assert await until((): boolean => v.shownHost().id == b.id);
+	assert await until((): boolean => {
+		const active = b.w.active;
+		return active !== null && active == secondRemote;
+	});
+	assert v.shownHost().id == b.id;
+	v.run({ kind: AppCommandKind.SelectTab,
+		tab: { host: v.primary().id, tab: v.primary().w.tabs[0].id } });
+	assert v.shownHost().id == v.primary().id;
 	assert t.notes.fatal == "";
 	await closeAll(t);
 }
@@ -601,18 +654,37 @@ test "a server that closes right after its last pane's events is let go, not dia
 	await closeAll(t);
 }
 
-test "a resize refits every served pane at once, before any server answers" {
+test "a resize refits selected sessions before any server answers and preserves other sessions" {
 	const t = await twoHosts();
 	const v = t.v;
 	const b = t.build;
 	assert await until((): boolean => b.state == LinkState.Connected && b.panes.running.length == 2);
+	const local = v.primary();
+	const first = local.w.tabs[0].id;
+	v.sendTo(local, { kind: CommandKind.NewSession, name: "Background" });
+	assert await until((): boolean => local.w.sessions.length == 2);
+	const background = local.w.sessions[1].id;
+	v.run({ kind: AppCommandKind.SelectTab, tab: { host: local.id, tab: first } });
+	assert await until((): boolean => {
+		const active = local.w.active;
+		return active !== null && active == first;
+	});
+	const backgroundCols = local.w.sessionWith(background)?.cols ?? 0;
+	const backgroundRows = local.w.sessionWith(background)?.rows ?? 0;
+	assert backgroundCols > 0 && backgroundRows > 0;
 	v.cols = 160;
 	v.rows = 48;
 	v.fitAll();
+	assert local.w.sessionWith(background)?.cols == backgroundCols;
+	assert local.w.sessionWith(background)?.rows == backgroundRows;
 	const wide = v.cols;
-	for (const h of [v.primary(), b]) {
+	for (const h of [local, b]) {
+		const selected = h.w.activeSession();
+		assert selected !== null && selected.cols == v.cols && selected.rows == v.rows;
 		for (const tab of h.w.tabs) {
-			for (const p of tab.layout(v.cols, v.rows, h.w.dividerCells)) {
+			const owner = h.w.sessionWith(tab.session);
+			if (owner === null) { throw new Error("tab has no session"); }
+			for (const p of tab.layout(owner.cols, owner.rows, h.w.dividerCells)) {
 				const shown = h.panes.paneOf(p.pane.id);
 				assert shown !== null && shown.model.cols == p.rect.cols && shown.model.rows == p.rect.rows,
 					`${h.label} pane ${p.pane.id as int32}: ${shown?.model.cols ?? -1}x${shown?.model.rows ?? -1} != ${p.rect.cols}x${p.rect.rows} of ${wide}`;
@@ -620,6 +692,48 @@ test "a resize refits every served pane at once, before any server answers" {
 		}
 	}
 	await closeAll(t);
+}
+
+test "cursor uses the mounted terminal's position when chrome moves" {
+	const t = await twoHosts();
+	const v = t.v;
+	try {
+		assert await until((): boolean =>
+			t.build.state == LinkState.Connected &&
+			t.build.panes.running.length == 2);
+		const e = neonEvent("layout");
+		e.width = 800;
+		e.height = 450;
+		registerChromeFont();
+		v.font.setFontFamily(CHROME_FONT_FAMILY);
+		flush();
+		v.laidOut(e);
+		v.redraw();
+		const h = v.shownHost();
+		if (h === null) { throw new Error("no shown host"); }
+		const first = v.layout().panes[0];
+		const model = h.panes.paneOf(first.pane.id)?.model ?? null;
+		if (model === null) { throw new Error("no first pane model"); }
+		let left: float64 = 210;
+		let top: float64 = 87;
+		const gridHost = mockHost();
+		gridHost.measureInWindow = (_node: HostNode):
+			Result<MeasureRect, MeasureError> => Result.ok({
+				x: left, y: top, width: 240, height: 400,
+			});
+		model.grid = new ViewHandle(gridHost,
+			mockNode("view") as unknown as HostNode, (): boolean => true);
+		v.setInset(9);
+		flush();
+		v.redraw();
+		assert model.left() == left;
+		assert model.top() == top;
+		left += 17;
+		top += 11;
+		v.redraw();
+		assert model.left() == left;
+		assert model.top() == top;
+	} finally { await closeAll(t); }
 }
 
 test "a host that refuses the window shows refused, is not dialed again, and leaves local panes working" {
@@ -685,9 +799,74 @@ async function opened(notes: Notes, path: string): Promise<WorkspaceView> {
 	return v;
 }
 
+test "Tab rename targets its owner and empty names restore numeric labels" {
+	const path = freshPath();
+	const fake = fakeWithTwoPanes(path);
+	const _created = fake.apply({ kind: CommandKind.NewTab });
+	assert fake.w.tabs.length == 2;
+	const v = await opened(new Notes(), path);
+	try {
+		const h = v.surface();
+		const at = { host: 0 as HostId, tab: fake.w.tabs[0].id };
+		assert h.hosts()[0].tabs[0].title == "1";
+		assert h.hosts()[0].tabs[1].title == "2";
+		h.run({ kind: AppCommandKind.BeginTabRename, tab: at });
+		flush();
+		let copy = h.tabRename();
+		assert copy !== null && copy.title == "";
+		if (copy !== null) { copy.tab = 999 as TabId; }
+		const stillEditing = h.tabRename();
+		assert stillEditing !== null;
+		if (stillEditing !== null) { assert stillEditing.tab == at.tab; }
+		h.run({ kind: AppCommandKind.SelectTab,
+			tab: { host: at.host, tab: fake.w.tabs[1].id } });
+		h.run({ kind: AppCommandKind.SetTabTitle, tab: at, title: "Compile" });
+		assert await until((): boolean =>
+			h.hosts()[0].tabs[0].title == "Compile");
+		assert fake.w.tabs[0].title == "Compile";
+		assert fake.w.tabs[1].title === null;
+		flush();
+		assert h.tabRename() === null;
+		h.run({ kind: AppCommandKind.SetTabTitle, tab: at, title: "" });
+		assert await until((): boolean => h.hosts()[0].tabs[0].title == "1");
+		h.run({ kind: AppCommandKind.RenameTab });
+		flush();
+		const keyboardEditing = h.tabRename();
+		assert keyboardEditing !== null;
+		if (keyboardEditing !== null) {
+			assert keyboardEditing.tab == fake.w.tabs[1].id;
+		}
+		h.run({ kind: AppCommandKind.CancelTabRename });
+		flush();
+		assert h.tabRename() === null;
+		h.run({ kind: AppCommandKind.SetTabTitle,
+			tab: { host: 999 as HostId, tab: at.tab }, title: "foreign" });
+		assert fake.w.tabs[0].title === null;
+	} finally { await v.quit(); fake.close(); cleanUp(path); }
+}
+
 test "the surface reads live queries and runs the same window dispatch" {
 	const v = WorkspaceView.open(hostOf(new Notes()), defaults(), "", null, null, null);
 	try {
+		const tab: SidebarTab = {
+			id: 1, session: 1, title: "shell", active: true, attention: false,
+			panes: [{ id: 1, title: "shell", cwd: "~", branch: "", focused: true, badge: "" }],
+		};
+		v.setTabs([{
+			id: 0, label: "local", state: "", latency: "", reason: "",
+			header: true, shown: true, live: true, tabs: [tab],
+			sessions: [{ id: 1, name: "Session 1", named: true,
+				cwd: "", detail: "", active: true, tabs: [tab] }],
+			agents: [], metadataError: "",
+		}]);
+		flush();
+		assert v.sidebarShown();
+		v.setSidebarWanted(false);
+		flush();
+		assert !v.sidebarShown();
+		v.setSidebarWanted(true);
+		flush();
+		assert v.sidebarShown();
 		const h = v.surface();
 		v.setChrome({ ...v.chrome(), sidebarCols: 31, accent: "#123456" });
 		flush();

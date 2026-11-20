@@ -226,12 +226,13 @@ export async function smokePanes(v: WorkspaceView, stop: () => void): Promise<vo
 	const left = rectOf(v, 1);
 	const top = rectOf(v, 2);
 	const below = rectOf(v, 3);
+	const divider = v.shownHost().w.dividerCells;
 	t.checked(
 		left !== null && top !== null && below !== null &&
-			left.cols + 1 + top.cols == v.cols &&
-			top.rows + 1 + below.rows == v.rows &&
+			left.cols + divider.cols + top.cols == v.cols &&
+			top.rows + divider.rows + below.rows == v.rows &&
 			below.x == top.x,
-		`three panes tile ${v.cols}x${v.rows} cells with one-cell dividers`,
+		`three panes tile ${v.cols}x${v.rows} cells around their dividers`,
 	);
 	t.checked(v.layout().segments.length > 0, "the frame draws dividers");
 	const _settled = await pause(1500);

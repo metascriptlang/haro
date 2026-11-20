@@ -534,12 +534,21 @@ export function connectHost(this m: PaneModel, events: HostEvents): void {
 	});
 }
 
+export function placeCursor(this m: PaneModel): void {
+	const grid = m.grid;
+	if (grid === null) { return; }
+	const box = grid.getBoundingClientRect();
+	if (box.width <= 0 || box.height <= 0) { return; }
+	m.placeAt(box.x, box.y);
+}
+
 export function laidOut(this m: PaneModel, e: NeonEvent): void {
 	if (e.width <= 0 || e.height <= 0) { return; }
 	m.layoutWidth = e.width;
 	m.layoutHeight = e.height;
 	m.notify(m.notice.text);
 	m.dialog.invalidate();
+	m.placeCursor();
 	m.refresh();
 }
 

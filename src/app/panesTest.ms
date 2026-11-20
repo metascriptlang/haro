@@ -78,9 +78,6 @@ when (!windows) {
 			openLink: (uri: string): void => {},
 			attention: (): void => {},
 			setHand: (on: boolean): void => {},
-			openConfig: (): void => {},
-			reloadConfig: (): void => {},
-			close: (): void => {},
 			exited: (code: int32): void => { seen.exits += `${pane as int32}:${code} `; },
 			windowAction: (action: Action): void => {},
 		};
@@ -193,7 +190,7 @@ when (!windows) {
 		const seen: Seen = { exits: "", fatal: "" };
 		const start = dirNamed("panesStart", seen);
 		const moved = dirNamed("panesMoved", seen);
-		const w = Workspace.create(1);
+		const w = Workspace.create({ cols: 1, rows: 1 });
 		assert w.ok;
 		if (!w.ok) { return; }
 		const ws = w.value;
@@ -205,7 +202,7 @@ when (!windows) {
 		first.model.io.text(`cd ${moved}\r`, 0);
 		assert await first.reportsCwd(moved);
 
-		const _split = await ran(ws, p, { kind: CommandKind.Split, pane: 1 as PaneId, axis: Axis.SideBySide }, seen);
+		const _split = await ran(ws, p, { kind: CommandKind.Split, pane: 1 as PaneId, axis: Axis.SideBySide, before: false }, seen);
 		const second = running(p, 2);
 		assert await second.reportsCwd(moved);
 
@@ -242,7 +239,7 @@ when (!windows) {
 
 	test "a pane's foreground is its shell at the prompt and not while a job holds the terminal" {
 		const seen: Seen = { exits: "", fatal: "" };
-		const w = Workspace.create(1);
+		const w = Workspace.create({ cols: 1, rows: 1 });
 		assert w.ok;
 		if (!w.ok) { return; }
 		const dir = dirNamed("panesBusy", seen);

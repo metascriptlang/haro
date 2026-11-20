@@ -37,8 +37,9 @@ import {
 	ContextWatch, create, looked, refresh,
 } from "../controller/context";
 import {
-	firstContext, sessionDetail, sessionLabel, sidebarAgents, tabLabel,
+	appLabel, firstContext, sessionDetail, sessionLabel, sidebarAgents, tabLabel,
 } from "./navigation";
+import { Alert, alertsOf } from "../workspace/attention";
 import {
 	CommandKind,
 	Direction,
@@ -549,6 +550,24 @@ function looking(this v: WorkspaceView, id: HostPane, on: boolean): void {
 	v.markLooked();
 }
 
+function alertAgents(
+	this v: WorkspaceView,
+	h: LinkedHost,
+	before: PaneContext[],
+): void {
+	const at = v.lookingAt;
+	const lookingAt = at !== null && at.host == h.id ? at.pane : null;
+	for (const a of alertsOf(before, h.contexts, lookingAt)) {
+		const name = appLabel(a.app == "" ? "agent" : a.app);
+		if (a.alert == Alert.NeedsYou) {
+			v.host.notify(`${name} needs you`, a.message);
+			v.host.attention();
+		} else {
+			v.host.notify(`${name} finished`, a.message);
+		}
+	}
+}
+
 function markLooked(this v: WorkspaceView): void {
 	const at = v.lookingAt;
 	if (at === null) { return; }
@@ -895,9 +914,11 @@ async function learnCwd(this v: WorkspaceView, id: HostPane): Promise<void> {
 		changed = true;
 	}
 	if (!changed || v.paneAt(id) !== pane) { return; }
+	const before = host.contexts;
 	host.contexts = host.contexts.filter((c: PaneContext): boolean =>
 		c.pane != id.pane);
 	host.contexts.push(watch.value.copied());
+	v.alertAgents(host, before);
 	v.setTabs(v.sidebarHosts());
 	v.markLooked();
 }
@@ -1828,7 +1849,9 @@ async function receive(this v: WorkspaceView, h: LinkedHost, m: Message): Promis
 	if (parts !== null) {
 		const layout = parts.layout;
 		if (layout !== null) {
+			const before = h.contexts;
 			adopt(h, layout);
+			v.alertAgents(h, before);
 			v.markLooked();
 		}
 		const remote = h.panes.remote;

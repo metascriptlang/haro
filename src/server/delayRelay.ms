@@ -1,4 +1,5 @@
 import { recvAsync } from "std/net";
+import { append } from "../pty/bytes";
 import { Connection, ListenError, Listener, connectToUnix, listenUnix } from "./transport";
 
 const READ_BYTES: int32 = 64 * 1024;
@@ -74,7 +75,9 @@ async function pump(from: Connection, lane: Lane): Promise<void> {
 		while (lane.full() && from.isOpen() && lane.to.isOpen()) { await sleepAsync(ROOM_POLL_MS); }
 		const chunk = await recvAsync(from.fd, READ_BYTES);
 		if (chunk.length == 0) { break; }
-		lane.take(chunk);
+		const bytes: uint8[] = [];
+		bytes.append(chunk);
+		lane.take(bytes);
 	}
 	lane.ended = true;
 	if (lane.timer === null) { lane.release(); }

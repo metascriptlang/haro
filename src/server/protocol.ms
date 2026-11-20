@@ -27,9 +27,10 @@ import {
 import { deflateRaw } from "std/compress/deflate";
 import { CompressFormat, InflateStream, createInflate, inflateFeed, inflateFinish } from "std/compress/inflate";
 
-export const PROTOCOL_VERSION: uint32 = 5;
+export const PROTOCOL_VERSION: uint32 = 6;
 export const OLDEST_PROTOCOL: uint32 = 4;
 const SPLIT_SIDE_PROTOCOL: uint32 = 5;
+const SEEN_TURNS_PROTOCOL: uint32 = 6;
 export const HEADER_BYTES: int32 = 5;
 export const MAX_PAYLOAD_BYTES: int32 = 64 * 1024 * 1024;
 export const MAX_TREE_DEPTH: int32 = 128;
@@ -73,6 +74,7 @@ export enum MessageKind {
 	Pong,
 	Proxied,
 	Unseen,
+	Looked,
 }
 
 const SCREEN_FIELDS_BYTES: int32 = 17;
@@ -121,6 +123,7 @@ export struct Message = match (kind: MessageKind) {
 	MessageKind.Pong => { nonce: uint64 },
 	MessageKind.Proxied => {},
 	MessageKind.Unseen => { pane: PaneId, unseen: boolean },
+	MessageKind.Looked => { pane: PaneId, turns: uint64 },
 };
 
 export enum ProtocolError {
@@ -169,6 +172,7 @@ export const MESSAGE_KINDS: MessageKind[] = [
 	MessageKind.Pong,
 	MessageKind.Proxied,
 	MessageKind.Unseen,
+	MessageKind.Looked,
 ];
 export const ROLES: Role[] = [Role.Window, Role.Cli];
 export const SCREEN_FORMATS: ScreenFormat[] = [
@@ -220,6 +224,10 @@ export function spoken(version: uint32): boolean {
 
 export function splitsBefore(version: uint32): boolean {
 	return version >= SPLIT_SIDE_PROTOCOL;
+}
+
+export function countsSeenTurns(version: uint32): boolean {
+	return version >= SEEN_TURNS_PROTOCOL;
 }
 
 export function greet(
@@ -480,6 +488,10 @@ function payload(this w: Writer, m: Message): void {
 				w.text(p.title);
 				w.text(p.message);
 			}
+			if (countsSeenTurns(w.version)) {
+				w.u64(c.turns);
+				w.u64(c.seen);
+			}
 		}
 	} else if (m.kind == MessageKind.Screen) {
 		w.pane(m.pane);
@@ -523,6 +535,10 @@ function payload(this w: Writer, m: Message): void {
 	} else if (m.kind == MessageKind.Unseen) {
 		w.pane(m.pane);
 		w.flag(m.unseen);
+	} else if (m.kind == MessageKind.Looked) {
+		if (!countsSeenTurns(w.version)) { w.newerThanPeer = true; }
+		w.pane(m.pane);
+		w.u64(m.turns);
 	}
 }
 
@@ -1017,9 +1033,14 @@ function context(this r: Reader): Result<PaneContext, ProtocolError> {
 			progress: progress, app: app, title: title, message: message,
 		});
 	}
+	const counted = countsSeenTurns(r.version);
+	const turns = counted ? try r.u64() : 0 as uint64;
+	const seen = counted ? try r.u64() : 0 as uint64;
+	if (seen > turns) { return Result.err(ProtocolError.InvalidContext); }
 	return Result.ok({
 		pane: pane, cwd: cwd, root: root, folder: folder, repo: repo,
 		branch: branch, error: error, programs: programs,
+		turns: turns, seen: seen,
 	});
 }
 
@@ -1146,6 +1167,14 @@ function message(
 			const id = try r.pane();
 			const unseen = try r.flag();
 			Result.ok({ kind: MessageKind.Unseen, pane: id, unseen: unseen })
+		},
+		MessageKind.Looked => {
+			if (!countsSeenTurns(r.version)) {
+				return Result.err(ProtocolError.UnknownMessageType);
+			}
+			const id = try r.pane();
+			const turns = try r.u64();
+			Result.ok({ kind: MessageKind.Looked, pane: id, turns: turns })
 		},
 	};
 }

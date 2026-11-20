@@ -3,7 +3,7 @@ import { PaneId } from "../workspace/tree";
 import { PaneContext, empty } from "../workspace/paneContext";
 import { ProgramNeed, ProgramState } from "../vt/programStatus";
 import {
-	Decoder, HEADER_BYTES, Message, MessageKind, ProtocolError,
+	Decoder, HEADER_BYTES, Message, MessageKind, OLDEST_PROTOCOL, ProtocolError,
 	create, encode, push,
 } from "./protocol";
 
@@ -98,4 +98,32 @@ test "Layout refuses invalid report states, progress, needs and duplicate ids" {
 	m.contexts[0].programs = [original, original];
 	got = decoded(m);
 	assert !got.ok && got.error == ProtocolError.InvalidContext;
+}
+
+test "Layout carries seen turns only to a peer that counts them" {
+	let m = layout();
+	if (m.kind != MessageKind.Layout) { throw new Error("not a layout"); }
+	m.contexts[0].turns = 3;
+	m.contexts[0].seen = 2;
+	const got = decoded(m);
+	assert got.ok;
+	if (got.ok && got.value[0].kind == MessageKind.Layout) {
+		assert got.value[0].contexts[0].turns == 3;
+		assert got.value[0].contexts[0].seen == 2;
+	}
+	const older = encode(m, OLDEST_PROTOCOL);
+	assert older.ok;
+	if (older.ok) {
+		const d = Decoder.create();
+		d.version = OLDEST_PROTOCOL;
+		const back = d.push(older.value);
+		assert back.ok;
+		if (back.ok && back.value[0].kind == MessageKind.Layout) {
+			assert back.value[0].contexts[0].turns == 0;
+			assert back.value[0].contexts[0].seen == 0;
+		}
+	}
+	m.contexts[0].seen = 4;
+	const ahead = decoded(m);
+	assert !ahead.ok && ahead.error == ProtocolError.InvalidContext;
 }

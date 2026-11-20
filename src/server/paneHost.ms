@@ -6,7 +6,7 @@ import { PtyError } from "../pty/transport";
 import { CellRect, PaneId } from "../workspace/tree";
 import { EventKind, WorkspaceEvent } from "../workspace/workspace";
 import { ScreenFormat } from "./protocol";
-import { ContextWatch, create, refresh } from "../controller/context";
+import { ContextWatch, create, looked, refresh } from "../controller/context";
 import { PaneContext, copied } from "../workspace/paneContext";
 
 export interface HostLaunch {
@@ -157,6 +157,11 @@ async function contextChanged(this h: PaneHost, pane: HostedPane): Promise<void>
 	} catch (error) {
 		h.sink.failed(pane.id, `metadata: ${error}`);
 	}
+}
+
+export function looked(this h: PaneHost, id: PaneId, turns: uint64): boolean {
+	const pane = h.paneOf(id);
+	return pane !== null && pane.context.looked(turns);
 }
 
 export function contexts(this h: PaneHost): PaneContext[] {

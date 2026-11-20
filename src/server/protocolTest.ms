@@ -339,6 +339,7 @@ function messages(): Message[] {
 		{ kind: MessageKind.Pong, nonce: 7 },
 		{ kind: MessageKind.Proxied },
 		{ kind: MessageKind.Unseen, pane: pane(3), unseen: true },
+		{ kind: MessageKind.Looked, pane: pane(3), turns: 18446744073709551615 },
 	];
 }
 
@@ -354,7 +355,7 @@ test "each decode table lists its enum in ordinal order" {
 	for (let i: int32 = 0; i < MESSAGE_KINDS.length; i++) {
 		assert MESSAGE_KINDS[i] as int32 == i;
 	}
-	assert MESSAGE_KINDS.length == (MessageKind.Unseen as int32) + 1;
+	assert MESSAGE_KINDS.length == (MessageKind.Looked as int32) + 1;
 	for (let i: int32 = 0; i < COMMAND_KINDS.length; i++) {
 		assert COMMAND_KINDS[i] as int32 == i;
 	}
@@ -707,8 +708,9 @@ test "a server reads an older window's split as one made after its pane, and a w
 	assert !before.ok && before.error == ProtocolError.NewerThanPeer;
 }
 
-test "every message but a split encodes alike in each protocol a server speaks" {
+test "every message but a split and a look encodes alike in each protocol a server speaks" {
 	for (const m of messages()) {
+		if (m.kind == MessageKind.Looked) { continue; }
 		const older = encode(m, OLDEST_PROTOCOL);
 		const newer = encode(m, PROTOCOL_VERSION);
 		assert older.ok && newer.ok;
@@ -803,4 +805,18 @@ test "a packed frame whose deflate is broken, whose length lies or claims too mu
 	assert refusal(packedFrame(MessageKind.Output, (MAX_PAYLOAD_BYTES + 1) as uint32, good)) ==
 		ProtocolError.PayloadTooLarge;
 	assert refusal(frame((MessageKind.Output as uint8) | PACKED, [0, 0])) == ProtocolError.PayloadTruncated;
+}
+
+test "a look is refused toward a server older than seen turns" {
+	const look: Message = { kind: MessageKind.Looked, pane: pane(3), turns: 2 };
+	const older = encode(look, OLDEST_PROTOCOL);
+	assert !older.ok && older.error == ProtocolError.NewerThanPeer;
+	const newer = encode(look, PROTOCOL_VERSION);
+	assert newer.ok;
+	if (newer.ok) {
+		const d = Decoder.create();
+		d.version = OLDEST_PROTOCOL;
+		const back = d.push(newer.value);
+		assert !back.ok && back.error == ProtocolError.UnknownMessageType;
+	}
 }

@@ -25,6 +25,7 @@ import {
 	closeAll,
 	contexts,
 	holding,
+	looked,
 	open,
 	readsUnseen,
 	release,
@@ -740,6 +741,8 @@ function received(this s: Server, c: Client, m: Message): void {
 	} else if (m.kind == MessageKind.Ping) {
 		c.rttMs = (m.rttMicros as float64) / 1000;
 		s.sendTo(c, { kind: MessageKind.Pong, nonce: m.nonce });
+	} else if (m.kind == MessageKind.Looked) {
+		if (s.hostOf().looked(m.pane, m.turns)) { s.broadcastLayouts(); }
 	} else {
 		s.refuse(c, `${m.kind.toString()} is a message only the server sends`);
 	}

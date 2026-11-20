@@ -39,9 +39,6 @@ export struct SidebarRow {
 	app: string;
 }
 
-const AVATAR_COLORS: string[] = [
-	"#3b82f6", "#f97316", "#22a06b", "#8b5cf6", "#ec4899", "#eab308",
-];
 const ROW_HEIGHT: float64 = 24;
 export const SIDEBAR_PADDING: float64 = 6;
 const OTHER_REPO = "other";
@@ -52,15 +49,6 @@ export function lonePane(hosts: SidebarHost[]): boolean {
 		for (const t of h.tabs) { panes += t.panes.length; }
 	}
 	return panes == 1;
-}
-
-function avatarInitial(text: string): string {
-	if (text == "") { return "?"; }
-	const first = text.charCodeAt(0);
-	const second = text.length > 1 ? text.charCodeAt(1) : 0;
-	const pair = first >= 0xd800 && first <= 0xdbff &&
-		second >= 0xdc00 && second <= 0xdfff;
-	return text.slice(0, pair ? 2 : 1).toUpperCase();
 }
 
 export function sidebarRows(hosts: SidebarHost[], collapsed: int32[]): SidebarRow[] {
@@ -200,15 +188,7 @@ export function Sidebar(props: { haro: HaroSurface }): NeonNode {
 			backgroundColor: item().role == RowRole.Selected
 				? CHROME_SELECTED : well(),
 		}} onPointerDown={(e: NeonEvent): void => { pressed(item(), e); }}>
-			<IconColumn>
-				<View style={{ width: ICON_COLUMN, height: ICON_COLUMN, borderRadius: 4,
-					alignItems: "center", justifyContent: "center", backgroundColor:
-					item().role == RowRole.Dim ? CHROME_BORDER : AVATAR_COLORS[
-						(((item().host as int64) + (item().id as int64)) % 6) as int32
-					] }}>
-					<ChromeCaption color="#ffffff" text={avatarInitial(item().text)} />
-				</View>
-			</IconColumn>
+			<IconColumn><ChromeIcon icon={ICON_MONITOR} color={CHROME_MUTED} /></IconColumn>
 			<View style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
 				<ChromeTitle text={item().text} color={item().role == RowRole.Dim
 					? CHROME_MUTED : CHROME_STRONG} />
@@ -318,13 +298,6 @@ function agent(pane: int32, state: ProgramState, repo: string): SidebarAgent {
 		title: `task ${pane}`, app: "Pi", state: state,
 		need: ProgramNeed.None, progress: -1, message: "", focused: false,
 	};
-}
-
-test "avatars keep the first character whole across UTF16 pairs" {
-	assert avatarInitial("alpha") == "A";
-	assert avatarInitial("đồ án") == "Đ";
-	assert avatarInitial("😀 task") == "😀";
-	assert avatarInitial("") == "?";
 }
 
 test "each machine heads its own Sessions and folds them away" {

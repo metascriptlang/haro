@@ -18,11 +18,24 @@ sh scripts/buildServer.sh
 HARO_SERVERS="$PWD/out/haro-server" msc run src/app/haro.ms
 ```
 
-A server left running by an older Haro keeps its shells. A window of the same protocol attaches to
-it whatever its build; one of another protocol attaches to nothing and says which program holds
-the socket (its path and pid, read from the socket's peer) and how to stop it once its shells are
-done, `<that haro-server> stop`. Nothing stops it for the user. The proxy below does the same
-check before it bridges, so a remote window gets the same message.
+A server left running by an older Haro keeps its shells, and a newer window attaches to it. A
+server welcomes any protocol from `OLDEST_PROTOCOL` to `PROTOCOL_VERSION`
+(`src/server/protocol.ms` `greet`) and decodes each connection in the version its Hello asked
+for; a window or `haro-server` command refused at its own version dials again one version lower,
+down to the oldest (`src/client/link.ms` `attachFrom`, `src/server/control.ms` `dialed`), and
+encodes in the version it got. What the older server cannot carry is refused at the window with
+a notice (a split left or up on protocol 4), not sent. The older server goes away by itself when
+its last shell closes, so the next window starts the newer one. Stopping a server is never needed
+to upgrade; this exists because a stop closes the user's shells, and a wire change in every other
+build made that the price of each update.
+
+So a wire change goes behind a version test, as `splitsBefore` does for the split's side, and
+keeps `OLDEST_PROTOCOL`; `src/server/protocolTest.ms` "every message but a split encodes alike in
+each protocol a server speaks" goes red on one that does not. Raising `OLDEST_PROTOCOL` drops the
+servers below it, which then attach nothing: the window shows which program holds the socket (its
+path and pid, read from the socket's peer) and how to stop it once its shells are done,
+`<that haro-server> stop`, in a dialog before it exits. Nothing stops it for the user. The proxy
+below does the same check before it bridges, so a remote window gets the same message.
 
 `--smoke`, `--smoke-panes`, `--typing`, `--flood`, `--smoke-attach` and `--smoke-hosts` start a
 server of their own on a private `HARO_SOCKET` and stop it when they end. `--shell` exists only

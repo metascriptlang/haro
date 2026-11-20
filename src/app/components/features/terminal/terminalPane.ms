@@ -25,11 +25,16 @@ export function TerminalPane(props: {
 }): NeonNode {
 	const m = props.model;
 	const metrics = m.metrics;
-	const row = (item: Accessor<RowSlot>): NeonNode => <CellText
-		metrics={metrics}
-		spans={item().spans}
-		widths={item().line.widths}
-	/>;
+	const row = (item: Accessor<RowSlot>): NeonNode => <View style={{
+		flexDirection: "row", height: metrics.rowHeight(), overflow: "hidden" }}>
+		<View style={{ position: "absolute", left: 0, top: 0 }}>
+			<CellText
+				metrics={metrics}
+				spans={item().spans}
+				widths={item().line.widths}
+			/>
+		</View>
+	</View>;
 	let mine: ViewHandle | null = null;
 	onCleanup((): void => {
 		if (m.grid === mine) { m.grid = null; }

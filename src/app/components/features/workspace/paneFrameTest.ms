@@ -9,7 +9,7 @@ import { Scene2D } from "../../../../../../void/src/void2d/node";
 import { create } from "../../../../../../void/src/void2d/scene";
 import { rgba } from "../../../../../../void/src/void2d/types";
 import { DEFAULT_FONT, FontStyle, registerFace } from "../../../../../../void/src/void2d/font";
-import { Axis, PaneId } from "../../../../workspace/tree";
+import { Axis, DividerCells, PaneId } from "../../../../workspace/tree";
 import {
 	CommandKind,
 	Workspace,
@@ -22,6 +22,7 @@ import {
 	AppCommand, AppCommandKind, CellMetrics, FrameView, HostId, HostPane,
 } from "../../../../surface/surface";
 import { mockSurface } from "../../../surfaceTestSupport";
+import { registerChromeFont } from "../../ui/chromeText";
 import { DividerStyle, FrameLayout, frameLayoutView, frameOf } from "./frameLayout";
 import { DEFAULT_FRAME_LOOK, FrameLook, PaneFrame } from "./paneFrame";
 
@@ -66,15 +67,21 @@ function laidOutView(vh: VoidHost): void {
 	vh.layout((COLS as float64) * CELL as float32, (ROWS as float64) * ROW as float32);
 }
 
-function rigWith(divider: int32, look: FrameLook, deferLayout: boolean = false): Rig {
+function rigWith(
+	divider: DividerCells,
+	look: FrameLook,
+	deferLayout: boolean = false,
+	axis: Axis = Axis.SideBySide,
+): Rig {
 	const created = Workspace.create(divider);
 	if (!created.ok) { throw new Error("divider refused"); }
 	const w = created.value;
 	must(w, { kind: CommandKind.NewTab });
-	must(w, { kind: CommandKind.Split, pane: 1 as PaneId, axis: Axis.SideBySide });
+	must(w, { kind: CommandKind.Split, pane: 1 as PaneId, axis: axis, before: false });
 	const [layout, setLayout] = createSignal<FrameLayout>(laidOut(w));
 	const [host, setHost] = createSignal<HostId>(7 as HostId);
 	registerFace("assets/JetBrainsMonoNL-Regular.ttf", FAMILY, 400, FontStyle.Normal);
+	registerChromeFont();
 	const metrics: CellMetrics = {
 		fontSize: accessor((): number => 14),
 		fontFamily: accessor((): string => FAMILY),
@@ -116,7 +123,7 @@ function rigWith(divider: int32, look: FrameLook, deferLayout: boolean = false):
 }
 
 function rig(): Rig {
-	return rigWith(1, DEFAULT_FRAME_LOOK);
+	return rigWith({ cols: 1, rows: 1 }, DEFAULT_FRAME_LOOK);
 }
 
 test "a press inside an unfocused pane focuses it" {
@@ -166,7 +173,7 @@ test "dragging the divider resizes cell by cell from where the model left it" {
 }
 
 test "a drag observes applied moves while the next layout is still deferred" {
-	const r = rigWith(1, DEFAULT_FRAME_LOOK, true);
+	const r = rigWith({ cols: 1, rows: 1 }, DEFAULT_FRAME_LOOK, true);
 	r.vh.pointerDown(405.0, 100.0, 1);
 	flush();
 	r.vh.pointerMove(431.0, 100.0, 1, true);
@@ -186,7 +193,7 @@ test "a drag observes applied moves while the next layout is still deferred" {
 test "dragging a divider away from the focused pane moves it and keeps the focus" {
 	const r = rig();
 	settle(r, { kind: CommandKind.FocusPane, pane: 1 as PaneId });
-	settle(r, { kind: CommandKind.Split, pane: 1 as PaneId, axis: Axis.Stacked });
+	settle(r, { kind: CommandKind.Split, pane: 1 as PaneId, axis: Axis.Stacked, before: false });
 	settle(r, { kind: CommandKind.FocusPane, pane: 2 as PaneId });
 	r.vh.pointerDown(100.0, 250.0, 1);
 	flush();
@@ -201,9 +208,9 @@ test "dragging a divider away from the focused pane moves it and keeps the focus
 test "the middle divider of four columns can be dragged" {
 	const r = rig();
 	settle(r, { kind: CommandKind.FocusPane, pane: 1 as PaneId });
-	settle(r, { kind: CommandKind.Split, pane: 1 as PaneId, axis: Axis.SideBySide });
+	settle(r, { kind: CommandKind.Split, pane: 1 as PaneId, axis: Axis.SideBySide, before: false });
 	settle(r, { kind: CommandKind.FocusPane, pane: 2 as PaneId });
-	settle(r, { kind: CommandKind.Split, pane: 2 as PaneId, axis: Axis.SideBySide });
+	settle(r, { kind: CommandKind.Split, pane: 2 as PaneId, axis: Axis.SideBySide, before: false });
 	r.vh.pointerDown(405.0, 100.0, 1);
 	flush();
 	r.vh.pointerMove(431.0, 100.0, 1, true);
@@ -234,8 +241,23 @@ test "changing host during a drag cancels it and rebuilds pane content with qual
 	assert r.log.join("|") == "focus 1";
 }
 
+test "a two-row stacked divider moves only when the pointer leaves the row it was grabbed in" {
+	const r = rigWith({ cols: 1, rows: 2 }, DEFAULT_FRAME_LOOK, false, Axis.Stacked);
+	const at = laidOut(r.w).lines[0].at;
+	const lower = ((at + 1) as float64) * ROW + 5.0;
+	r.vh.pointerDown(100.0, lower as float32, 1);
+	flush();
+	r.vh.pointerMove(100.0, (lower + 8.0) as float32, 1, true);
+	flush();
+	assert r.log.length == 0, r.log.join("|");
+	r.vh.pointerMove(100.0, (lower + ROW) as float32, 1, true);
+	flush();
+	assert r.log.join("|") == "move 1 1", r.log.join("|");
+	assert laidOut(r.w).lines[0].at == at + 1;
+}
+
 test "a thin line without divider cells is grabbed around it and snaps to cell boundaries" {
-	const r = rigWith(0, { ...DEFAULT_FRAME_LOOK, style: DividerStyle.Line });
+	const r = rigWith({ cols: 0, rows: 0 }, { ...DEFAULT_FRAME_LOOK, style: DividerStyle.Line });
 	assert laidOut(r.w).lines[0].at == 41;
 	r.vh.pointerDown(412.0, 100.0, 1);
 	flush();

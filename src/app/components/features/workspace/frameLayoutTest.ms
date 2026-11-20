@@ -37,7 +37,7 @@ function must(w: Workspace, c: WorkspaceCommand): void {
 }
 
 function opened(divider: int32): Workspace {
-	const created = Workspace.create(divider);
+	const created = Workspace.create({ cols: divider, rows: divider });
 	if (!created.ok) { throw new Error("divider refused"); }
 	const w = created.value;
 	must(w, { kind: CommandKind.NewTab });
@@ -45,7 +45,7 @@ function opened(divider: int32): Workspace {
 }
 
 function split(w: Workspace, n: int32, axis: Axis): void {
-	must(w, { kind: CommandKind.Split, pane: pane(n), axis: axis });
+	must(w, { kind: CommandKind.Split, pane: pane(n), axis: axis, before: false });
 }
 
 function focus(w: Workspace, n: int32): void {
@@ -125,7 +125,7 @@ function grid(w: Workspace): Workspace {
 
 test "one pane fills the tab with no dividers and no title" {
 	for (const divider of [0, 1]) {
-		const f = frameOf(tabOf(opened(divider)), COLS, ROWS, divider, named);
+		const f = frameOf(tabOf(opened(divider)), COLS, ROWS, { cols: divider, rows: divider }, named);
 		assert f.panes.length == 1;
 		assert f.panes[0].rect == cellRect(0, 0, COLS, ROWS);
 		assert f.lines.length == 0 && f.segments.length == 0;
@@ -232,8 +232,8 @@ test "dragging a divider moves it by whole cells, negative toward the start" {
 	const w = opened(1);
 	split(w, 1, Axis.SideBySide);
 	const l = frame(w).lines[0];
-	assert l.dragStep(40.9, 1) == 0;
-	const right = l.dragStep(43.2, 1);
+	assert l.dragStep(40.9, { cols: 1, rows: 1 }) == 0;
+	const right = l.dragStep(43.2, { cols: 1, rows: 1 });
 	assert right == 3;
 	must(w, {
 		kind: CommandKind.MoveDivider,
@@ -241,11 +241,11 @@ test "dragging a divider moves it by whole cells, negative toward the start" {
 		axis: Axis.SideBySide,
 		by: right,
 	});
-	assert l.currentAt(1) == 43;
+	assert l.currentAt({ cols: 1, rows: 1 }) == 43;
 	assert frame(w).lines[0].at == 43;
-	assert l.dragStep(41.0, 1) == -2;
-	assert frame(splitOnce(1, Axis.Stacked)).lines[0].dragStep(14.0, 1) == 2;
-	assert frame(splitOnce(1, Axis.Stacked)).lines[0].dragStep(3.5, 1) == -9;
+	assert l.dragStep(41.0, { cols: 1, rows: 1 }) == -2;
+	assert frame(splitOnce(1, Axis.Stacked)).lines[0].dragStep(14.0, { cols: 1, rows: 1 }) == 2;
+	assert frame(splitOnce(1, Axis.Stacked)).lines[0].dragStep(3.5, { cols: 1, rows: 1 }) == -9;
 }
 
 test "a public snapshot reads the current divider before a new layout is published" {
@@ -258,21 +258,21 @@ test "a public snapshot reads the current divider before a new layout is publish
 		const current = retained.frameLayoutView();
 		assert initial.lines[0].at == at;
 		assert current.lines[0].at == at + 3;
-		assert snapshotDragStep(current.lines[0], at + 1, 1) == -2;
-		assert snapshotDragStep(current.lines[0], at + 3, 1) == 0;
+		assert snapshotDragStep(current.lines[0], at + 1, { cols: 1, rows: 1 }) == -2;
+		assert snapshotDragStep(current.lines[0], at + 3, { cols: 1, rows: 1 }) == 0;
 	}
 }
 
 test "without divider cells a drag snaps to the nearest cell boundary" {
 	const l = frame(splitOnce(0, Axis.SideBySide)).lines[0];
-	assert l.dragStep(41.4, 0) == 0;
-	assert l.dragStep(41.6, 0) == 1;
+	assert l.dragStep(41.4, { cols: 0, rows: 0 }) == 0;
+	assert l.dragStep(41.6, { cols: 0, rows: 0 }) == 1;
 }
 
 test "a title sits on the border row above its pane, clipped to the pane's width" {
 	const w = opened(1);
 	split(w, 1, Axis.Stacked);
-	const f = frameOf(tabOf(w), COLS, ROWS, 1, named);
+	const f = frameOf(tabOf(w), COLS, ROWS, { cols: 1, rows: 1 }, named);
 	assert f.titles.length == 1;
 	const t = f.titles[0];
 	assert t.pane == pane(2) && t.x == 0 && t.y == 12;
@@ -287,15 +287,15 @@ test "a title sits on the border row above its pane, clipped to the pane's width
 test "a pane on the top edge or without divider cells gets no title" {
 	const w = opened(1);
 	split(w, 1, Axis.SideBySide);
-	assert frameOf(tabOf(w), COLS, ROWS, 1, named).titles.length == 0;
+	assert frameOf(tabOf(w), COLS, ROWS, { cols: 1, rows: 1 }, named).titles.length == 0;
 	const flat = splitOnce(0, Axis.Stacked);
-	assert frameOf(tabOf(flat), COLS, ROWS, 0, named).titles.length == 0;
+	assert frameOf(tabOf(flat), COLS, ROWS, { cols: 0, rows: 0 }, named).titles.length == 0;
 }
 
 test "a zoomed pane fills the tab alone with no dividers" {
 	const w = grid(opened(1));
 	must(w, { kind: CommandKind.ToggleZoom });
-	const f = frameOf(tabOf(w), COLS, ROWS, 1, named);
+	const f = frameOf(tabOf(w), COLS, ROWS, { cols: 1, rows: 1 }, named);
 	assert f.panes.length == 1;
 	assert f.panes[0].pane.id == pane(4);
 	assert f.panes[0].rect == cellRect(0, 0, COLS, ROWS);
@@ -304,7 +304,7 @@ test "a zoomed pane fills the tab alone with no dividers" {
 
 test "a public frame snapshot contains values rather than mutable pane or split objects" {
 	const w = grid(opened(1));
-	const f = frameOf(tabOf(w), COLS, ROWS, 1, named);
+	const f = frameOf(tabOf(w), COLS, ROWS, { cols: 1, rows: 1 }, named);
 	const view = f.frameLayoutView();
 	assert view.cols == f.cols && view.rows == f.rows && view.focused == f.focused;
 	assert view.panes[0].id == f.panes[0].pane.id;
@@ -338,9 +338,9 @@ test "a pixel gap shrinks only the sides that face another pane" {
 
 test "a thin line runs through the middle of its cells and reaches the line it joins" {
 	const f = frame(grid(opened(1)));
-	const box = lineBox(f.segments[3], 1, 10, 20, 1);
+	const box = lineBox(f.segments[3], { cols: 1, rows: 1 }, 10, 20, 1);
 	assert box.left == 0 && box.width == 405;
 	assert box.top == 249.5 && box.height == 1;
-	const vertical = lineBox(f.segments[0], 1, 10, 20, 1);
+	const vertical = lineBox(f.segments[0], { cols: 1, rows: 1 }, 10, 20, 1);
 	assert vertical.left == 404.5 && vertical.top == 0 && vertical.height == 240;
 }

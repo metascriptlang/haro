@@ -1,15 +1,20 @@
 import { Accessor, untrack } from "../../../../../../neon/src/core/signal";
-import { For, Repeat, Show } from "../../../../../../neon/src/macros/ui/flow";
+import { For, Show } from "../../../../../../neon/src/macros/ui/flow";
 import { NeonNode } from "../../../../../../neon/src/render/node";
 import { NeonEvent } from "../../../../../../neon/src/render/event";
 import { View } from "../../../../../../neon/src/components/primitives";
 import {
-	AppCommandKind, Axis, Box, CellMetrics, CellText, DividerStyle,
+	AgentIcon, AppCommandKind, Axis, Box, CellMetrics, ChromeClippedTitle, ChromeSmallIcon,
+	DividerStyle, CHROME_BORDER, CHROME_MUTED, CHROME_STRONG,
+	ICON_TERMINAL, ProgramState, SidebarAgent, StateMark,
 	FrameLayoutView, FrameLine, FrameLook, FramePane, HaroSurface,
-	HostId, HostPane, PaneId, Segment, TitleSpot, dragStep, lineBox, paneBox,
+	HostId, HostPane, PaneId, Segment, SidebarHost, dragStep,
+	lineBox, paneBox, paneHeaderRows,
 } from "../../../../surface/surface";
 export { FrameLook, DEFAULT_FRAME_LOOK } from "../../../../surface/surface";
 
+const PANE_RADIUS: float64 = 10;
+export const PANE_GAP: float64 = 6;
 const LINE_PIXELS: float64 = 1;
 const LINE_GRAB_PIXELS: float64 = 7;
 
@@ -47,10 +52,13 @@ function grabbed(this d: Drag, h: HaroSurface, s: Segment, e: NeonEvent): void {
 	const f = h.frame();
 	const box = segmentBox(s, f.layout, f.look, h.metrics);
 	const vertical = s.axis == Axis.SideBySide;
-	d.origin = vertical
+	const line = f.layout.lines[s.line];
+	const cell = vertical ? h.metrics.cellWidth() : h.metrics.rowHeight();
+	const held = ((vertical ? s.x : s.y) - line.at) * cell;
+	d.origin = held + (vertical
 		? e.x - e.locationX - box.left
-		: e.y - e.locationY - box.top;
-	d.line = f.layout.lines[s.line];
+		: e.y - e.locationY - box.top);
+	d.line = line;
 	d.host = f.host;
 }
 
@@ -77,69 +85,54 @@ function dragged(this d: Drag, h: HaroSurface, e: NeonEvent): void {
 	}
 }
 
-function CellSegment(props: {
-	segment: Accessor<Segment>;
-	metrics: CellMetrics;
-	colour: Accessor<string>;
-}): NeonNode {
-	const s = props.segment;
-	return <Show
-		when={s().axis == Axis.SideBySide}
-		fallback={<CellText
-			metrics={props.metrics}
-			spans={[{ text: s().glyphs, style: { color: props.colour() } }]}
-			widths={[]}
-		/>}>
-		<Repeat count={s().length}>
-			{(i: number): NeonNode => <CellText
-				metrics={props.metrics}
-				spans={[{
-					text: s().glyphs.charAt(i as int32),
-					style: { color: props.colour() },
-				}]}
-				widths={[]}
-			/>}
-		</Repeat>
-	</Show>;
+struct PaneLabel {
+	title: string;
+	path: string;
+	reported: boolean;
+	state: ProgramState;
+	app: string;
 }
 
-function LineSegment(props: {
-	segment: Accessor<Segment>;
-	colour: Accessor<string>;
-}): NeonNode {
-	const vertical = (): boolean => props.segment().axis == Axis.SideBySide;
-	const offset = (LINE_GRAB_PIXELS - LINE_PIXELS) / 2;
-	return <View
-		style={{
-			position: "absolute",
-			left: vertical() ? offset : 0,
-			top: vertical() ? 0 : offset,
-			width: vertical() ? LINE_PIXELS : "100%",
-			height: vertical() ? "100%" : LINE_PIXELS,
-			backgroundColor: props.colour(),
-		}}
-	/>;
+function labelOf(h: HaroSurface, at: HostPane): PaneLabel {
+	const label: PaneLabel = {
+		title: "Terminal", path: "", reported: false, state: ProgramState.Idle, app: "",
+	};
+	const host = h.hosts().find((x: SidebarHost): boolean =>
+		x.id == (at.host as int32));
+	if (host === null) { return label; }
+	for (const tab of host.tabs) {
+		for (const pane of tab.panes) {
+			if (pane.id != (at.pane as int32)) { continue; }
+			const agent = host.agents.find((a: SidebarAgent): boolean =>
+				a.pane == pane.id);
+			return {
+				title: agent !== null && agent.app != "" ? agent.app
+					: pane.title == "" ? "Terminal" : pane.title,
+				path: pane.cwd, reported: agent !== null,
+				state: agent?.state ?? ProgramState.Idle, app: agent?.app ?? "",
+			};
+		}
+	}
+	return label;
 }
 
-function Title(props: { spot: Accessor<TitleSpot>; haro: HaroSurface }): NeonNode {
-	const t = props.spot;
-	const h = props.haro;
-	const m = h.metrics;
-	return <View
-		style={{
-			position: "absolute",
-			left: t().x * m.cellWidth(),
-			top: t().y * m.rowHeight(),
-			pointerEvents: "box-only",
-		}}
-		onPointerDown={(e: NeonEvent): void => {
-			h.run({ kind: AppCommandKind.FocusPane, pane: { host: h.frame().host, pane: t().pane } });
-		}}>
-		<CellText
-			metrics={m}
-			spans={[{ text: t().text, style: { color: colourOf(h.frame().look, t().focused) } }]}
-			widths={[]}
-		/>
+function PaneHeader(props: { haro: HaroSurface; at: HostPane }): NeonNode {
+	const label = (): PaneLabel => labelOf(props.haro, props.at);
+	return <View style={{ flexDirection: "row", alignItems: "center",
+		flexGrow: 1, minWidth: 0, overflow: "hidden", paddingRight: 8 }}>
+		<View style={{ marginRight: 6, flexShrink: 0 }}>
+			<Show when={label().reported}
+				fallback={<ChromeSmallIcon icon={ICON_TERMINAL} color={CHROME_MUTED} />}>
+				<AgentIcon app={label().app} small={true} />
+			</Show>
+		</View>
+		<ChromeClippedTitle spans={[
+			{ text: label().title, style: { color: CHROME_STRONG } },
+			{ text: `   ${label().path}`, style: { color: CHROME_MUTED } },
+		]} />
+		<Show when={label().reported}>
+			<StateMark state={label().state} />
+		</Show>
 	</View>;
 }
 
@@ -149,6 +142,8 @@ export function PaneFrame(props: PaneFrameProps): NeonNode {
 	const frame = (): FrameLayoutView => h.frame().layout;
 	const look = (): FrameLook => h.frame().look;
 	const drag: Drag = { line: null, host: 0 as HostId, origin: 0 };
+	const band = (): float64 => paneHeaderRows(h.frame()) * m.rowHeight();
+	const headerHeight = (): float64 => Math.max(band() - PANE_GAP, 0);
 	const paneView = (item: Accessor<FramePane>): NeonNode => {
 		const at = untrack((): HostPane => ({ host: h.frame().host, pane: item().id }));
 		const box = (): Box => {
@@ -159,22 +154,37 @@ export function PaneFrame(props: PaneFrameProps): NeonNode {
 			style={{
 				position: "absolute",
 				left: box().left,
-				top: box().top,
+				top: box().top - headerHeight(),
 				width: box().width,
-				height: box().height,
+				height: box().height + headerHeight(),
 				overflow: "visible",
 			}}
 			onPointerDown={(e: NeonEvent): void => {
 				if (at.pane != frame().focused) { h.run({ kind: AppCommandKind.FocusPane, pane: at }); }
 			}}>
 			<View style={{ position: "absolute", left: 0, top: 0,
+				right: 0, bottom: 0, borderRadius: PANE_RADIUS,
+				overflow: "hidden" }}>
+			<Show when={headerHeight() > 0}>
+				<View style={{ position: "absolute", left: 0, right: 0,
+					top: 0, height: headerHeight(), paddingLeft: 8,
+					flexDirection: "row", alignItems: "center", overflow: "hidden",
+					backgroundColor: h.paneBackground(at) }}>
+					<PaneHeader haro={h} at={at} />
+					<View style={{ position: "absolute", left: 0, right: 0, bottom: 0,
+						height: LINE_PIXELS, backgroundColor: CHROME_BORDER }} />
+				</View>
+			</Show>
+			<View style={{ position: "absolute", left: 0, top: headerHeight(),
 				right: 0, bottom: 0, overflow: "hidden" }}>
 				{props.pane(at)}
 			</View>
-			<Show when={frame().divider > 0}>
+			</View>
+			<Show when={frame().divider.cols > 0}>
 				<View style={{
-					position: "absolute", left: -1, top: -1,
-					right: -1, bottom: -1, borderWidth: 1, borderRadius: 4,
+					position: "absolute", left: 0, top: 0,
+					right: 0, bottom: 0, borderWidth: 1,
+					borderRadius: PANE_RADIUS,
 					borderColor: colourOf(look(), at.pane == frame().focused),
 					pointerEvents: "none",
 				}} />
@@ -183,7 +193,6 @@ export function PaneFrame(props: PaneFrameProps): NeonNode {
 	};
 	const segmentView = (item: Accessor<Segment>, index: number): NeonNode => {
 		const box = (): Box => segmentBox(item(), frame(), look(), m);
-		const colour = (): string => colourOf(look(), item().focused);
 		return <View
 			style={{
 				position: "absolute",
@@ -193,12 +202,7 @@ export function PaneFrame(props: PaneFrameProps): NeonNode {
 				height: box().height,
 				pointerEvents: "box-only",
 			}}
-			onPointerDown={(e: NeonEvent): void => { drag.grabbed(h, item(), e); }}>
-			<Show when={look().style == DividerStyle.Cell}
-				fallback={<LineSegment segment={item()} colour={colour()} />}>
-				<CellSegment segment={item()} metrics={m} colour={colour()} />
-			</Show>
-		</View>;
+			onPointerDown={(e: NeonEvent): void => { drag.grabbed(h, item(), e); }} />;
 	};
 	return <View
 		style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}
@@ -216,9 +220,6 @@ export function PaneFrame(props: PaneFrameProps): NeonNode {
 				{paneView}
 			</For>
 			<For each={frame().segments} keyed={false}>{segmentView}</For>
-			<For each={frame().titles} keyed={false}>
-				{(item: Accessor<TitleSpot>, index: number): NeonNode => <Title spot={item()} haro={h} />}
-			</For>
 		</View>
 	</View>;
 }

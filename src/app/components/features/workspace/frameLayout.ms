@@ -2,6 +2,7 @@ import { visible } from "../../../../input/paste";
 import {
 	Axis,
 	CellRect,
+	DividerCells,
 	Node,
 	PaneId,
 	Placed,
@@ -27,7 +28,7 @@ export struct DividerLine {
 export struct FrameLayout {
 	cols: int32;
 	rows: int32;
-	divider: int32;
+	divider: DividerCells;
 	focused: PaneId;
 	panes: Placed[];
 	lines: DividerLine[];
@@ -53,17 +54,18 @@ function crossLength(r: CellRect, axis: Axis): int32 {
 	return axis == Axis.SideBySide ? r.rows : r.cols;
 }
 
-export function currentAt(this l: DividerLine, divider: int32): int32 {
+export function currentAt(this l: DividerLine, divider: DividerCells): int32 {
 	const size = l.rect.along(l.split.axis);
-	return start(l.rect, l.split.axis) + l.split.firstCells(size, divider);
+	return start(l.rect, l.split.axis) +
+		l.split.firstCells(size, divider.along(l.split.axis));
 }
 
-function holds(this l: DividerLine, x: int32, y: int32, divider: int32): boolean {
+function holds(this l: DividerLine, x: int32, y: int32, divider: DividerCells): boolean {
 	const axis = l.split.axis;
 	const onAxis = axis == Axis.SideBySide ? x : y;
 	const cross = axis == Axis.SideBySide ? y : x;
 	const from = crossStart(l.rect, axis);
-	return onAxis >= l.at && onAxis < l.at + divider &&
+	return onAxis >= l.at && onAxis < l.at + divider.along(axis) &&
 		cross >= from && cross < from + crossLength(l.rect, axis);
 }
 
@@ -71,7 +73,7 @@ function ownerAt(
 	lines: DividerLine[],
 	x: int32,
 	y: int32,
-	divider: int32,
+	divider: DividerCells,
 ): int32 {
 	for (let i: int32 = 0; i < lines.length; i++) {
 		if (lines[i].holds(x, y, divider)) { return i; }
@@ -83,7 +85,7 @@ function glyphAt(
 	lines: DividerLine[],
 	x: int32,
 	y: int32,
-	divider: int32,
+	divider: DividerCells,
 	axis: Axis,
 ): string {
 	let joins: int32 = 0;
@@ -100,12 +102,13 @@ function borders(
 	axis: Axis,
 	at: int32,
 	cross: int32,
-	divider: int32,
+	divider: DividerCells,
 ): boolean {
 	const near = start(focus, axis);
-	const touches = near + focus.along(axis) == at || near == at + divider;
-	const from = crossStart(focus, axis) - divider;
-	const to = crossStart(focus, axis) + crossLength(focus, axis) + divider;
+	const touches = near + focus.along(axis) == at || near == at + divider.along(axis);
+	const beside = axis == Axis.SideBySide ? divider.rows : divider.cols;
+	const from = crossStart(focus, axis) - beside;
+	const to = crossStart(focus, axis) + crossLength(focus, axis) + beside;
 	return touches && cross >= from && cross < to;
 }
 
@@ -139,7 +142,7 @@ function linesOf(
 	tab: Tab,
 	placed: Placed[],
 	whole: CellRect,
-	divider: int32,
+	divider: DividerCells,
 ): DividerLine[] {
 	const lines: DividerLine[] = [];
 	const ids: PaneId[] = [tab.focused];
@@ -159,7 +162,8 @@ function linesOf(
 			lines.push({
 				split: f.split,
 				rect: f.rect,
-				at: start(f.rect, f.split.axis) + f.split.firstCells(size, divider),
+				at: start(f.rect, f.split.axis) +
+					f.split.firstCells(size, divider.along(f.split.axis)),
 				before: lastPane(f.split.first),
 			});
 		}
@@ -170,13 +174,13 @@ function linesOf(
 function titlesOf(
 	placed: Placed[],
 	focused: PaneId,
-	divider: int32,
+	divider: DividerCells,
 	title: (id: PaneId) => string,
 ): TitleSpot[] {
 	const spots: TitleSpot[] = [];
-	if (divider < 1) { return spots; }
+	if (divider.rows < 1) { return spots; }
 	for (const p of placed) {
-		if (p.rect.y < divider) { continue; }
+		if (p.rect.y < divider.rows) { continue; }
 		const text = titleText(title(p.pane.id), p.rect.cols);
 		if (text == "") { continue; }
 		spots.push({
@@ -198,7 +202,7 @@ function segmentsOf(
 	lines: DividerLine[],
 	titles: TitleSpot[],
 	focus: CellRect,
-	divider: int32,
+	divider: DividerCells,
 ): Segment[] {
 	const out: Segment[] = [];
 	for (let li: int32 = 0; li < lines.length; li++) {
@@ -206,7 +210,7 @@ function segmentsOf(
 		const axis = l.split.axis;
 		const from = crossStart(l.rect, axis);
 		const to = from + crossLength(l.rect, axis);
-		const bands = Math.max(divider, 1);
+		const bands = Math.max(divider.along(axis), 1);
 		for (let band = l.at; band < l.at + bands; band++) {
 			let first: int32 = -1;
 			let focusedRun = false;
@@ -237,7 +241,7 @@ function segmentsOf(
 					first = cross;
 					focusedRun = focused;
 				}
-				if (divider > 0) { glyphs += glyphAt(lines, x, y, divider, axis); }
+				if (divider.along(axis) > 0) { glyphs += glyphAt(lines, x, y, divider, axis); }
 			}
 		}
 	}
@@ -248,7 +252,7 @@ export function frameOf(
 	tab: Tab,
 	cols: int32,
 	rows: int32,
-	divider: int32,
+	divider: DividerCells,
 	title: (id: PaneId) => string,
 ): FrameLayout {
 	const whole = cellRect(0, 0, cols, rows);
@@ -289,9 +293,9 @@ export function frameOf(
 export function dragStep(
 	this l: DividerLine,
 	pointerCells: float64,
-	divider: int32,
+	divider: DividerCells,
 ): int32 {
-	const target = divider > 0
+	const target = divider.along(l.split.axis) > 0
 		? Math.floor(pointerCells) as int32
 		: Math.floor(pointerCells + 0.5) as int32;
 	return target - l.currentAt(divider);

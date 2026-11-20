@@ -126,7 +126,7 @@ when (macos) {
 		{ code: "ArrowRight", mods: SUPER | CTRL, action: Action.ResizePaneRight, screen: Screen.Any },
 		{ code: "ArrowUp", mods: SUPER | CTRL, action: Action.ResizePaneUp, screen: Screen.Any },
 		{ code: "ArrowDown", mods: SUPER | CTRL, action: Action.ResizePaneDown, screen: Screen.Any },
-		{ code: "Enter", mods: SUPER | SHIFT, action: Action.TogglePaneZoom, screen: Screen.Any },
+		{ code: "Enter", mods: SUPER, action: Action.TogglePaneZoom, screen: Screen.Any },
 		{ code: "KeyT", mods: SUPER, action: Action.NewTab, screen: Screen.Any },
 		{ code: "KeyT", mods: SUPER | ALT, action: Action.NewTabOnHost, screen: Screen.Any },
 		{ code: "KeyW", mods: SUPER | ALT, action: Action.CloseTab, screen: Screen.Any },
@@ -576,7 +576,8 @@ test "the split, pane and tab keys take cmd on macos and ctrl with shift, alt or
 		assert resolve("ArrowRight", SUPER | CTRL, false) == Action.ResizePaneRight;
 		assert resolve("ArrowUp", SUPER | CTRL, false) == Action.ResizePaneUp;
 		assert resolve("ArrowDown", SUPER | CTRL, false) == Action.ResizePaneDown;
-		assert resolve("Enter", SUPER | SHIFT, false) == Action.TogglePaneZoom;
+		assert resolve("Enter", SUPER, false) == Action.TogglePaneZoom;
+		assert resolve("Enter", SUPER | SHIFT, false) === null;
 		assert resolve("KeyT", SUPER, false) == Action.NewTab;
 		assert resolve("KeyT", SUPER | ALT, false) == Action.NewTabOnHost;
 		assert resolve("BracketLeft", SUPER | SHIFT, false) == Action.PreviousTab;

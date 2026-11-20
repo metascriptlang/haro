@@ -28,7 +28,7 @@ test "native program reports advertise support and copy callback strings" {
 	} finally { vt.free(); }
 }
 
-test "native report replacement, inherited app, subtree clear and prompt clear" {
+test "native report replacement, inherited app, subtree clear, and a prompt keeping only finished records" {
 	const made = Vt.create(40, 12);
 	assert made.ok;
 	if (!made.ok) { return; }
@@ -42,9 +42,11 @@ test "native report replacement, inherited app, subtree clear and prompt clear" 
 		vt.writeText("\x1b]7501;state=working:id=task/sub\x07");
 		vt.writeText("\x1b]7501;state=clear:id=task\x07");
 		assert vt.effects.programs.records.length == 1;
+		vt.writeText("\x1b]7501;state=done:id=fin\x07");
+		vt.writeText("\x1b]7501;state=blocked:id=ask\x07");
 		const revision = vt.effects.directoryRevision;
 		vt.writeText("\x1b]133;A\x07$ ");
-		assert vt.effects.programs.records.length == 0;
+		assert vt.effects.programs.records.map((r): string => r.id).join(",") == "fin";
 		assert vt.effects.directoryRevision > revision;
 		assert vt.takeEvents().metadataChanged;
 	} finally { vt.free(); }

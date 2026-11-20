@@ -399,7 +399,7 @@ function semanticPrompt(
 	match (event.kind) {
 		GhosttySemanticPromptKind.GHOSTTY_SEMANTIC_PROMPT_PROMPT_START => {
 			if (event.prompt_kind != primary) { return; }
-			e.programs.clear();
+			e.programs.settle();
 			e.directoryRevision += 1;
 			e.events.metadataChanged = true;
 			e.running = null;

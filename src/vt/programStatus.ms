@@ -27,34 +27,64 @@ export const MAX_PROGRAM_REPORTS: int32 = 256;
 
 export interface ProgramReports {
 	records: ProgramReport[];
+	updatedAt: uint64[];
 	revision: uint64;
 	error: string;
 }
 
 export function create(this typeof ProgramReports): ProgramReports {
-	return { records: [], revision: 0, error: "" };
+	return { records: [], updatedAt: [], revision: 0, error: "" };
+}
+
+function keepWhere(this reports: ProgramReports, keep: (r: ProgramReport) => boolean): void {
+	const records: ProgramReport[] = [];
+	const updatedAt: uint64[] = [];
+	for (let i = 0; i < reports.records.length; i++) {
+		if (!keep(reports.records[i])) { continue; }
+		records.push(reports.records[i]);
+		updatedAt.push(reports.updatedAt[i]);
+	}
+	reports.records = records;
+	reports.updatedAt = updatedAt;
 }
 
 export function clear(this reports: ProgramReports, id: string = ""): void {
-	reports.records = reports.records.filter((r: ProgramReport): boolean =>
+	reports.keepWhere((r: ProgramReport): boolean =>
 		id != "" && r.id != id && !r.id.startsWith(`${id}/`));
 	reports.error = "";
 	reports.revision += 1;
 }
 
+function finished(r: ProgramReport): boolean {
+	return r.state == ProgramState.Done || r.state == ProgramState.Error;
+}
+
+export function settle(this reports: ProgramReports): void {
+	if (reports.records.every(finished) && reports.error == "") { return; }
+	reports.keepWhere(finished);
+	reports.error = "";
+	reports.revision += 1;
+}
+
 export function replace(this reports: ProgramReports, report: ProgramReport): void {
+	reports.revision += 1;
 	const at = reports.records.findIndex((r: ProgramReport): boolean =>
 		r.id == report.id);
-	if (at < 0) {
-		if (reports.records.length >= MAX_PROGRAM_REPORTS) {
-			reports.error = `OSC 7501: more than ${MAX_PROGRAM_REPORTS} records`;
-		} else {
-			reports.records.push(report);
-		}
-	} else {
+	if (at >= 0) {
 		reports.records[at] = report;
+		reports.updatedAt[at] = reports.revision;
+		return;
 	}
-	reports.revision += 1;
+	if (reports.records.length >= MAX_PROGRAM_REPORTS) {
+		let oldest = 0;
+		for (let i = 1; i < reports.updatedAt.length; i++) {
+			if (reports.updatedAt[i] < reports.updatedAt[oldest]) { oldest = i; }
+		}
+		reports.records.splice(oldest, 1);
+		reports.updatedAt.splice(oldest, 1);
+	}
+	reports.records.push(report);
+	reports.updatedAt.push(reports.revision);
 }
 
 export function appOf(reports: ProgramReport[], id: string): string {
@@ -105,16 +135,31 @@ test "clear removes a subtree, not a matching prefix, and root clear removes all
 	assert reports.records.length == 0;
 }
 
-test "report storage is bounded and a rejected admission remains visible" {
+test "a new record past the limit removes the one updated longest ago" {
 	const reports = ProgramReports.create();
 	for (let i: int32 = 0; i < MAX_PROGRAM_REPORTS; i++) {
 		reports.replace(sample(`${i}`, ""));
 	}
+	reports.replace(sample("0", "updated"));
 	reports.replace(sample("overflow", ""));
 	assert reports.records.length == MAX_PROGRAM_REPORTS;
-	assert reports.error.includes("OSC 7501");
-	reports.replace(sample("0", "updated"));
-	assert reports.records[0].app == "updated";
-	reports.clear();
 	assert reports.error == "";
+	const ids = reports.records.map((r: ProgramReport): string => r.id);
+	assert ids.includes("0") && ids.includes("overflow") && !ids.includes("1");
+	reports.clear("0");
+	assert reports.records.length == reports.updatedAt.length;
+}
+
+test "settling at a prompt or exit keeps only done and error records" {
+	const reports = ProgramReports.create();
+	const states = [ProgramState.Idle, ProgramState.Working, ProgramState.Done,
+		ProgramState.Blocked, ProgramState.Error];
+	for (let i = 0; i < states.length; i++) {
+		reports.replace({ ...sample(`${i}`, ""), state: states[i] });
+	}
+	reports.settle();
+	assert reports.records.map((r: ProgramReport): string => r.id).join(",") == "2,4";
+	const revision = reports.revision;
+	reports.settle();
+	assert reports.revision == revision;
 }

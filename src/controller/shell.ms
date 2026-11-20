@@ -274,10 +274,7 @@ export actor Shell {
 			return { revision: 0, directoryRevision: 0, reports: [], error: "" };
 		}
 		const programs = vt.effects.programs;
-		if (io !== null && !io.term.alive &&
-			(programs.records.length > 0 || programs.error != "")) {
-			programs.clear();
-		}
+		if (io !== null && !io.term.alive) { programs.settle(); }
 		return {
 			revision: programs.revision,
 			directoryRevision: vt.effects.directoryRevision,

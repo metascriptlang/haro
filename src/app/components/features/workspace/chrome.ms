@@ -14,6 +14,7 @@ import {
 	SidebarSession, SidebarTab, TabId, TabMark, CHROME_ALERT, CHROME_BORDER, CHROME_IDLE,
 	CHROME_SELECTED, CHROME_FOREGROUND, CHROME_MUTED, ProgramState, counted,
 	machineName,
+	SIDEBAR_RAIL_WIDTH, sidebarPixels, sidebarRailed,
 } from "../../../../surface/surface";
 
 const EDGE: float64 = 14;
@@ -238,8 +239,9 @@ export function TopBar(props: { haro: HaroSurface; sidebar: Accessor<boolean> })
 		flexShrink: 0, backgroundColor: h.theme().background }}>
 		<View style={{ flexDirection: "row", alignItems: "center", flexShrink: 0,
 			paddingLeft: EDGE, paddingRight: 8,
-			width: props.sidebar() ? h.sidebarCols() * h.metrics.cellWidth() : 52 }}>
-			<Show when={props.sidebar()}>
+			width: props.sidebar() ? sidebarPixels(h.sidebarCols(), h.metrics.cellWidth())
+				: SIDEBAR_RAIL_WIDTH }}>
+			<Show when={props.sidebar() && !sidebarRailed(h.sidebarCols(), h.metrics.cellWidth())}>
 				<View style={{ width: ICON_COLUMN, marginRight: ICON_GAP, flexShrink: 0,
 					alignItems: "center" }}>
 					<ChromeText text="◈" color={CHROME_FOREGROUND} />
@@ -281,7 +283,8 @@ export function StatusBar(props: { haro: HaroSurface; sidebar: Accessor<boolean>
 	}}>
 		<View style={{ flexDirection: "row", alignItems: "center", flexShrink: 0,
 			paddingLeft: EDGE,
-			width: props.sidebar() ? h.sidebarCols() * h.metrics.cellWidth() : 52 }}>
+			width: props.sidebar() ? sidebarPixels(h.sidebarCols(), h.metrics.cellWidth())
+				: SIDEBAR_RAIL_WIDTH }}>
 			<View style={{ width: ICON_COLUMN, height: 22, alignItems: "center",
 				justifyContent: "center" }}
 				onPointerDown={(e: NeonEvent): void => {

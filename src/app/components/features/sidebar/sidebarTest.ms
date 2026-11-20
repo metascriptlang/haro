@@ -258,7 +258,7 @@ test "queries update an already mounted sidebar and equal pane ids stay scoped" 
 		r.setHosts([
 			withAgent(host(7, "renamed")), withAgent(host(9, "second")),
 		]);
-		r.setCols(12);
+		r.setCols(24);
 		r.setTheme({
 			foreground: "#ffffff", background: "#222222",
 			accent: "#123456", dim: "#777777",
@@ -270,7 +270,7 @@ test "queries update an already mounted sidebar and equal pane ids stay scoped" 
 		const style = r.root.children[0].style;
 		assert style !== null;
 		if (style !== null) {
-			assert style.width == 96;
+			assert style.width == 192;
 			assert style.backgroundColor == "#222222";
 		}
 		const all = rows(r.root);
@@ -282,5 +282,29 @@ test "queries update an already mounted sidebar and equal pane ids stay scoped" 
 			assert focus.pane.host == (9 as HostId);
 			assert focus.pane.pane == (1 as PaneId);
 		}
+	} finally { r.dispose(); }
+}
+
+test "a sidebar narrower than the rail threshold draws session and agent marks that still select" {
+	const r = rig();
+	try {
+		r.setHosts([withAgent(host(7, "first"))]);
+		r.setCols(12);
+		flush();
+		const style = r.root.children[0].style;
+		assert style !== null;
+		if (style !== null) { assert style.width == 52, `${style.width}`; }
+		const tree = mockToString(r.root);
+		assert !tree.includes("Sessions") && !tree.includes("Session 1"), tree;
+		const all = rows(r.root);
+		assert all.length == 2;
+		press(all[0], 1);
+		press(all[1], 1);
+		assert r.commands.length == 2;
+		assert r.commands[0].kind == AppCommandKind.SelectSession;
+		assert r.commands[1].kind == AppCommandKind.FocusPane;
+		r.setCols(20);
+		flush();
+		assert mockToString(r.root).includes("Sessions");
 	} finally { r.dispose(); }
 }

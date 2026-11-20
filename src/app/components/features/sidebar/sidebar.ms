@@ -12,7 +12,7 @@ import {
 	CHROME_STRONG, HaroSurface, HostId, ICON_BRANCH, ICON_CHEVRON_DOWN,
 	ICON_CHEVRON_RIGHT, ICON_MONITOR, ICON_PLUS, PaneId, ProgramNeed, ProgramState,
 	SidebarAgent, SidebarHost, SidebarPane, SidebarTab, SessionId, StateMark,
-	machineName,
+	machineName, sidebarPixels, sidebarRailed,
 } from "../../../../surface/surface";
 
 export enum RowKind {
@@ -365,35 +365,68 @@ export function Sidebar(props: { haro: HaroSurface }): NeonNode {
 		<Show when={item().kind == RowKind.Group} fallback={agentRow(item)}>
 			{groupRow(item)}
 		</Show>;
+	const railRow = (item: Accessor<SidebarRow>, index: Accessor<number>): NeonNode =>
+		<Show when={item().kind == RowKind.Session || item().kind == RowKind.Agent}>
+			<View style={{
+				flexDirection: "row", height: ROW_HEIGHT + 2, marginBottom: 1,
+				alignItems: "center", justifyContent: "center", flexShrink: 0,
+				borderRadius: 6, backgroundColor: item().role == RowRole.Selected
+					? CHROME_SELECTED : well(),
+			}} onPointerDown={(e: NeonEvent): void => { pressed(item(), e); }}>
+				<Show when={item().kind == RowKind.Agent}
+					fallback={<ChromeIcon icon={ICON_MONITOR} color={item().role == RowRole.Dim
+						? CHROME_BORDER : CHROME_MUTED} />}>
+					<AgentIcon app={item().app} small={false} />
+					<StateMark state={item().state} />
+				</Show>
+			</View>
+		</Show>;
+	const rail = (): NeonNode =>
+		<ScrollView style={{ flexGrow: 1, flexShrink: 1, minHeight: 0 }}>
+			<ForKeyedBy each={sidebarRows(h.hosts(), collapsed())}
+				keyed={(r: SidebarRow): string => r.key} usesIndex={false}>
+				{railRow}
+			</ForKeyedBy>
+			<Show when={agents().length > 0}>
+				<View style={{ height: 1, marginTop: 7, marginBottom: 8, marginLeft: 6,
+					marginRight: 6, flexShrink: 0, backgroundColor: CHROME_BORDER }} />
+			</Show>
+			<ForKeyedBy each={agents()}
+				keyed={(r: SidebarRow): string => r.key} usesIndex={false}>
+				{railRow}
+			</ForKeyedBy>
+		</ScrollView>;
 	return <View style={{
 		flexDirection: "column", flexGrow: 0, flexShrink: 0,
-		flexBasis: h.sidebarCols() * m.cellWidth(),
-		width: h.sidebarCols() * m.cellWidth(), minHeight: 0,
+		flexBasis: sidebarPixels(h.sidebarCols(), m.cellWidth()),
+		width: sidebarPixels(h.sidebarCols(), m.cellWidth()), minHeight: 0,
 		overflow: "hidden", paddingLeft: SIDEBAR_PADDING, paddingRight: SIDEBAR_PADDING,
 		paddingTop: 2, backgroundColor: well(),
 	}}>
-		<SectionLabel text="Sessions" />
-		<ScrollView style={{ flexGrow: 0, flexShrink: 1, maxHeight: "45%" }}>
-			<ForKeyedBy each={sidebarRows(h.hosts(), collapsed())}
-				keyed={(r: SidebarRow): string => r.key} usesIndex={false}>
-				{sessionEntry}
-			</ForKeyedBy>
-		</ScrollView>
-		<View style={{ height: 14, flexShrink: 0 }} />
-		<SectionLabel text="Agents" />
-		<ScrollView style={{ flexGrow: 1, flexShrink: 1, minHeight: 0 }}>
-			<ForKeyedBy each={agents()}
-				keyed={(r: SidebarRow): string => r.key} usesIndex={false}>
-				{agentEntry}
-			</ForKeyedBy>
-			<View style={{ paddingLeft: INSET, flexShrink: 0 }}>
-				<ChromeCaption color={CHROME_MUTED} text={
-					agents().length == 0 ? "No reported agents" : ""} />
-				<ChromeCaption color={CHROME_ALERT} text={h.hosts()
-					.map((host: SidebarHost): string => host.metadataError)
-					.filter((s: string): boolean => s != "").join(" · ")} />
-			</View>
-		</ScrollView>
+		<Show when={!sidebarRailed(h.sidebarCols(), m.cellWidth())} fallback={rail()}>
+			<SectionLabel text="Sessions" />
+			<ScrollView style={{ flexGrow: 0, flexShrink: 1, maxHeight: "45%" }}>
+				<ForKeyedBy each={sidebarRows(h.hosts(), collapsed())}
+					keyed={(r: SidebarRow): string => r.key} usesIndex={false}>
+					{sessionEntry}
+				</ForKeyedBy>
+			</ScrollView>
+			<View style={{ height: 14, flexShrink: 0 }} />
+			<SectionLabel text="Agents" />
+			<ScrollView style={{ flexGrow: 1, flexShrink: 1, minHeight: 0 }}>
+				<ForKeyedBy each={agents()}
+					keyed={(r: SidebarRow): string => r.key} usesIndex={false}>
+					{agentEntry}
+				</ForKeyedBy>
+				<View style={{ paddingLeft: INSET, flexShrink: 0 }}>
+					<ChromeCaption color={CHROME_MUTED} text={
+						agents().length == 0 ? "No reported agents" : ""} />
+					<ChromeCaption color={CHROME_ALERT} text={h.hosts()
+						.map((host: SidebarHost): string => host.metadataError)
+						.filter((s: string): boolean => s != "").join(" · ")} />
+				</View>
+			</ScrollView>
+		</Show>
 	</View>;
 }
 

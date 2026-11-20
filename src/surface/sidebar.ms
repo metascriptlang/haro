@@ -77,6 +77,23 @@ test "a path under its machine's home shows as ~, others in full" {
 	assert shownPath("C:\\Users\\le\\src", "C:\\Users\\le") == "~\\src";
 }
 
+export const SIDEBAR_RAIL_WIDTH: float64 = 52;
+const SIDEBAR_RAIL_BELOW: float64 = 160;
+
+export function sidebarRailed(cols: int32, cellWidth: float64): boolean {
+	return cols * cellWidth < SIDEBAR_RAIL_BELOW;
+}
+
+export function sidebarPixels(cols: int32, cellWidth: float64): float64 {
+	return sidebarRailed(cols, cellWidth) ? SIDEBAR_RAIL_WIDTH : cols * cellWidth;
+}
+
+test "a sidebar narrower than the rail threshold draws the rail at its own width" {
+	assert !sidebarRailed(20, 8) && sidebarPixels(20, 8) == 160;
+	assert sidebarRailed(19, 8) && sidebarPixels(19, 8) == SIDEBAR_RAIL_WIDTH;
+	assert sidebarPixels(1, 8) == SIDEBAR_RAIL_WIDTH;
+}
+
 export function counted(n: int32, one: string, many: string): string {
 	return `${n} ${n == 1 ? one : many}`;
 }

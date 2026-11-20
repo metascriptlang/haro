@@ -40,6 +40,8 @@ import {
 	appLabel, firstContext, sessionDetail, sessionLabel, sidebarAgents, tabLabel,
 } from "./navigation";
 import { Alert, alertsOf, visibleText } from "../workspace/attention";
+import { paneLabel, programOf } from "./programs";
+import { appOf } from "../vt/programStatus";
 import {
 	CommandKind,
 	Direction,
@@ -933,6 +935,7 @@ async function learnCwd(this v: WorkspaceView, id: HostPane): Promise<void> {
 	host.contexts.push(watch.value.copied());
 	v.alertAgents(host, before);
 	v.setTabs(v.sidebarHosts());
+	v.redraw();
 	v.markLooked();
 }
 
@@ -982,7 +985,7 @@ function sidebarTabs(this v: WorkspaceView, h: LinkedHost): SidebarTab[] {
 			const at: HostPane = { host: h.id, pane: id };
 			return {
 				id: id as int32,
-				title: v.titleOf(at),
+				title: v.paneLabelOf(h, id),
 				cwd: v.cwdOf(at),
 				branch: v.contextOf(at)?.branch ?? "",
 				focused: id == tab.focused,
@@ -1058,7 +1061,14 @@ function showHosts(this v: WorkspaceView): void {
 }
 
 function paneTitle(this v: WorkspaceView, h: LinkedHost, id: PaneId): string {
-	return v.config.paneTitle == PaneTitle.None ? "" : v.titleOf({ host: h.id, pane: id });
+	return v.config.paneTitle == PaneTitle.None ? "" : v.paneLabelOf(h, id);
+}
+
+function paneLabelOf(this v: WorkspaceView, h: LinkedHost, id: PaneId): string {
+	const context = h.contexts.find((c: PaneContext): boolean => c.pane == id);
+	const app = context === null ? "" : appOf(context.programs, "");
+	const argv = context === null ? [] : context.foreground;
+	return paneLabel(programOf(app, argv), v.titleOf({ host: h.id, pane: id }));
 }
 
 function withTabs(this v: WorkspaceView): LinkedHost | null {

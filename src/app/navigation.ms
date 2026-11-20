@@ -4,6 +4,7 @@ import { PaneContext } from "../workspace/paneContext";
 import { SidebarAgent } from "../surface/sidebar";
 import { ProgramReport, appOf } from "../vt/programStatus";
 import { shownState } from "../workspace/attention";
+import { programOf } from "./programs";
 
 export function tabLabel(tab: Tab, tabs: Tab[]): string {
 	if (tab.title !== null && tab.title != "") { return tab.title; }
@@ -41,12 +42,7 @@ export function sessionDetail(name: string, context: PaneContext | null): string
 }
 
 export function appLabel(app: string): string {
-	return match (app) {
-		"claude-code" => "Claude Code",
-		"pi" => "Pi",
-		"codex" => "Codex",
-		_ => app,
-	};
+	return programOf(app, []).name;
 }
 
 function usefulTitle(title: string, app: string): string {

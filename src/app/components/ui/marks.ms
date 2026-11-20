@@ -19,6 +19,10 @@ export const ICON_AGENT = "\ue1bb";
 export const ICON_IDLE = "\ue076";
 export const ICON_WORKING = "\ue10a";
 export const ICON_ALERT = "\ue077";
+export const ICON_SPLIT_RIGHT = "\ue098";
+export const ICON_SPLIT_DOWN = "\ue439";
+export const ICON_ZOOM = "\ue113";
+export const ICON_UNZOOM = "\ue11b";
 
 struct AgentMark {
 	icon: string;

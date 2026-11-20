@@ -4,13 +4,15 @@ import { Style } from "../../../../../../neon/src/render/style";
 import { flush } from "../../../../../../neon/src/core/runtime";
 import { element } from "../../../../../../neon/src/macros/ui/element";
 import { View } from "../../../../../../neon/src/components/primitives";
+import { neonEvent } from "../../../../../../neon/src/render/event";
 import {
-	HostNode, MockNode, mockHost, mockNode, render,
+	HostNode, MockNode, fireEventWith, mockHost, mockNode, mockToString, render,
 } from "../../../../../../neon/src/render/host";
 import {
-	FrameView, HostId, HostPane, PaneId, DEFAULT_FRAME_LOOK, paneHeaderRows,
+	AppCommand, AppCommandKind, Axis, FrameView, HostId, HostPane, PaneId, DEFAULT_FRAME_LOOK,
+	ICON_CLOSE, ICON_SPLIT_DOWN, ICON_SPLIT_RIGHT, ICON_UNZOOM, ICON_ZOOM, paneHeaderRows,
 } from "../../../../surface/surface";
-import { mockSurface } from "../../../surfaceTestSupport";
+import { eventNodes, mockSurface } from "../../../surfaceTestSupport";
 import { PANE_GAP, PaneFrame } from "./paneFrame";
 
 function borders(root: MockNode): Style[] {
@@ -137,4 +139,75 @@ test "headers consume only the rows the stacked divider reserves" {
 		look: { ...frame.look, headers: false } }) == 0;
 	assert paneHeaderRows({ ...frame,
 		layout: { ...frame.layout, divider: { cols: 0, rows: 0 } } }) == 0;
+}
+
+function pressIcon(root: MockNode, glyph: string): void {
+	const hits = eventNodes(root, "onPointerDown")
+		.filter((n: MockNode): boolean => mockToString(n).includes(glyph));
+	if (hits.length == 0) { throw new Error(`no button draws ${glyph}`); }
+	const e = neonEvent("pointerdown");
+	e.button = 1;
+	fireEventWith(hits[hits.length - 1], "onPointerDown", e);
+	flush();
+}
+
+test "a hovered pane header offers split, zoom and close of that pane" {
+	const initial: FrameView = {
+		host: 7 as HostId, inset: 4, look: DEFAULT_FRAME_LOOK,
+		layout: {
+			cols: 80, rows: 25, divider: { cols: 1, rows: 1 }, focused: 1 as PaneId, zoomed: false,
+			panes: [
+				{ id: 1 as PaneId, rect: { x: 0, y: 0, cols: 39, rows: 25 } },
+				{ id: 2 as PaneId, rect: { x: 40, y: 0, cols: 40, rows: 25 } },
+			],
+			lines: [], segments: [], titles: [],
+		},
+	};
+	const [frame, setFrame] = createSignal<FrameView>(initial);
+	const h = mockSurface();
+	h.frame = frame;
+	const commands: AppCommand[] = [];
+	h.run = (c: AppCommand): void => { commands.push(c); };
+	const root = mockNode("root");
+	const dispose = render(element(<PaneFrame haro={h}
+		pane={(at: HostPane): NeonNode => <View style={{ flexGrow: 1 }} />} />),
+		mockHost(), root as unknown as HostNode);
+	try {
+		assert !mockToString(root).includes(ICON_SPLIT_RIGHT);
+		const headers = eventNodes(root, "onPointerEnter");
+		assert headers.length == 2;
+		fireEventWith(headers[1], "onPointerEnter", neonEvent("pointerenter"));
+		flush();
+		assert mockToString(headers[1]).includes(ICON_SPLIT_RIGHT);
+		assert !mockToString(headers[0]).includes(ICON_SPLIT_RIGHT);
+		const second: HostPane = { host: 7 as HostId, pane: 2 as PaneId };
+		pressIcon(headers[1], ICON_SPLIT_RIGHT);
+		pressIcon(headers[1], ICON_SPLIT_DOWN);
+		pressIcon(headers[1], ICON_ZOOM);
+		pressIcon(headers[1], ICON_CLOSE);
+		assert commands.length == 4;
+		const right = commands[0];
+		assert right.kind == AppCommandKind.SplitPane;
+		if (right.kind == AppCommandKind.SplitPane) {
+			assert right.axis == Axis.SideBySide && !right.before && right.pane == second;
+		}
+		const down = commands[1];
+		assert down.kind == AppCommandKind.SplitPane;
+		if (down.kind == AppCommandKind.SplitPane) {
+			assert down.axis == Axis.Stacked && !down.before && down.pane == second;
+		}
+		const zoom = commands[2];
+		assert zoom.kind == AppCommandKind.ZoomPane;
+		if (zoom.kind == AppCommandKind.ZoomPane) { assert zoom.pane == second; }
+		const close = commands[3];
+		assert close.kind == AppCommandKind.ClosePane;
+		if (close.kind == AppCommandKind.ClosePane) { assert close.pane == second; }
+		setFrame({ ...frame(), layout: { ...frame().layout, zoomed: true } });
+		flush();
+		assert mockToString(headers[1]).includes(ICON_UNZOOM);
+		assert !mockToString(headers[1]).includes(ICON_ZOOM);
+		fireEventWith(headers[1], "onPointerLeave", neonEvent("pointerleave"));
+		flush();
+		assert !mockToString(root).includes(ICON_UNZOOM);
+	} finally { dispose(); }
 }

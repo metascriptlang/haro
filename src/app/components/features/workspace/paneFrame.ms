@@ -1,12 +1,13 @@
-import { Accessor, untrack } from "../../../../../../neon/src/core/signal";
+import { Accessor, createSignal, untrack } from "../../../../../../neon/src/core/signal";
 import { For, Show } from "../../../../../../neon/src/macros/ui/flow";
 import { NeonNode } from "../../../../../../neon/src/render/node";
 import { NeonEvent } from "../../../../../../neon/src/render/event";
-import { View } from "../../../../../../neon/src/components/primitives";
+import { Pressable, View } from "../../../../../../neon/src/components/primitives";
 import {
-	AgentIcon, AppCommandKind, Axis, Box, CellMetrics, ChromeClippedTitle, ChromeSmallIcon,
-	DividerStyle, CHROME_BORDER, CHROME_MUTED, CHROME_STRONG,
-	ICON_TERMINAL, ProgramState, SidebarAgent, StateMark,
+	AgentIcon, AppCommand, AppCommandKind, Axis, Box, CellMetrics, ChromeClippedTitle, ChromeIcon,
+	ChromeSmallIcon, DividerStyle, CHROME_BORDER, CHROME_MUTED, CHROME_SELECTED, CHROME_STRONG,
+	ICON_CLOSE, ICON_SPLIT_DOWN, ICON_SPLIT_RIGHT, ICON_TERMINAL, ICON_UNZOOM, ICON_ZOOM,
+	ProgramState, SidebarAgent, StateMark,
 	FrameLayoutView, FrameLine, FrameLook, FramePane, HaroSurface,
 	HostId, HostPane, PaneId, Segment, SidebarHost, dragStep,
 	lineBox, paneBox, paneHeaderRows,
@@ -116,8 +117,26 @@ function labelOf(h: HaroSurface, at: HostPane): PaneLabel {
 	return label;
 }
 
-function PaneHeader(props: { haro: HaroSurface; at: HostPane }): NeonNode {
+function HeaderButton(props: { haro: HaroSurface; icon: Accessor<string>; command: AppCommand }): NeonNode {
+	const [hot, setHot] = createSignal<boolean>(false);
+	return <Pressable
+		style={{ marginLeft: 2, padding: 3, borderRadius: 4, flexShrink: 0,
+			backgroundColor: hot() ? CHROME_SELECTED : "transparent" }}
+		onHoverIn={(e: NeonEvent): void => { setHot(true); }}
+		onHoverOut={(e: NeonEvent): void => { setHot(false); }}>
+		<View onPointerDown={(e: NeonEvent): void => {
+			e.stopPropagation();
+			if (e.button == 1 || e.button == 3) { props.haro.run(props.command); }
+		}}>
+			<ChromeIcon icon={props.icon()} color={hot() ? CHROME_STRONG : CHROME_MUTED} />
+		</View>
+	</Pressable>;
+}
+
+function PaneHeader(props: { haro: HaroSurface; at: HostPane; hovered: Accessor<boolean> }): NeonNode {
 	const label = (): PaneLabel => labelOf(props.haro, props.at);
+	const h = props.haro;
+	const at = props.at;
 	return <View style={{ flexDirection: "row", alignItems: "center",
 		flexGrow: 1, minWidth: 0, overflow: "hidden", paddingRight: 8 }}>
 		<View style={{ marginRight: 6, flexShrink: 0 }}>
@@ -133,6 +152,16 @@ function PaneHeader(props: { haro: HaroSurface; at: HostPane }): NeonNode {
 		<Show when={label().reported}>
 			<StateMark state={label().state} />
 		</Show>
+		<Show when={props.hovered()}>
+			<HeaderButton haro={h} icon={ICON_SPLIT_RIGHT}
+				command={{ kind: AppCommandKind.SplitPane, axis: Axis.SideBySide, before: false, pane: at }} />
+			<HeaderButton haro={h} icon={ICON_SPLIT_DOWN}
+				command={{ kind: AppCommandKind.SplitPane, axis: Axis.Stacked, before: false, pane: at }} />
+			<HeaderButton haro={h} icon={h.frame().layout.zoomed ? ICON_UNZOOM : ICON_ZOOM}
+				command={{ kind: AppCommandKind.ZoomPane, pane: at }} />
+			<HeaderButton haro={h} icon={ICON_CLOSE}
+				command={{ kind: AppCommandKind.ClosePane, pane: at }} />
+		</Show>
 	</View>;
 }
 
@@ -146,6 +175,7 @@ export function PaneFrame(props: PaneFrameProps): NeonNode {
 	const headerHeight = (): float64 => Math.max(band() - PANE_GAP, 0);
 	const paneView = (item: Accessor<FramePane>): NeonNode => {
 		const at = untrack((): HostPane => ({ host: h.frame().host, pane: item().id }));
+		const [hovered, setHovered] = createSignal<boolean>(false);
 		const box = (): Box => {
 			const f = frame();
 			return paneBox(item().rect, f.cols, f.rows, m.cellWidth(), m.rowHeight(), look().gapPixels);
@@ -166,14 +196,16 @@ export function PaneFrame(props: PaneFrameProps): NeonNode {
 				right: 0, bottom: 0, borderRadius: PANE_RADIUS,
 				overflow: "hidden" }}>
 			<Show when={headerHeight() > 0}>
-				<View style={{ position: "absolute", left: 0, right: 0,
+				<Pressable style={{ position: "absolute", left: 0, right: 0,
 					top: 0, height: headerHeight(), paddingLeft: 8,
 					flexDirection: "row", alignItems: "center", overflow: "hidden",
-					backgroundColor: h.paneBackground(at) }}>
-					<PaneHeader haro={h} at={at} />
+					backgroundColor: h.paneBackground(at) }}
+					onHoverIn={(e: NeonEvent): void => { setHovered(true); }}
+					onHoverOut={(e: NeonEvent): void => { setHovered(false); }}>
+					<PaneHeader haro={h} at={at} hovered={hovered} />
 					<View style={{ position: "absolute", left: 0, right: 0, bottom: 0,
 						height: LINE_PIXELS, backgroundColor: CHROME_BORDER }} />
-				</View>
+				</Pressable>
 			</Show>
 			<View style={{ position: "absolute", left: 0, top: headerHeight(),
 				right: 0, bottom: 0, overflow: "hidden" }}>

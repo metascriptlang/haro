@@ -13,6 +13,8 @@ import { PasteDialog } from "./components/features/paste/pasteDialog";
 import { cancelDialog, confirmDialog } from "./components/features/terminal/paneEvents";
 import { TerminalPane } from "./components/features/terminal/terminalPane";
 import { PaneFrame } from "./components/features/workspace/paneFrame";
+import { PANE_MARGIN, StatusBar, TopBar } from "./components/features/workspace/chrome";
+import { paneHeaderRows } from "../surface/frame";
 import { Sidebar } from "./components/features/sidebar/sidebar";
 import { ConfirmClose } from "./components/features/confirm/confirmClose";
 import { HostDialog } from "./components/features/hosts/hostDialog";
@@ -71,6 +73,7 @@ function HostFrame(props: { view: WorkspaceView }): NeonNode {
 }
 
 export function App(v: WorkspaceView): NeonNode {
+	const h = v.surface();
 	v.connect();
 	createEffect(
 		(): number => PixelRatio.get(),
@@ -80,22 +83,36 @@ export function App(v: WorkspaceView): NeonNode {
 		},
 	);
 	v.begin();
-	return <Void style={{ backgroundColor: v.chrome().background }}>
-		<View style={{ flexGrow: 1, flexDirection: "row" }}>
+	const besideSidebar = (left: boolean): float64 =>
+		v.sidebarShown() && v.chrome().sidebarLeft == left ? 0 : PANE_MARGIN;
+	return <Void style={{ backgroundColor: h.theme().background,
+		flexDirection: "column" }}>
+		<TopBar haro={h} sidebar={v.sidebarShown()} />
+		<View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0,
+			flexDirection: "row" }}>
 			<Show when={v.sidebarShown() && v.chrome().sidebarLeft}>
 				<SidebarOf view={v} />
 			</Show>
-			<View
-				style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}
-				onLayout={(e: NeonEvent): void => { v.laidOut(e); }}>
-				<For each={[v.shown()]} keyed={(h: HostId): number => h as int32}>
-					{(shown: Accessor<HostId>): NeonNode => <HostFrame view={v} />}
-				</For>
+			<View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0,
+				flexDirection: "column",
+				marginLeft: besideSidebar(true), marginRight: besideSidebar(false) }}>
+				<View style={{ flexShrink: 0,
+					height: paneHeaderRows(h.frame()) * h.metrics.rowHeight() }} />
+				<View
+					style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}
+					onLayout={(e: NeonEvent): void => { v.laidOut(e); }}>
+					<For each={[v.shown()]}
+						keyed={(h: HostId): number => h as int32}>
+						{(shown: Accessor<HostId>): NeonNode =>
+							<HostFrame view={v} />}
+					</For>
+				</View>
 			</View>
 			<Show when={v.sidebarShown() && !v.chrome().sidebarLeft}>
 				<SidebarOf view={v} />
 			</Show>
 		</View>
+		<StatusBar haro={h} sidebar={v.sidebarShown()} />
 		<HostDialog haro={v.surface()} />
 		<ConfirmClose haro={v.surface()} />
 	</Void>;

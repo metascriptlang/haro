@@ -1,118 +1,50 @@
-import { Accessor } from "../../../../../../neon/src/core/signal";
-import { ForKeyedBy } from "../../../../../../neon/src/macros/ui/flow";
+import { Accessor, createSignal } from "../../../../../../neon/src/core/signal";
+import { ForKeyedBy, Show } from "../../../../../../neon/src/macros/ui/flow";
 import { NeonNode } from "../../../../../../neon/src/render/node";
 import { NeonEvent } from "../../../../../../neon/src/render/event";
-import { View } from "../../../../../../neon/src/components/primitives";
+import { View, ScrollView } from "../../../../../../neon/src/components/primitives";
 import {
-	AppCommandKind,
-	CellText,
-	HaroSurface,
-	HostId,
-	HostPane,
-	PaneId,
-	SidebarHost,
-	SidebarPane,
-	SidebarTab,
-	TabId,
-	visible,
+	AgentIcon, AppCommandKind, ChromeCaption, ChromeIcon, ChromeText, ChromeTitle, CHROME_ALERT,
+	CHROME_BORDER, CHROME_LIVE, CHROME_SELECTED, CHROME_FOREGROUND, CHROME_MUTED,
+	CHROME_STRONG, HaroSurface, HostId, ICON_BRANCH, ICON_CHEVRON_DOWN,
+	ICON_CHEVRON_RIGHT, ICON_MONITOR, ICON_PLUS, PaneId, ProgramNeed, ProgramState,
+	SidebarAgent, SidebarHost, SidebarPane, SidebarTab, SessionId, StateMark,
+	machineName,
 } from "../../../../surface/surface";
 
-const NUMBERED_TABS: int32 = 9;
-const PANE_INDENT: int32 = 1;
-const LEFT_BUTTON = 1;
-const MIDDLE_BUTTON = 3;
-
 export enum RowKind {
-	Host,
-	Tab,
-	Pane,
+	Machine,
+	Session,
+	Group,
+	Agent,
 }
 
 export enum RowRole {
 	Selected,
-	Alert,
 	Normal,
 	Dim,
 }
 
 export struct SidebarRow {
-	key: int64;
+	key: string;
 	kind: RowKind;
 	host: int32;
 	id: int32;
-	indent: int32;
 	text: string;
 	detail: string;
 	role: RowRole;
+	state: ProgramState;
+	live: boolean;
+	collapsed: boolean;
+	app: string;
 }
 
-const KEYS_PER_HOST: int64 = 68719476736;
-
-function fit(text: string, cols: int32): string {
-	return cols <= 0 ? "" : visible(text, cols);
-}
-
-function keyOf(host: SidebarHost, kind: RowKind, id: int32): int64 {
-	return (host.id as int64) * KEYS_PER_HOST + (id as int64) * 4 + (kind as int64);
-}
-
-function hostRow(host: SidebarHost, cols: int32): SidebarRow {
-	const status = host.state == "" ? host.latency : host.state;
-	const text = fit(status == "" ? host.label : `${host.label} ${status}`, cols);
-	const left = cols - text.length - 1;
-	const role = host.state == "refused"
-		? RowRole.Alert
-		: host.live ? RowRole.Normal : RowRole.Dim;
-	return {
-		key: keyOf(host, RowKind.Host, 0),
-		kind: RowKind.Host,
-		host: host.id,
-		id: host.id,
-		indent: 0,
-		text: text,
-		detail: host.live && host.reason == "" || left <= 0 ? "" : " " + fit(host.reason, left),
-		role: role,
-	};
-}
-
-function tabRow(host: SidebarHost, tab: SidebarTab, index: int32, cols: int32): SidebarRow {
-	const number = index < NUMBERED_TABS ? `${index + 1}` : " ";
-	const mark = tab.attention ? "!" : " ";
-	const plain = host.live ? RowRole.Normal : RowRole.Dim;
-	const role = tab.active
-		? RowRole.Selected
-		: tab.attention ? RowRole.Alert : plain;
-	return {
-		key: keyOf(host, RowKind.Tab, tab.id),
-		kind: RowKind.Tab,
-		host: host.id,
-		id: tab.id,
-		indent: 0,
-		text: fit(`${number}${mark} ${tab.title}`, cols),
-		detail: "",
-		role: role,
-	};
-}
-
-function paneRow(host: SidebarHost, pane: SidebarPane, cols: int32): SidebarRow {
-	const room = cols - PANE_INDENT;
-	const mark = pane.focused ? ">" : " ";
-	const badge = pane.badge == "" ? " " : pane.badge;
-	const title = pane.title == "" ? pane.cwd : pane.title;
-	const text = fit(`${mark}${badge} ${title}`, room);
-	const left = room - text.length - 1;
-	const showCwd = pane.cwd != "" && pane.cwd != title && left > 0;
-	return {
-		key: keyOf(host, RowKind.Pane, pane.id),
-		kind: RowKind.Pane,
-		host: host.id,
-		id: pane.id,
-		indent: PANE_INDENT,
-		text: text,
-		detail: showCwd ? " " + fit(pane.cwd, left) : "",
-		role: pane.focused && host.live ? RowRole.Normal : RowRole.Dim,
-	};
-}
+const AVATAR_COLORS: string[] = [
+	"#3b82f6", "#f97316", "#22a06b", "#8b5cf6", "#ec4899", "#eab308",
+];
+const ROW_HEIGHT: float64 = 24;
+export const SIDEBAR_PADDING: float64 = 6;
+const OTHER_REPO = "other";
 
 export function lonePane(hosts: SidebarHost[]): boolean {
 	let panes = 0;
@@ -122,254 +54,321 @@ export function lonePane(hosts: SidebarHost[]): boolean {
 	return panes == 1;
 }
 
-export function sidebarRows(hosts: SidebarHost[], cols: int32): SidebarRow[] {
-	let rows: SidebarRow[] = [];
-	let index: int32 = 0;
-	for (const host of hosts) {
-		if (host.header) { rows.push(hostRow(host, cols)); }
-		for (const tab of host.tabs) {
-			rows.push(tabRow(host, tab, index, cols));
-			index += 1;
-			for (const pane of tab.panes) { rows.push(paneRow(host, pane, cols)); }
+function avatarInitial(text: string): string {
+	if (text == "") { return "?"; }
+	const first = text.charCodeAt(0);
+	const second = text.length > 1 ? text.charCodeAt(1) : 0;
+	const pair = first >= 0xd800 && first <= 0xdbff &&
+		second >= 0xdc00 && second <= 0xdfff;
+	return text.slice(0, pair ? 2 : 1).toUpperCase();
+}
+
+export function sidebarRows(hosts: SidebarHost[], collapsed: int32[]): SidebarRow[] {
+	const rows: SidebarRow[] = [];
+	for (const h of hosts) {
+		const folded = collapsed.includes(h.id);
+		rows.push({
+			key: `${h.id}:machine`, kind: RowKind.Machine, host: h.id, id: 0,
+			text: machineName(h), detail: h.live ? "" : h.state,
+			role: h.live ? RowRole.Normal : RowRole.Dim,
+			state: ProgramState.Idle, live: h.live, collapsed: folded, app: "",
+		});
+		if (folded) { continue; }
+		for (const session of h.sessions) {
+			rows.push({
+				key: `${h.id}:session:${session.id}`, kind: RowKind.Session,
+				host: h.id, id: session.id, text: session.name,
+				detail: h.live ? session.detail : "",
+				role: !h.live ? RowRole.Dim : h.shown && session.active
+					? RowRole.Selected : RowRole.Normal,
+				state: ProgramState.Idle, live: h.live, collapsed: false, app: "",
+			});
 		}
 	}
 	return rows;
 }
 
+export function agentRows(hosts: SidebarHost[]): SidebarRow[] {
+	const repos: string[] = [];
+	for (const h of hosts) {
+		for (const agent of h.agents) {
+			const repo = agent.repo == "" ? OTHER_REPO : agent.repo;
+			if (!repos.includes(repo)) { repos.push(repo); }
+		}
+	}
+	const rows: SidebarRow[] = [];
+	for (const repo of repos) {
+		rows.push({
+			key: `repo:${repo}`, kind: RowKind.Group, host: 0, id: 0,
+			text: repo, detail: "", role: RowRole.Dim,
+			state: ProgramState.Idle, live: true, collapsed: false, app: "",
+		});
+		for (const h of hosts) {
+			for (const agent of h.agents) {
+				if ((agent.repo == "" ? OTHER_REPO : agent.repo) != repo) { continue; }
+				rows.push({
+					key: `${h.id}:pane:${agent.pane}:agent:${agent.id}`,
+					kind: RowKind.Agent, host: h.id, id: agent.pane,
+					text: agent.sessionName,
+					detail: h.id == 0 ? "" : h.label,
+					role: !h.live ? RowRole.Dim :
+						h.shown && agent.focused ? RowRole.Selected : RowRole.Normal,
+					state: agent.state, live: h.live, collapsed: false, app: agent.app,
+				});
+			}
+		}
+	}
+	return rows;
+}
+
+const INSET: float64 = 8;
+const ICON_COLUMN: float64 = 16;
+const ICON_GAP: float64 = 8;
+
+function SectionLabel(props: { text: Accessor<string> }): NeonNode {
+	return <View style={{ height: 24, paddingLeft: INSET, flexShrink: 0,
+		justifyContent: "center" }}>
+		<ChromeCaption text={props.text()} color={CHROME_MUTED} />
+	</View>;
+}
+
+function IconColumn(props: { children: NeonNode }): NeonNode {
+	return <View style={{ width: ICON_COLUMN, height: ICON_COLUMN, marginRight: ICON_GAP,
+		flexShrink: 0, alignItems: "center", justifyContent: "center" }}>
+		{props.children}
+	</View>;
+}
+
 export function Sidebar(props: { haro: HaroSurface }): NeonNode {
 	const h = props.haro;
 	const m = h.metrics;
-	const colorOf = (role: RowRole): string => match (role) {
-		RowRole.Selected => h.theme().background,
-		RowRole.Alert => h.theme().accent,
-		RowRole.Normal => h.theme().foreground,
-		RowRole.Dim => h.theme().dim,
-	};
+	const well = (): string => h.theme().background;
+	const [collapsed, setCollapsed] = createSignal<int32[]>([]);
 	const pressed = (r: SidebarRow, e: NeonEvent): void => {
+		if (e.button != 1) { return; }
 		const host = r.host as HostId;
-		const pane: HostPane = { host: host, pane: r.id as PaneId };
-		if (r.kind == RowKind.Pane && e.button == MIDDLE_BUTTON) {
-			h.run({ kind: AppCommandKind.ClosePane, pane: pane });
-			return;
+		if (r.kind == RowKind.Session) {
+			h.run({ kind: AppCommandKind.SelectSession,
+				session: { host: host, session: r.id as SessionId } });
+		} else if (r.kind == RowKind.Agent) {
+			h.run({ kind: AppCommandKind.FocusPane,
+				pane: { host: host, pane: r.id as PaneId } });
 		}
-		if (e.button != LEFT_BUTTON) { return; }
-		match (r.kind) {
-			RowKind.Host => {
-				h.run({ kind: AppCommandKind.NewTab, host: host });
-			},
-			RowKind.Tab => {
-				h.run({
-					kind: AppCommandKind.SelectTab,
-					tab: { host: host, tab: r.id as TabId },
-				});
-			},
-			RowKind.Pane => {
-				h.run({ kind: AppCommandKind.FocusPane, pane: pane });
-			},
-		};
 	};
-	const row = (item: Accessor<SidebarRow>, index: Accessor<number>): NeonNode =>
-		<View
-			style={{
-				flexDirection: "row",
-				height: m.rowHeight(),
-				paddingLeft: item().indent * m.cellWidth(),
-				backgroundColor: item().role == RowRole.Selected
-					? h.theme().accent
-					: h.theme().background,
-			}}
-			onPointerDown={(e: NeonEvent): void => { pressed(item(), e); }}>
-			<CellText
-				metrics={m}
-				spans={[
-					{ text: item().text, style: { color: colorOf(item().role) } },
-					{ text: item().detail, style: { color: h.theme().dim } },
-				]}
-				widths={[]}
-			/>
+	const fold = (host: int32): void => {
+		const now = collapsed();
+		setCollapsed(now.includes(host)
+			? now.filter((x: int32): boolean => x != host) : [...now, host]);
+	};
+	const machineRow = (item: Accessor<SidebarRow>): NeonNode =>
+		<View style={{ flexDirection: "row", alignItems: "center",
+			height: ROW_HEIGHT, marginTop: 2, paddingLeft: INSET, flexShrink: 0 }}>
+			<IconColumn><ChromeIcon icon={ICON_MONITOR} color={CHROME_MUTED} /></IconColumn>
+			<View style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
+				<ChromeCaption text={item().detail == "" ? item().text
+					: `${item().text} · ${item().detail}`} color={CHROME_MUTED} />
+			</View>
+			<Show when={item().live}>
+				<View style={{ width: 20, height: 20, alignItems: "center",
+					justifyContent: "center", flexShrink: 0 }}
+					onPointerDown={(e: NeonEvent): void => {
+						if (e.button == 1) {
+							h.run({ kind: AppCommandKind.NewSession,
+								host: item().host as HostId, name: null });
+						}
+					}}>
+					<ChromeIcon icon={ICON_PLUS} color={CHROME_MUTED} />
+				</View>
+			</Show>
+			<View style={{ width: 6, height: 6, borderRadius: 3, marginLeft: 4,
+				marginRight: 4, flexShrink: 0,
+				backgroundColor: item().live ? CHROME_LIVE : CHROME_BORDER }} />
+			<View style={{ width: 20, height: 20, alignItems: "center",
+				justifyContent: "center", flexShrink: 0 }}
+				onPointerDown={(e: NeonEvent): void => {
+					if (e.button == 1) { fold(item().host); }
+				}}>
+				<ChromeIcon icon={item().collapsed ? ICON_CHEVRON_RIGHT : ICON_CHEVRON_DOWN}
+					color={CHROME_MUTED} />
+			</View>
 		</View>;
-	return <View
-		style={{
-			flexDirection: "column",
-			flexGrow: 0,
-			flexShrink: 0,
-			flexBasis: h.sidebarCols() * m.cellWidth(),
-			width: h.sidebarCols() * m.cellWidth(),
-			overflow: "hidden",
-			backgroundColor: h.theme().background,
-		}}>
-		<ForKeyedBy
-			each={sidebarRows(h.hosts(), h.sidebarCols())}
-			keyed={(r: SidebarRow): int64 => r.key}
-			usesIndex={false}>
-			{row}
-		</ForKeyedBy>
+	const sessionRow = (item: Accessor<SidebarRow>): NeonNode =>
+		<View style={{
+			flexDirection: "row", height: ROW_HEIGHT + 2, marginBottom: 1,
+			alignItems: "center", flexShrink: 0,
+			paddingLeft: INSET, paddingRight: 8, borderRadius: 6,
+			backgroundColor: item().role == RowRole.Selected
+				? CHROME_SELECTED : well(),
+		}} onPointerDown={(e: NeonEvent): void => { pressed(item(), e); }}>
+			<IconColumn>
+				<View style={{ width: ICON_COLUMN, height: ICON_COLUMN, borderRadius: 4,
+					alignItems: "center", justifyContent: "center", backgroundColor:
+					item().role == RowRole.Dim ? CHROME_BORDER : AVATAR_COLORS[
+						(((item().host as int64) + (item().id as int64)) % 6) as int32
+					] }}>
+					<ChromeCaption color="#ffffff" text={avatarInitial(item().text)} />
+				</View>
+			</IconColumn>
+			<View style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
+				<ChromeTitle text={item().text} color={item().role == RowRole.Dim
+					? CHROME_MUTED : CHROME_STRONG} />
+			</View>
+			<Show when={item().detail != ""}>
+				<View style={{ flexDirection: "row", alignItems: "center",
+					flexShrink: 1, minWidth: 0, marginLeft: 6,
+					maxWidth: h.sidebarCols() * m.cellWidth() * 0.45 }}>
+					<View style={{ marginRight: 3 }}>
+						<ChromeIcon icon={ICON_BRANCH} color={CHROME_MUTED} />
+					</View>
+					<ChromeCaption text={item().detail} color={CHROME_MUTED} />
+				</View>
+			</Show>
+		</View>;
+	const groupRow = (item: Accessor<SidebarRow>): NeonNode =>
+		<View style={{ height: 22, marginTop: 6, paddingLeft: INSET, flexShrink: 0,
+			justifyContent: "center" }}>
+			<ChromeCaption text={item().text} color={CHROME_MUTED} />
+		</View>;
+	const agentRow = (item: Accessor<SidebarRow>): NeonNode =>
+		<View style={{
+			flexDirection: "row", height: ROW_HEIGHT, marginBottom: 1,
+			alignItems: "center", flexShrink: 0,
+			paddingLeft: INSET, paddingRight: 6, borderRadius: 6,
+			backgroundColor: item().role == RowRole.Selected
+				? CHROME_SELECTED : well(),
+		}} onPointerDown={(e: NeonEvent): void => { pressed(item(), e); }}>
+			<IconColumn><AgentIcon app={item().app} small={false} /></IconColumn>
+			<View style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
+				<ChromeText text={item().text} color={item().role == RowRole.Dim
+					? CHROME_MUTED : CHROME_FOREGROUND} />
+			</View>
+			<Show when={item().detail != ""}>
+				<View style={{ flexShrink: 1, minWidth: 0, marginLeft: 6 }}>
+					<ChromeCaption text={item().detail} color={CHROME_MUTED} />
+				</View>
+			</Show>
+			<View style={{ marginLeft: 6 }}>
+				<StateMark state={item().state} />
+			</View>
+		</View>;
+	const sessionEntry = (item: Accessor<SidebarRow>, index: Accessor<number>): NeonNode =>
+		<Show when={item().kind == RowKind.Machine} fallback={sessionRow(item)}>
+			{machineRow(item)}
+		</Show>;
+	const agentEntry = (item: Accessor<SidebarRow>, index: Accessor<number>): NeonNode =>
+		<Show when={item().kind == RowKind.Group} fallback={agentRow(item)}>
+			{groupRow(item)}
+		</Show>;
+	return <View style={{
+		flexDirection: "column", flexGrow: 0, flexShrink: 0,
+		flexBasis: h.sidebarCols() * m.cellWidth(),
+		width: h.sidebarCols() * m.cellWidth(), minHeight: 0,
+		overflow: "hidden", paddingLeft: SIDEBAR_PADDING, paddingRight: SIDEBAR_PADDING,
+		paddingTop: 2, backgroundColor: well(),
+	}}>
+		<SectionLabel text="Sessions" />
+		<ScrollView style={{ flexGrow: 0, flexShrink: 1, maxHeight: "45%" }}>
+			<ForKeyedBy each={sidebarRows(h.hosts(), collapsed())}
+				keyed={(r: SidebarRow): string => r.key} usesIndex={false}>
+				{sessionEntry}
+			</ForKeyedBy>
+		</ScrollView>
+		<View style={{ height: 14, flexShrink: 0 }} />
+		<SectionLabel text="Agents" />
+		<ScrollView style={{ flexGrow: 1, flexShrink: 1, minHeight: 0 }}>
+			<ForKeyedBy each={agentRows(h.hosts())}
+				keyed={(r: SidebarRow): string => r.key} usesIndex={false}>
+				{agentEntry}
+			</ForKeyedBy>
+			<View style={{ paddingLeft: INSET, flexShrink: 0 }}>
+				<ChromeCaption color={CHROME_MUTED} text={
+					agentRows(h.hosts()).length == 0 ? "No reported agents" : ""} />
+				<ChromeCaption color={CHROME_ALERT} text={h.hosts()
+					.map((host: SidebarHost): string => host.metadataError)
+					.filter((s: string): boolean => s != "").join(" · ")} />
+			</View>
+		</ScrollView>
 	</View>;
 }
 
 function pane(id: int32, title: string, focused: boolean): SidebarPane {
-	return { id: id, title: title, cwd: "", focused: focused, badge: "" };
+	return { id: id, title: title, cwd: "", branch: "", focused: focused, badge: "" };
 }
 
 function tab(id: int32, active: boolean, panes: SidebarPane[]): SidebarTab {
-	return { id: id, title: `t${id}`, active: active, attention: false, panes: panes };
+	return { id: id, session: 1, title: `t${id}`, active: active,
+		attention: false, panes: panes };
 }
 
 function host(id: int32, label: string, tabs: SidebarTab[]): SidebarHost {
-	return { id: id, label: label, state: "", latency: "", reason: "", header: true, live: true, tabs: tabs };
+	return {
+		id: id, label: label, state: "", latency: "", reason: "",
+		header: true, shown: id == 0, live: true, tabs: tabs,
+		agents: [], metadataError: "",
+		sessions: tabs.length == 0 ? [] : [{
+			id: 1, name: "Session 1", named: true, cwd: "", detail: "main",
+			active: true, tabs: tabs,
+		}],
+	};
 }
 
-function rowsOf(tabs: SidebarTab[], cols: int32): SidebarRow[] {
-	let only = host(0, "", tabs);
-	only.header = false;
-	return sidebarRows([only], cols);
+function agent(pane: int32, state: ProgramState, repo: string): SidebarAgent {
+	return {
+		id: "", pane: pane, session: 1, sessionName: `s${pane}`, repo: repo,
+		title: `task ${pane}`, app: "Pi", state: state,
+		need: ProgramNeed.None, progress: -1, message: "", focused: false,
+	};
 }
 
-test "a lone pane is the only pane across every host and tab" {
-	assert lonePane([host(0, "", [tab(1, true, [pane(2, "zsh", true)])])]);
-	assert !lonePane([host(0, "", [tab(1, true, [pane(2, "zsh", true), pane(3, "vim", false)])])]);
-	assert !lonePane([host(0, "", [tab(1, true, [pane(2, "zsh", true)]), tab(4, false, [pane(5, "top", true)])])]);
-	assert lonePane([host(0, "", [tab(1, true, [pane(2, "zsh", true)])]), host(1, "rtx", [])]);
-	assert !lonePane([host(0, "", [tab(1, true, [pane(2, "zsh", true)])]), host(1, "rtx", [tab(3, true, [pane(4, "zsh", true)])])]);
-	assert !lonePane([]);
+test "avatars keep the first character whole across UTF16 pairs" {
+	assert avatarInitial("alpha") == "A";
+	assert avatarInitial("đồ án") == "Đ";
+	assert avatarInitial("😀 task") == "😀";
+	assert avatarInitial("") == "?";
 }
 
-test "tabs list in order, each followed by its panes one cell in" {
-	const rows = rowsOf([
-		tab(7, true, [pane(1, "zsh", true), pane(2, "vim", false)]),
-		tab(3, false, [pane(4, "top", true)]),
-	], 20);
-	assert rows.length == 5;
-	assert rows[0].kind == RowKind.Tab && rows[0].id == 7 && rows[0].indent == 0;
-	assert rows[1].kind == RowKind.Pane && rows[1].id == 1 && rows[1].indent == 1;
-	assert rows[2].id == 2;
-	assert rows[3].kind == RowKind.Tab && rows[3].id == 3;
-	assert rows[4].id == 4;
-}
-
-test "a tab row shows its number, then its attention mark, then its title" {
-	let quiet = tab(5, false, []);
-	quiet.title = "build";
-	let loud = quiet;
-	loud.attention = true;
-	const rows = rowsOf([quiet, loud], 20);
-	assert rows[0].text == "1  build";
-	assert rows[1].text == "2! build";
-}
-
-test "tabs past the ninth have no number" {
-	let tabs: SidebarTab[] = [];
-	for (let i = 0; i < 10; i++) { tabs.push(tab(i, false, [])); }
-	const rows = rowsOf(tabs, 20);
-	assert rows[8].text == "9  t8";
-	assert rows[9].text == "   t9";
-}
-
-test "the active tab is selected, an attention tab alerts, others are plain" {
-	let alert = tab(2, false, []);
-	alert.attention = true;
-	let both = tab(3, true, []);
-	both.attention = true;
-	const rows = rowsOf([tab(1, false, []), alert, both], 20);
-	assert rows[0].role == RowRole.Normal;
-	assert rows[1].role == RowRole.Alert;
-	assert rows[2].role == RowRole.Selected;
-}
-
-test "the focused pane is marked and plain, the others dim" {
-	const rows = rowsOf([
-		tab(1, true, [pane(1, "zsh", true), pane(2, "vim", false)]),
-	], 20);
-	assert rows[1].text == ">  zsh";
-	assert rows[1].role == RowRole.Normal;
-	assert rows[2].text == "   vim";
-	assert rows[2].role == RowRole.Dim;
-}
-
-test "a pane's badge takes the cell after its focus mark" {
-	let busy = pane(1, "claude", false);
-	busy.badge = "*";
-	const rows = rowsOf([tab(1, true, [busy])], 20);
-	assert rows[1].text == " * claude";
-}
-
-test "a pane's cwd follows its title in what room is left" {
-	let p = pane(1, "zsh", true);
-	p.cwd = "~/src/haro";
-	const rows = rowsOf([tab(1, true, [p])], 20);
-	assert rows[1].text == ">  zsh";
-	assert rows[1].detail == " ~/src/haro";
-	const narrow = rowsOf([tab(1, true, [p])], 12);
-	assert narrow[1].detail == " ~/s…";
-}
-
-test "a pane without a title shows its cwd once" {
-	let p = pane(1, "", true);
-	p.cwd = "~/src";
-	const rows = rowsOf([tab(1, true, [p])], 20);
-	assert rows[1].text == ">  ~/src";
-	assert rows[1].detail == "";
-}
-
-test "rows are cut to the width, a pane's to the width left of its indent" {
-	let long = tab(1, true, [pane(1, "a-very-long-title", true)]);
-	long.title = "another-long-title";
-	const rows = rowsOf([long], 8);
-	assert rows[0].text == "1  anot…";
-	assert rows[1].text == ">  a-v…";
-	assert rowsOf([long], 0)[0].text == "";
-}
-
-test "tab and pane rows sharing an id keep distinct keys" {
-	const rows = rowsOf([tab(4, true, [pane(4, "zsh", true)])], 20);
-	assert rows[0].key != rows[1].key;
-}
-
-test "hosts list in order, each a header row over its tabs, numbered across the window" {
-	const rows = sidebarRows([
+test "each machine heads its own Sessions and folds them away" {
+	const hosts = [
 		host(0, "local", [tab(1, true, [pane(1, "zsh", true)])]),
-		host(1, "build", [tab(1, false, [pane(1, "make", true)]), tab(2, false, [])]),
-	], 20);
-	assert rows.length == 7;
-	assert rows[0].kind == RowKind.Host && rows[0].text == "local" && rows[0].host == 0;
-	assert rows[1].kind == RowKind.Tab && rows[1].text == "1  t1";
-	assert rows[3].kind == RowKind.Host && rows[3].text == "build" && rows[3].host == 1;
-	assert rows[4].text == "2  t1" && rows[4].host == 1;
-	assert rows[6].text == "3  t2";
+		host(1, "remote", [tab(1, false, [])]),
+	];
+	const rows = sidebarRows(hosts, []);
+	const text = rows.map((r: SidebarRow): string => `${r.kind as int32}:${r.text}:${r.detail}`);
+	assert text.join(",") == "0:This computer:,1:Session 1:main,0:remote:,1:Session 1:main",
+		text.join(",");
+	assert rows[1].role == RowRole.Selected && rows[3].role == RowRole.Normal;
+	assert rows[1].key != rows[3].key;
+	const folded = sidebarRows(hosts, [1]);
+	assert folded.length == 3 && folded[2].collapsed;
 }
 
-test "the same tab and pane ids on two hosts keep distinct keys and name their host" {
-	const rows = sidebarRows([
-		host(0, "local", [tab(1, true, [pane(1, "zsh", true)])]),
-		host(1, "build", [tab(1, false, [pane(1, "zsh", true)])]),
-	], 20);
-	const keys: int64[] = rows.map((r: SidebarRow): int64 => r.key);
-	for (let i = 0; i < keys.length; i++) {
-		for (let j = 0; j < i; j++) { assert keys[i] != keys[j]; }
-	}
-	assert rows[2].id == rows[5].id && rows[2].host == 0 && rows[5].host == 1;
+test "session labels stay whole for proportional renderer ellipsis" {
+	let machine = host(0, "local", [tab(1, true, [pane(1, "zsh", true)])]);
+	machine.sessions[0].name = "a deliberately long workspace checkout folder";
+	assert sidebarRows([machine], [])[1].text == machine.sessions[0].name;
 }
 
-test "an offline host shows its state and reason and dims its tabs, a refused one alerts" {
-	let down = host(1, "build", [tab(1, false, [pane(1, "zsh", true)])]);
-	down.state = "offline";
-	down.reason = "no route";
+test "an offline machine dims its Sessions and names its state" {
+	let down = host(0, "local", [tab(1, true, [])]);
 	down.live = false;
-	const rows = sidebarRows([down], 30);
-	assert rows[0].text == "build offline" && rows[0].detail == " no route";
-	assert rows[0].role == RowRole.Dim;
-	assert rows[1].role == RowRole.Dim && rows[2].role == RowRole.Dim;
-	let no = host(2, "gpu", []);
-	no.state = "refused";
-	no.live = false;
-	assert sidebarRows([no], 30)[0].role == RowRole.Alert;
+	down.state = "offline";
+	const rows = sidebarRows([down], []);
+	assert rows.length == 2 && !rows[0].live && rows[0].detail == "offline";
+	assert rows[1].role == RowRole.Dim && rows[1].detail == "";
+	assert agentRows([down]).length == 0;
 }
 
-test "a connected host's row shows its round trip after its label, a state replaces it" {
-	let linked = host(1, "rtx", []);
-	linked.latency = "\u{b7} 42 ms";
-	assert sidebarRows([linked], 20)[0].text == "rtx \u{b7} 42 ms";
-	linked.state = "offline";
-	linked.live = false;
-	assert sidebarRows([linked], 20)[0].text == "rtx offline";
+test "Agents group by repository in order of first report" {
+	let local = host(0, "local", [tab(1, true, [pane(1, "zsh", true)])]);
+	local.agents = [agent(1, ProgramState.Working, "haro"),
+		agent(2, ProgramState.Blocked, "neon"), agent(3, ProgramState.Done, "haro"),
+		agent(4, ProgramState.Idle, "")];
+	let remote = host(1, "build", [tab(1, false, [])]);
+	remote.agents = [agent(5, ProgramState.Working, "neon")];
+	const rows = agentRows([local, remote]);
+	const text = rows.map((r: SidebarRow): string => `${r.text}|${r.detail}`);
+	assert text.join(",") == "haro|,s1|,s3|,neon|,s2|,s5|build,other|,s4|", text.join(",");
+	assert rows[0].kind == RowKind.Group && rows[1].kind == RowKind.Agent;
+	assert rows[4].state == ProgramState.Blocked;
+	assert agentRows([host(0, "local", [])]).length == 0;
 }

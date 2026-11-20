@@ -153,7 +153,7 @@ test "a frame dispatches hosted focus and drag commands from live value snapshot
 	const initial: FrameView = {
 		host: 7 as HostId, inset: 0, look: DEFAULT_FRAME_LOOK,
 		layout: {
-			cols: 81, rows: 25, divider: 1, focused: 2 as PaneId,
+			cols: 81, rows: 25, divider: { cols: 1, rows: 1 }, focused: 2 as PaneId,
 			panes: [
 				{ id: 1 as PaneId, rect: { x: 0, y: 0, cols: 40, rows: 25 } },
 				{ id: 2 as PaneId, rect: { x: 41, y: 0, cols: 40, rows: 25 } },
@@ -177,12 +177,11 @@ test "a frame dispatches hosted focus and drag commands from live value snapshot
 	try {
 		assert built.length == 2 && built[0].host == (7 as HostId);
 		const pressed = eventNodes(root, "onPointerDown");
-		assert pressed.length == 4;
+		assert pressed.length == 3;
 		fireEventWith(pressed[1], "onPointerDown", neonEvent("pointerdown"));
 		assert commands.length == 0;
 		fireEventWith(pressed[0], "onPointerDown", neonEvent("pointerdown"));
-		fireEventWith(pressed[3], "onPointerDown", neonEvent("pointerdown"));
-		assert commands.length == 2;
+		assert commands.length == 1;
 		for (const c of commands) {
 			assert c.kind == AppCommandKind.FocusPane;
 			if (c.kind == AppCommandKind.FocusPane) { assert c.pane.host == (7 as HostId) && c.pane.pane == (1 as PaneId); }
@@ -196,22 +195,22 @@ test "a frame dispatches hosted focus and drag commands from live value snapshot
 		move.x = 345;
 		const target = eventNodes(root, "onPointerMove")[0];
 		fireEventWith(target, "onPointerMove", move);
-		assert commands[2].kind == AppCommandKind.MoveDivider;
-		if (commands[2].kind == AppCommandKind.MoveDivider) {
-			assert commands[2].host == (7 as HostId) && commands[2].pane == (1 as PaneId);
-			assert commands[2].axis == Axis.SideBySide && commands[2].by == 3;
+		assert commands[1].kind == AppCommandKind.MoveDivider;
+		if (commands[1].kind == AppCommandKind.MoveDivider) {
+			assert commands[1].host == (7 as HostId) && commands[1].pane == (1 as PaneId);
+			assert commands[1].axis == Axis.SideBySide && commands[1].by == 3;
 		}
 		assert frame().layout.lines[0].at == 40;
 		setFrame({ ...initial, layout: { ...initial.layout, lines: [{ ...initial.layout.lines[0], at: 43 }] } });
 		flush();
 		move.x = 315;
 		fireEventWith(target, "onPointerMove", move);
-		assert commands[3].kind == AppCommandKind.MoveDivider;
-		if (commands[3].kind == AppCommandKind.MoveDivider) { assert commands[3].by == -4; }
+		assert commands[2].kind == AppCommandKind.MoveDivider;
+		if (commands[2].kind == AppCommandKind.MoveDivider) { assert commands[2].by == -4; }
 		setFrame({ ...initial, layout: { ...initial.layout, lines: [], segments: [] } });
 		flush();
 		fireEventWith(target, "onPointerMove", move);
-		assert commands.length == 4;
+		assert commands.length == 3;
 		setFrame(initial);
 		flush();
 		fireEventWith(eventNodes(root, "onPointerDown")[2], "onPointerDown", down);
@@ -219,10 +218,10 @@ test "a frame dispatches hosted focus and drag commands from live value snapshot
 		flush();
 		assert built.length == 4 && built[2].host == (9 as HostId);
 		fireEventWith(target, "onPointerMove", move);
-		assert commands.length == 4;
+		assert commands.length == 3;
 		fireEventWith(eventNodes(root, "onPointerDown")[0], "onPointerDown", neonEvent("pointerdown"));
-		assert commands[4].kind == AppCommandKind.FocusPane;
-		if (commands[4].kind == AppCommandKind.FocusPane) { assert commands[4].pane.host == (9 as HostId); }
+		assert commands[3].kind == AppCommandKind.FocusPane;
+		if (commands[3].kind == AppCommandKind.FocusPane) { assert commands[3].pane.host == (9 as HostId); }
 	} finally { dispose(); }
 }
 

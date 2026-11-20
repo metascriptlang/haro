@@ -1,0 +1,303 @@
+import {
+	Accessor, createSignal, untrack,
+} from "../../../../../../neon/src/core/signal";
+import { NeonNode } from "../../../../../../neon/src/render/node";
+import { NeonEvent, stopPropagation } from "../../../../../../neon/src/render/event";
+import { ForKeyedBy, Show } from "../../../../../../neon/src/macros/ui/flow";
+import { View, TextInput } from "../../../../../../neon/src/components/primitives";
+import {
+	AgentIcon, AppCommandKind, ChromeCaption, ChromeClippedLine, ChromeIcon, ChromeText,
+	HaroSurface, HostId,
+	HostTab, ICON_BRANCH, ICON_CLOSE, ICON_MONITOR, ICON_PANEL_LEFT, ICON_PLUS,
+	ICON_SETTINGS, ICON_TERMINAL, SidebarAgent, SidebarHost, SidebarPane,
+	SidebarSession, SidebarTab, StateMark, TabId, CHROME_ALERT, CHROME_BORDER,
+	CHROME_SELECTED, CHROME_FOREGROUND, CHROME_MUTED, ProgramState, counted,
+	machineName, iconSpan,
+} from "../../../../surface/surface";
+import { TextSpan } from "../../../../../../neon/src/render/hostTypes";
+
+const EDGE: float64 = 14;
+export const PANE_MARGIN: float64 = 6;
+const TAB_HEIGHT: float64 = 24;
+const TOP_BAR_HEIGHT: float64 = TAB_HEIGHT + PANE_MARGIN;
+const ICON_COLUMN: float64 = 16;
+const ICON_GAP: float64 = 8;
+
+struct TabItem {
+	at: HostTab;
+	title: string;
+	active: boolean;
+	attention: boolean;
+	reported: boolean;
+	state: ProgramState;
+	app: string;
+}
+
+function severity(state: ProgramState): int32 {
+	return match (state) {
+		ProgramState.Idle => 0,
+		ProgramState.Done => 1,
+		ProgramState.Working => 2,
+		ProgramState.Blocked => 3,
+		ProgramState.Error => 3,
+	};
+}
+
+export function tabState(agents: SidebarAgent[], tab: SidebarTab): ProgramState | null {
+	let worst: ProgramState | null = null;
+	for (const agent of agents) {
+		if (!tab.panes.some((p: SidebarPane): boolean => p.id == agent.pane)) { continue; }
+		if (worst === null || severity(agent.state) > severity(worst)) { worst = agent.state; }
+	}
+	return worst;
+}
+
+function tabsOf(hosts: SidebarHost[]): TabItem[] {
+	const host = hosts.find((h: SidebarHost): boolean => h.shown);
+	if (host === null || !host.live) { return []; }
+	const session = host.sessions.find((s: SidebarSession): boolean => s.active);
+	if (session === null) { return []; }
+	return session.tabs.map((t: SidebarTab): TabItem => {
+		const state = tabState(host.agents, t);
+		const agent = host.agents.find((a: SidebarAgent): boolean =>
+			t.panes.some((p: SidebarPane): boolean => p.id == a.pane));
+		return {
+			at: { host: host.id as HostId, tab: t.id as TabId },
+			title: t.title, active: t.active, attention: t.attention,
+			reported: state !== null, state: state ?? ProgramState.Idle,
+			app: agent?.app ?? "",
+		};
+	});
+}
+
+function focusedBranch(tab: SidebarTab | null): string {
+	if (tab === null) { return ""; }
+	const pane = tab.panes.find((p: SidebarPane): boolean => p.focused);
+	return pane === null ? "" : pane.branch;
+}
+
+struct StatusLine {
+	machine: string;
+	branch: string;
+	agents: string;
+	needs: string;
+}
+
+function statusOf(hosts: SidebarHost[]): StatusLine {
+	let line: StatusLine = { machine: "", branch: "", agents: "", needs: "" };
+	const host = hosts.find((h: SidebarHost): boolean => h.shown);
+	if (host === null) { return line; }
+	line.machine = machineName(host);
+	if (!host.live) {
+		line.machine += ` · ${host.reason == "" ? host.state : host.reason}`;
+		return line;
+	}
+	const session = host.sessions.find((s: SidebarSession): boolean => s.active);
+	if (session !== null) {
+		line.branch = focusedBranch(session.tabs.find((t: SidebarTab): boolean => t.active));
+	}
+	line.agents = counted(host.agents.length as int32, "agent", "agents");
+	const needs = host.agents.filter((a: SidebarAgent): boolean =>
+		a.state == ProgramState.Blocked || a.state == ProgramState.Error).length as int32;
+	if (needs > 0) { line.needs = `${needs} ${needs == 1 ? "needs" : "need"} you`; }
+	return line;
+}
+
+function TabRenameInput(props: { haro: HaroSurface; tab: TabItem }): NeonNode {
+	const h = props.haro;
+	const [draft, setDraft] = createSignal<string>(
+		untrack((): string => h.tabRename()?.title ?? ""),
+	);
+	const cancel = (): void => {
+		const at = h.tabRename();
+		if (at !== null && at.host == props.tab.at.host &&
+			at.tab == props.tab.at.tab) {
+			h.run({ kind: AppCommandKind.CancelTabRename });
+		}
+	};
+	return <View onPointerDown={(e: NeonEvent): void => {
+		e.stopPropagation();
+	}}><TextInput autoFocus={true} value={draft()} placeholder="Tab number"
+		style={{ width: 140, height: 24, fontFamily: "Haro UI", fontSize: 12,
+			color: CHROME_FOREGROUND, backgroundColor: CHROME_SELECTED }}
+		onChangeText={(text: string): void => { setDraft(text); }}
+		onSubmitEditing={(e: NeonEvent): void => {
+			h.run({ kind: AppCommandKind.SetTabTitle,
+				tab: props.tab.at, title: draft() });
+		}}
+		onKeyDown={(e: NeonEvent): void => {
+			e.stopPropagation();
+			if (e.code == "Escape") { cancel(); }
+		}}
+		onBlur={(e: NeonEvent): void => { cancel(); }}
+	/></View>;
+}
+
+function renaming(h: HaroSurface, at: HostTab): boolean {
+	const editing = h.tabRename();
+	return editing !== null && editing.host == at.host && editing.tab == at.tab;
+}
+
+export function TabBar(props: { haro: HaroSurface }): NeonNode {
+	const h = props.haro;
+	let previous: HostTab | null = null;
+	let clickedAt: float64 = 0;
+	const close = (t: TabItem): void => {
+		h.run({ kind: AppCommandKind.CloseTabAt, tab: t.at });
+	};
+	const tab = (item: Accessor<TabItem>, index: Accessor<number>): NeonNode =>
+		<View style={{
+			flexDirection: "row", alignItems: "center", flexShrink: 0,
+			height: TAB_HEIGHT, maxWidth: 200, marginRight: 2,
+			paddingLeft: 8, paddingRight: item().active ? 2 : 10, borderRadius: 5,
+			borderWidth: 1,
+			borderColor: item().active ? CHROME_BORDER : h.theme().background,
+			backgroundColor: item().active ? CHROME_SELECTED : h.theme().background,
+		}}
+			onPointerDown={(e: NeonEvent): void => {
+				if (e.button == 1) {
+					const at = item().at;
+					h.run({ kind: AppCommandKind.SelectTab, tab: at });
+					const now = Date.now();
+					const last = previous;
+					if (last !== null && last.host == at.host && last.tab == at.tab &&
+						now - clickedAt >= 0 && now - clickedAt <= 400) {
+						previous = null;
+						h.run({ kind: AppCommandKind.BeginTabRename, tab: at });
+					} else { previous = at; clickedAt = now; }
+				} else if (e.button == 3) { close(item()); }
+			}}>
+			<View style={{ marginRight: 6, flexShrink: 0 }}>
+				<Show when={item().reported} fallback={
+					<ChromeIcon icon={ICON_TERMINAL} color={item().active
+						? CHROME_FOREGROUND : CHROME_MUTED} />}>
+					<AgentIcon app={item().app} small={false} />
+				</Show>
+			</View>
+			<Show when={renaming(h, item().at)} fallback={
+				<ChromeText text={item().title}
+					color={item().active ? CHROME_FOREGROUND : CHROME_MUTED} />
+			}>
+				<TabRenameInput haro={h} tab={item()} />
+			</Show>
+			<Show when={item().reported}>
+				<View style={{ marginLeft: 6, flexShrink: 0 }}>
+					<StateMark state={item().state} />
+				</View>
+			</Show>
+			<Show when={item().attention && !item().reported}>
+				<View style={{ marginLeft: 6, width: 6, height: 6, borderRadius: 3,
+					flexShrink: 0, backgroundColor: CHROME_ALERT }} />
+			</Show>
+			<Show when={item().active}>
+				<View style={{ width: 20, height: 20, flexShrink: 0,
+					marginLeft: 4, alignItems: "center", justifyContent: "center" }}
+					onPointerDown={(e: NeonEvent): void => {
+						e.stopPropagation();
+						if (e.button == 1 || e.button == 3) { close(item()); }
+					}}>
+					<ChromeIcon icon={ICON_CLOSE} color={CHROME_MUTED} />
+				</View>
+			</Show>
+		</View>;
+	return <View style={{
+		flexDirection: "row", alignItems: "center", height: TAB_HEIGHT,
+		flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0,
+		paddingLeft: h.frame().inset, paddingRight: PANE_MARGIN + h.frame().inset,
+		backgroundColor: h.theme().background,
+	}}>
+		<View style={{ flexShrink: 1, minWidth: 0,
+			flexDirection: "row", overflow: "hidden" }}>
+			<ForKeyedBy each={tabsOf(h.hosts())} usesIndex={true}
+				keyed={(t: TabItem): int64 =>
+					(t.at.host as int64) * 2147483648 + (t.at.tab as int64)}>
+				{tab}
+			</ForKeyedBy>
+		</View>
+		<View style={{ flexGrow: 1 }} />
+		<Show when={h.hosts().some((host: SidebarHost): boolean =>
+			host.shown && host.live)}>
+			<View style={{ width: 24, height: 24, flexShrink: 0,
+				alignItems: "center", justifyContent: "center" }}
+				onPointerDown={(e: NeonEvent): void => {
+					if (e.button != 1) { return; }
+					const host = h.hosts().find((x: SidebarHost): boolean => x.shown);
+					if (host === null || !host.live) { return; }
+					h.run({ kind: AppCommandKind.NewTab, host: host.id as HostId });
+				}}>
+				<ChromeIcon icon={ICON_PLUS} color={CHROME_MUTED} />
+			</View>
+		</Show>
+	</View>;
+}
+
+export function TopBar(props: { haro: HaroSurface; sidebar: Accessor<boolean> }): NeonNode {
+	const h = props.haro;
+	return <View style={{ flexDirection: "row", alignItems: "center",
+		height: TOP_BAR_HEIGHT, paddingTop: PANE_MARGIN,
+		flexShrink: 0, backgroundColor: h.theme().background }}>
+		<View style={{ flexDirection: "row", alignItems: "center", flexShrink: 0,
+			paddingLeft: EDGE, paddingRight: 8,
+			width: props.sidebar() ? h.sidebarCols() * h.metrics.cellWidth() : 52 }}>
+			<Show when={props.sidebar()}>
+				<View style={{ width: ICON_COLUMN, marginRight: ICON_GAP, flexShrink: 0,
+					alignItems: "center" }}>
+					<ChromeText text="◈" color={CHROME_FOREGROUND} />
+				</View>
+				<View style={{ flexGrow: 1, minWidth: 0 }}>
+					<ChromeText text="Haro" color={CHROME_FOREGROUND} />
+				</View>
+			</Show>
+			<View style={{ width: 24, height: 24, alignItems: "center",
+				justifyContent: "center", flexShrink: 0 }}
+				onPointerDown={(e: NeonEvent): void => {
+					if (e.button == 1) { h.run({ kind: AppCommandKind.ToggleSidebar }); }
+				}}>
+				<ChromeIcon icon={ICON_PANEL_LEFT} color={CHROME_MUTED} />
+			</View>
+		</View>
+		<TabBar haro={h} />
+	</View>;
+}
+
+const STATUS_GAP = "      ";
+
+function statusSpans(l: StatusLine): TextSpan[] {
+	const spans: TextSpan[] = [];
+	const part = (icon: string, text: string): void => {
+		if (text == "") { return; }
+		if (spans.length > 0) { spans.push({ text: STATUS_GAP }); }
+		if (icon != "") {
+			spans.push(iconSpan(icon, CHROME_MUTED));
+			spans.push({ text: "  " });
+		}
+		spans.push({ text: text, style: { color: CHROME_MUTED } });
+	};
+	part(ICON_MONITOR, l.machine);
+	part(ICON_BRANCH, l.branch);
+	part("", l.agents);
+	if (l.needs != "") { spans.push({ text: ` · ${l.needs}`, style: { color: CHROME_ALERT } }); }
+	return spans;
+}
+
+export function StatusBar(props: { haro: HaroSurface; sidebar: Accessor<boolean> }): NeonNode {
+	const h = props.haro;
+	const line = (): StatusLine => statusOf(h.hosts());
+	return <View style={{
+		height: 26, flexShrink: 0, flexDirection: "row", alignItems: "center",
+		paddingRight: 12, overflow: "hidden", backgroundColor: h.theme().background,
+	}}>
+		<View style={{ flexDirection: "row", alignItems: "center", flexShrink: 0,
+			paddingLeft: EDGE,
+			width: props.sidebar() ? h.sidebarCols() * h.metrics.cellWidth() : 52 }}>
+			<View style={{ width: ICON_COLUMN, height: 22, alignItems: "center",
+				justifyContent: "center" }}
+				onPointerDown={(e: NeonEvent): void => {
+					if (e.button == 1) { h.run({ kind: AppCommandKind.OpenConfig }); }
+				}}>
+				<ChromeIcon icon={ICON_SETTINGS} color={CHROME_MUTED} />
+			</View>
+		</View>
+		<ChromeClippedLine spans={statusSpans(line())} />
+	</View>;
+}

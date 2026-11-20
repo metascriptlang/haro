@@ -1,0 +1,279 @@
+import { accessor, createSignal, Setter } from "../../../../../../neon/src/core/signal";
+import { flush } from "../../../../../../neon/src/core/runtime";
+import { Dispose } from "../../../../../../neon/src/core/types";
+import { element } from "../../../../../../neon/src/macros/ui/element";
+import { View } from "../../../../../../neon/src/components/primitives";
+import { Style } from "../../../../../../neon/src/render/style";
+import { neonEvent } from "../../../../../../neon/src/render/event";
+import {
+	HostNode, MockNode, fireEventWith, mockHost, mockNode,
+	mockToString, render,
+} from "../../../../../../neon/src/render/host";
+import {
+	AppCommand, AppCommandKind, HaroSurface, HostId, TabRenameView, SidebarHost,
+	SidebarTab, TabId, CHROME_SELECTED, ProgramNeed, ProgramState,
+} from "../../../../surface/surface";
+import { eventNodes, mockSurface } from "../../../surfaceTestSupport";
+import { StatusBar, TabBar } from "./chrome";
+
+function machine(id: int32, shown: boolean): SidebarHost {
+	const tabs: SidebarTab[] = [
+		{ id: 1, session: 1, title: "shell", active: shown,
+			attention: false, panes: [{ id: 1, title: "shell",
+				cwd: "~/project", branch: "main", focused: true, badge: "" }] },
+		{ id: 2, session: 1, title: "build", active: false,
+			attention: true, panes: [{ id: 2, title: "build",
+				cwd: "", branch: "", focused: false, badge: "" }] },
+	];
+	return {
+		id: id, label: id == 0 ? "local" : "remote", shown: shown,
+		state: "", latency: "", reason: "", header: true, live: true,
+		tabs: tabs,
+		sessions: [{ id: 1, name: "Work", named: true,
+			cwd: "", detail: "", active: true, tabs: tabs }],
+		agents: [], metadataError: "",
+	};
+}
+
+interface Rig {
+	root: MockNode;
+	commands: AppCommand[];
+	setHosts: Setter<SidebarHost[]>;
+	setRename: Setter<TabRenameView | null>;
+	dispose: Dispose;
+}
+
+function rig(): Rig {
+	const [hosts, setHosts] = createSignal<SidebarHost[]>([
+		machine(0, false), machine(7, true),
+	]);
+	const [rename, setRename] = createSignal<TabRenameView | null>(null);
+	const commands: AppCommand[] = [];
+	const base = mockSurface();
+	const haro: HaroSurface = {
+		...base, hosts: hosts, tabRename: rename,
+		frame: accessor(() => ({
+			...base.frame(), layout: { ...base.frame().layout, cols: 100 },
+		})),
+		run: (c: AppCommand): void => { commands.push(c); },
+	};
+	const root = mockNode("root");
+	const dispose = render(element(<View>
+		<TabBar haro={haro} /><StatusBar haro={haro} sidebar={true} />
+	</View>), mockHost(), root as unknown as HostNode);
+	return { root: root, commands: commands, setHosts: setHosts,
+		setRename: setRename, dispose: dispose };
+}
+
+function styles(root: MockNode): Style[] {
+	const out: Style[] = [];
+	const style = root.style;
+	if (style !== null) { out.push(style); }
+	for (const child of root.children) {
+		for (const childStyle of styles(child)) { out.push(childStyle); }
+	}
+	return out;
+}
+
+function press(node: MockNode, button: int32): void {
+	const e = neonEvent("pointerdown");
+	e.button = button;
+	fireEventWith(node, "onPointerDown", e);
+	flush();
+}
+
+test "double click edits a host-qualified Tab and submits its explicit name" {
+	const r = rig();
+	try {
+		const tab = eventNodes(r.root, "onPointerDown")[0];
+		press(tab, 1);
+		press(tab, 1);
+		const begin = r.commands[r.commands.length - 1];
+		assert begin.kind == AppCommandKind.BeginTabRename;
+		if (begin.kind != AppCommandKind.BeginTabRename) { return; }
+		assert begin.tab.host == (7 as HostId) && begin.tab.tab == (1 as TabId);
+		r.setRename({ ...begin.tab, title: "shell" });
+		flush();
+		const fields = eventNodes(r.root, "onChangeText");
+		assert fields.length == 1;
+		const change = neonEvent("change");
+		change.value = "Compile";
+		fireEventWith(fields[0], "onChangeText", change);
+		flush();
+		const submit = eventNodes(r.root, "onSubmitEditing");
+		assert submit.length == 1;
+		fireEventWith(submit[0], "onSubmitEditing", neonEvent("submit"));
+		const named = r.commands[r.commands.length - 1];
+		assert named.kind == AppCommandKind.SetTabTitle;
+		if (named.kind == AppCommandKind.SetTabTitle) {
+			assert named.tab.host == (7 as HostId);
+			assert named.tab.tab == (1 as TabId) && named.title == "Compile";
+		}
+	} finally { r.dispose(); }
+}
+
+test "tab chrome displays the resolved name without a second ordinal" {
+	const r = rig();
+	try {
+		const text = mockToString(r.root);
+		assert text.includes(">shell<"), text;
+		assert !text.includes("1  shell"), text;
+	} finally { r.dispose(); }
+}
+
+test "chrome uses compact proportional labels and muted selection" {
+	const r = rig();
+	try {
+		const all = styles(r.root);
+		assert all.some((s: Style): boolean => s.backgroundColor == "#111111");
+		const labels = all.filter((s: Style): boolean => s.fontFamily !== null);
+		assert labels.length > 0;
+		for (const label of labels) {
+			const family = label.fontFamily;
+			assert family == "Haro UI" || family == "Haro Icons";
+			assert family == "Haro Icons" ? label.fontSize == 14 || label.fontSize === null
+				: label.fontSize == 12 || label.fontSize == 11;
+		}
+		assert all.some((s: Style): boolean => s.height == 24);
+		assert all.some((s: Style): boolean => s.height == 26);
+		assert all.some((s: Style): boolean =>
+			s.backgroundColor == CHROME_SELECTED);
+		const text = mockToString(r.root);
+		assert text.includes('numberOfLines="1" ellipsizeMode="tail"');
+	} finally { r.dispose(); }
+}
+
+test "default bars show only the selected machine and real session data" {
+	const r = rig();
+	try {
+		const text = mockToString(r.root);
+		assert text.includes("shell") && text.includes("build");
+		assert text.includes(">remote<") && text.includes(">main<"), text;
+		assert text.includes(">0 agents<") && !text.includes("need"), text;
+		assert !text.includes("This computer");
+		assert r.commands.length == 0;
+	} finally { r.dispose(); }
+}
+
+test "tab bar runs typed select, close and create commands on its machine" {
+	const r = rig();
+	try {
+		const buttons = eventNodes(r.root, "onPointerDown");
+		assert buttons.length == 5;
+		press(buttons[2], 1);
+		press(buttons[0], 3);
+		press(buttons[2], 3);
+		press(buttons[3], 1);
+		assert r.commands.length == 4;
+		const selected = r.commands[0];
+		assert selected.kind == AppCommandKind.SelectTab;
+		if (selected.kind == AppCommandKind.SelectTab) {
+			assert selected.tab.host == (7 as HostId);
+			assert selected.tab.tab == (2 as TabId);
+		}
+		for (let i: int32 = 1; i <= 2; i++) {
+			const closed = r.commands[i];
+			assert closed.kind == AppCommandKind.CloseTabAt;
+			if (closed.kind == AppCommandKind.CloseTabAt) {
+				assert closed.tab.host == (7 as HostId);
+				assert closed.tab.tab == (i as TabId);
+			}
+		}
+		const created = r.commands[3];
+		assert created.kind == AppCommandKind.NewTab;
+		if (created.kind == AppCommandKind.NewTab) {
+			const host = created.host;
+			assert host !== null;
+			if (host !== null) { assert host == (7 as HostId); }
+		}
+		for (const button of buttons) { press(button, 2); }
+		assert r.commands.length == 4;
+		press(buttons[4], 1);
+		assert r.commands[4].kind == AppCommandKind.OpenConfig;
+	} finally { r.dispose(); }
+}
+
+test "machine changes refresh bars without terminal ownership or implicit commands" {
+	const r = rig();
+	try {
+		let local = machine(0, true);
+		local.sessions[0].name = "Other";
+		local.tabs[0].title = "editor";
+		r.setHosts([local, machine(7, false)]);
+		flush();
+		const text = mockToString(r.root);
+		assert text.includes(">This computer<") && text.includes("editor");
+		assert !text.includes(">remote<");
+		assert r.commands.length == 0;
+	} finally { r.dispose(); }
+}
+
+test "status counts use singular only for one item" {
+	const r = rig();
+	try {
+		let only = machine(7, true);
+		only.agents = [{
+			id: "", pane: 1, session: 1, sessionName: "Work", repo: "", title: "task",
+			app: "Pi", state: ProgramState.Blocked, need: ProgramNeed.None,
+			progress: -1, message: "", focused: true,
+		}];
+		r.setHosts([only]);
+		flush();
+		const text = mockToString(r.root);
+		assert text.includes(">1 agent<") && text.includes(" · 1 needs you"), text;
+		assert !text.includes("1 agents") && !text.includes("1 need you");
+		only.agents = [only.agents[0], { ...only.agents[0], pane: 2 }];
+		r.setHosts([only]);
+		flush();
+		const both = mockToString(r.root);
+		assert both.includes(">2 agents<") && both.includes(" · 2 need you"), both;
+	} finally { r.dispose(); }
+}
+
+test "tab labels keep the full title for proportional ellipsis" {
+	const r = rig();
+	try {
+		let only = machine(7, true);
+		const title = "renderer-macos-release-with-a-long-task-name";
+		only.tabs[0].title = title;
+		r.setHosts([only]);
+		flush();
+		const text = mockToString(r.root);
+		assert text.includes(title), text;
+	} finally { r.dispose(); }
+}
+
+test "close and new tab controls have full height hit targets" {
+	const r = rig();
+	try {
+		const buttons = eventNodes(r.root, "onPointerDown");
+		for (const at of [1, 3]) {
+			const style = buttons[at].style;
+			assert style !== null;
+			if (style === null) { continue; }
+			assert style.width !== null && style.height !== null;
+			const width = style.width;
+			assert width == 20 || width == 24;
+			assert style.height == width;
+			assert style.flexShrink == 0;
+		}
+	} finally { r.dispose(); }
+}
+
+test "empty and refused machines do not expose fake tabs or live controls" {
+	const r = rig();
+	try {
+		r.setHosts([]);
+		flush();
+		assert eventNodes(r.root, "onPointerDown").length == 1;
+		let refused = machine(7, true);
+		refused.live = false;
+		refused.state = "refused";
+		refused.reason = "authentication failed";
+		r.setHosts([refused]);
+		flush();
+		assert eventNodes(r.root, "onPointerDown").length == 1;
+		assert mockToString(r.root).includes("authentication failed");
+		assert r.commands.length == 0;
+	} finally { r.dispose(); }
+}

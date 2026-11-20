@@ -2,7 +2,8 @@ import { accessor } from "../../../neon/src/core/signal";
 import { MockNode, mockToString } from "../../../neon/src/render/host";
 import {
 	AppCommand, ClosePrompt, HaroSurface, HostAsk, HostDialogView,
-	FrameView, HostId, HostPane, NoticeView, PaneId, SidebarHost, ViewTheme, DEFAULT_FRAME_LOOK,
+	FrameView, HostId, HostPane, NoticeView, PaneId, SidebarHost,
+	TabRenameView, ViewTheme, DEFAULT_FRAME_LOOK,
 } from "../surface/surface";
 
 export function mockSurface(): HaroSurface {
@@ -21,7 +22,7 @@ export function mockSurface(): HaroSurface {
 		frame: accessor((): FrameView => ({
 			host: 0 as HostId, inset: 0, look: DEFAULT_FRAME_LOOK,
 			layout: {
-				cols: 0, rows: 0, divider: 1, focused: 0 as PaneId,
+				cols: 0, rows: 0, divider: { cols: 1, rows: 1 }, focused: 0 as PaneId,
 				panes: [], lines: [], segments: [], titles: [],
 			},
 		})),
@@ -29,7 +30,9 @@ export function mockSurface(): HaroSurface {
 		hostDialog: accessor((): HostDialogView => ({
 			ask: HostAsk.Closed, choices: [], picked: 0, error: "", label: "", address: "",
 		})),
+		tabRename: accessor((): TabRenameView | null => null),
 		notice: (at: HostPane): NoticeView | null => null,
+		paneBackground: (at: HostPane): string => "#101010",
 		run: (command: AppCommand): void => {
 			throw new Error(`unexpected command ${command.kind.toString()}`);
 		},

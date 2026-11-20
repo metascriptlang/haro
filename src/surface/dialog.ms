@@ -1,4 +1,6 @@
 import { List } from "../../../neon/src/core/list";
+import { HostId } from "../workspace/hosted";
+import { TabId } from "../workspace/tree";
 import { TextSpan } from "../../../neon/src/render/hostTypes";
 import { Style } from "../../../neon/src/render/style";
 import { Line, Tone } from "../input/paste";
@@ -53,6 +55,12 @@ export struct HostDialogView {
 	error: string;
 	label: string;
 	address: string;
+}
+
+export struct TabRenameView {
+	host: HostId;
+	tab: TabId;
+	title: string;
 }
 
 export struct ClosePrompt {

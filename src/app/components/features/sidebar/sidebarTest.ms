@@ -20,6 +20,10 @@ import {
 	HostId,
 	PaneId,
 	SidebarHost,
+	SidebarTab,
+	ProgramNeed,
+	ProgramState,
+	SessionId,
 	TabId,
 	ViewTheme,
 } from "../../../../surface/surface";
@@ -36,14 +40,25 @@ interface Rig {
 }
 
 function host(id: int32, label: string): SidebarHost {
+	const tabs: SidebarTab[] = [{
+		id: 1, session: 1, title: "tab", active: id == 7, attention: false,
+		panes: [{ id: 1, title: "pane", cwd: "", branch: "", focused: true, badge: "" }],
+	}];
 	return {
 		id: id, label: label, state: "", latency: "", reason: "",
-		header: true, live: true,
-		tabs: [{
-			id: 1, title: "tab", active: true, attention: false,
-			panes: [{ id: 1, title: "pane", cwd: "", focused: true, badge: "" }],
-		}],
+		header: true, shown: id == 7, live: true, tabs: tabs,
+		agents: [], metadataError: "",
+		sessions: [{ id: 1, name: "Session 1", named: true,
+			cwd: "", detail: "", active: true, tabs: tabs }],
 	};
+}
+
+function withAgent(machine: SidebarHost): SidebarHost {
+	return { ...machine, agents: [{
+		id: "", pane: 1, session: 1, sessionName: "Session 1", repo: "haro",
+		title: "work item", app: "Pi", state: ProgramState.Working,
+		need: ProgramNeed.None, progress: -1, message: "", focused: true,
+	}] };
 }
 
 function rig(): Rig {
@@ -95,6 +110,22 @@ function press(row: MockNode, button: int32): void {
 	flush();
 }
 
+test "each machine heads its Sessions and owns their creation control" {
+	const r = rig();
+	try {
+		let local = host(0, "local");
+		local.sessions[0].name = "alpha";
+		r.setHosts([local, host(7, "build")]);
+		flush();
+		const text = mockToString(r.root);
+		assert text.includes(">Sessions<") && text.includes(">Agents<"), text;
+		assert text.includes("This computer") && text.includes("build"), text;
+		assert text.includes("alpha") && !text.includes("New session"), text;
+		assert rows(r.root).length == 6;
+		assert text.includes(">A<") && text.includes(">S<"), text;
+	} finally { r.dispose(); }
+}
+
 test "the shipped sidebar imports only the surface and Neon" {
 	const source = readFile("src/app/components/features/sidebar/sidebar.ms");
 	assert source.ok;
@@ -106,47 +137,59 @@ test "the shipped sidebar imports only the surface and Neon" {
 	}
 }
 
-test "host, tab and pane presses run typed commands with the host included" {
+test "every sidebar control runs one typed, host-qualified command" {
 	const r = rig();
 	try {
+		r.setHosts([withAgent(host(7, "first"))]);
+		flush();
 		const all = rows(r.root);
-		assert all.length == 3;
-		for (const row of all) { press(row, 1); }
-		press(all[2], 3);
-		assert r.commands.length == 4;
-		const newTab = r.commands[0];
-		assert newTab.kind == AppCommandKind.NewTab;
-		if (newTab.kind == AppCommandKind.NewTab) {
-			const host = newTab.host;
-			assert host !== null;
-			if (host !== null) { assert host == (7 as HostId); }
+		assert all.length == 4;
+		for (const row of all) {
+			press(row, 2);
+			press(row, 3);
 		}
-		const tab = r.commands[1];
-		assert tab.kind == AppCommandKind.SelectTab;
-		if (tab.kind == AppCommandKind.SelectTab) {
-			assert tab.tab.host == (7 as HostId);
-			assert tab.tab.tab == (1 as TabId);
+		assert r.commands.length == 0;
+		press(all[2], 1);
+		press(all[3], 1);
+		press(all[0], 1);
+		assert r.commands.length == 3;
+		const selected = r.commands[0];
+		assert selected.kind == AppCommandKind.SelectSession;
+		if (selected.kind == AppCommandKind.SelectSession) {
+			assert selected.session.host == (7 as HostId);
+			assert selected.session.session == (1 as SessionId);
 		}
-		const focus = r.commands[2];
+		const focus = r.commands[1];
 		assert focus.kind == AppCommandKind.FocusPane;
 		if (focus.kind == AppCommandKind.FocusPane) {
 			assert focus.pane.host == (7 as HostId);
 			assert focus.pane.pane == (1 as PaneId);
 		}
-		const close = r.commands[3];
-		assert close.kind == AppCommandKind.ClosePane;
-		if (close.kind == AppCommandKind.ClosePane) {
-			const at = close.pane;
-			assert at !== null;
-			if (at !== null) {
-				assert at.host == (7 as HostId);
-				assert at.pane == (1 as PaneId);
-			}
+		const created = r.commands[2];
+		assert created.kind == AppCommandKind.NewSession;
+		if (created.kind == AppCommandKind.NewSession) {
+			assert created.name === null;
+			const host = created.host;
+			assert host !== null;
+			if (host !== null) { assert host == (7 as HostId); }
 		}
-		for (const row of all) { press(row, 2); }
-		press(all[0], 3);
-		press(all[1], 3);
-		assert r.commands.length == 4;
+		press(all[1], 1);
+		assert r.commands.length == 3;
+		assert rows(r.root).length == 3;
+	} finally { r.dispose(); }
+}
+
+test "sidebar selection pills keep a visible gap without growing row stride" {
+	const r = rig();
+	try {
+		const row = rows(r.root)[2];
+		{
+			const style = row.style;
+			assert style !== null;
+			if (style === null) { return; }
+			assert style.height == 26;
+			assert style.marginBottom == 1;
+		}
 	} finally { r.dispose(); }
 }
 
@@ -154,7 +197,9 @@ test "queries update an already mounted sidebar and equal pane ids stay scoped" 
 	const r = rig();
 	try {
 		assert mockToString(r.root).includes("first");
-		r.setHosts([host(7, "renamed"), host(9, "second")]);
+		r.setHosts([
+			withAgent(host(7, "renamed")), withAgent(host(9, "second")),
+		]);
 		r.setCols(12);
 		r.setTheme({
 			foreground: "#ffffff", background: "#222222",
@@ -171,8 +216,8 @@ test "queries update an already mounted sidebar and equal pane ids stay scoped" 
 			assert style.backgroundColor == "#222222";
 		}
 		const all = rows(r.root);
-		assert all.length == 6;
-		press(all[5], 1);
+		assert all.length == 8;
+		press(all[7], 1);
 		const focus = r.commands[0];
 		assert focus.kind == AppCommandKind.FocusPane;
 		if (focus.kind == AppCommandKind.FocusPane) {

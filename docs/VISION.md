@@ -88,6 +88,16 @@ Kitty graphics is a later decision.
   ligatures, which a terminal must never apply across cells.
   `fontFamily` lets the person choose another family; the grid keeps a ligature from spanning
   cells either way (`isUnligatedPair`, the run split at the cursor in `src/grid/lines.ms`).
+- Chrome icons are glyphs of the `Haro Icons` family (`assets/LucideIcons.ttf`, codepoints in
+  `src/app/components/ui/marks.ms`), drawn as text so they tint and align like labels: a subset
+  of Lucide 1.76.0 (ISC, `assets/Lucide-ISC.txt`) and the Claude Code, Codex and Pi marks of
+  LobeHub's `@lobehub/icons-static-svg` 1.104.0 (MIT, `assets/LobeHub-MIT.txt`; the brands are
+  their owners' marks). `scripts/iconFont.py` builds the file from those two packages. Void's own
+  SVG icons were not used: Neon's `Icon` mounts only inside a `Scene2D`, a layer of its own per
+  mount, and needs `-d:voidSvg`, while the void UI host draws `<svg>` as an empty group. The
+  script drops GSUB and GPOS because fontTools 4.63 rejects Lucide's ligature table, and turns
+  the marks' even-odd fill into alternating contour directions, since a TrueType glyph fills
+  non-zero.
 - Cell backgrounds, underline (straight and wavy) and strikethrough are instances of void2d's UI
   pipeline. A selected cell and the cell under a resting block cursor are drawn in their own
   colours, so the character stays readable: a selection change rebuilds only the rows whose

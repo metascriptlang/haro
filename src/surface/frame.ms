@@ -1,4 +1,4 @@
-import { Axis, CellRect, PaneId } from "../workspace/tree";
+import { Axis, CellRect, DividerCells, PaneId, along } from "../workspace/tree";
 import { HostId } from "../workspace/hosted";
 
 export enum DividerStyle {
@@ -11,13 +11,15 @@ export struct FrameLook {
 	gapPixels: float64;
 	divider: string;
 	focusedDivider: string;
+	headers: boolean | null;
 }
 
 export const DEFAULT_FRAME_LOOK: FrameLook = {
 	style: DividerStyle.Cell,
 	gapPixels: 0,
-	divider: "#4e4e4e",
-	focusedDivider: "#5fafd7",
+	divider: "#2b3036",
+	focusedDivider: "#96b2d7",
+	headers: true,
 };
 
 export struct FramePane {
@@ -55,7 +57,7 @@ export struct TitleSpot {
 export struct FrameLayoutView {
 	cols: int32;
 	rows: int32;
-	divider: int32;
+	divider: DividerCells;
 	focused: PaneId;
 	panes: FramePane[];
 	lines: FrameLine[];
@@ -70,6 +72,10 @@ export struct FrameView {
 	inset: float64;
 }
 
+export function paneHeaderRows(frame: FrameView): int32 {
+	return frame.look.headers !== false ? frame.layout.divider.rows : 0;
+}
+
 export struct Box {
 	left: float64;
 	top: float64;
@@ -77,8 +83,8 @@ export struct Box {
 	height: float64;
 }
 
-export function dragStep(this l: FrameLine, pointerCells: float64, divider: int32): int32 {
-	const target = divider > 0
+export function dragStep(this l: FrameLine, pointerCells: float64, divider: DividerCells): int32 {
+	const target = divider.along(l.axis) > 0
 		? Math.floor(pointerCells) as int32
 		: Math.floor(pointerCells + 0.5) as int32;
 	return target - l.at;
@@ -107,7 +113,7 @@ export function paneBox(
 
 export function lineBox(
 	s: Segment,
-	divider: int32,
+	divider: DividerCells,
 	cellWidth: float64,
 	rowHeight: float64,
 	thickness: float64,
@@ -115,7 +121,7 @@ export function lineBox(
 	const vertical = s.axis == Axis.SideBySide;
 	const cell = vertical ? cellWidth : rowHeight;
 	const run = vertical ? rowHeight : cellWidth;
-	const across = (vertical ? s.x : s.y) * cell + divider * cell / 2 - thickness / 2;
+	const across = (vertical ? s.x : s.y) * cell + divider.along(s.axis) * cell / 2 - thickness / 2;
 	const before = s.joinsBefore ? run / 2 : 0;
 	const after = s.joinsAfter ? run / 2 : 0;
 	const from = (vertical ? s.y : s.x) * run - before;

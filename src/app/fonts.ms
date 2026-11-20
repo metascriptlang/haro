@@ -1,6 +1,7 @@
 import { resourcePath } from "../../../ion/src/index";
 import { FontStyle, registerFace } from "../../../void/src/void2d/font";
 import { Faces } from "../config/fonts";
+import { registerChromeFont } from "./components/ui/chromeText";
 
 const ASSETS = resourcePath() == "" ? "assets" : `${resourcePath().replaceAll("\\", "/")}/assets`;
 const FONT_REGULAR = `${ASSETS}/JetBrainsMonoNL-Regular.ttf`;
@@ -54,6 +55,7 @@ function registerFamily(this faces: Faces): string {
 }
 
 export function registerFallbacks(): void {
+	registerChromeFont(ASSETS);
 	fallbackFamilies.push(BUILT_IN.registerFamily());
 	for (const face of fallbackFaces()) {
 		registerFace(face.path, face.family, 400, FontStyle.Normal);

@@ -359,7 +359,25 @@ export function useEffects(this c: CursorModel, effects: CursorEffects): void {
 	c.restartBlink();
 }
 
+let blurred: CursorModel | null = null;
+
+function shown(this c: CursorModel): boolean {
+	return c.at !== null && c.look.visible;
+}
+
+function arriveFrom(this c: CursorModel, other: CursorModel): void {
+	if (!c.shown() || !other.shown() || !c.trail.placed) { return; }
+	const own = c.trail.destination;
+	const from = other.trail.destination;
+	c.trail.moveTo(from.x, from.y);
+	const _moving = c.trail.rest(c.look.shape, c.cursorWidth(), c.metrics.rowHeight());
+	c.trail.moveTo(own.x, own.y);
+}
+
 export function focusCursor(this c: CursorModel, focused: boolean): void {
+	const left = blurred;
+	blurred = focused ? null : c;
+	if (focused && left !== null && left !== c) { c.arriveFrom(left); }
 	c.focused = focused;
 	c.restartBlink();
 }
@@ -534,6 +552,35 @@ test "showing a cursor that has not moved, changed look or tint arms no frame on
 	c.tint = { r: 0, g: 0, b: 255 };
 	c.showCursor({ x: 4, y: 2, wide: false }, look);
 	assert c.frame !== null;
+}
+
+test "a cursor that gains the focus travels there from the cursor that lost it, and stays put when the focus returns to it" {
+	const look: CursorLook = { visible: true, shape: CursorShape.Block, blinking: false };
+	const a = cursorFor(look);
+	const b = cursorFor(look);
+	b.at = { x: 33, y: 12, wide: false };
+	a.trail.moveTo(34, 44);
+	b.trail.moveTo(334, 244);
+	while (a.trail.animate(1.0 / 60, CursorShape.Block, 10, 20)) {}
+	while (b.trail.animate(1.0 / 60, CursorShape.Block, 10, 20)) {}
+	b.focusCursor(false);
+	b.settle();
+	a.focusCursor(false);
+	a.focusCursor(true);
+	assert a.trail.resting();
+	a.focusCursor(false);
+	b.focusCursor(true);
+	assert !b.trail.resting();
+	const first = b.trail.shownCorners()[0];
+	assert first.x == 34 && first.y == 44;
+	assert b.trail.destination.x == 334 && b.trail.destination.y == 244;
+	b.settle();
+	assert b.trail.resting();
+	const landed = b.trail.shownCorners()[0];
+	assert landed.x == 334 && landed.y == 244;
+	a.settle();
+	a.stopBlink();
+	b.stopBlink();
 }
 
 test "a step at rest leaves the drawing and the dust alone, and clears them once when they empty" {

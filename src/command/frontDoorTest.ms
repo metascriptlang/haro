@@ -1,4 +1,5 @@
 import { commandHelp } from "./cli";
+import { AppCommandKind } from "./command";
 import { ToolInvocation, ToolKind, parseTool, toolHelp } from "./frontDoor";
 
 function parsedTool(args: string[]): ToolInvocation {
@@ -16,6 +17,46 @@ test "parseTool recognizes each top level help spelling" {
 
 test "parseTool recognizes commands without arguments" {
 	assert parsedTool(["commands"]).kind == ToolKind.Commands;
+}
+
+test "parseTool routes running window commands and status before startup" {
+	assert parsedTool(["do", "new_tab"]).kind.toString() == "Do";
+	assert parsedTool(["status"]).kind.toString() == "Status";
+}
+
+test "running window tools preserve typed commands and an explicit process ID" {
+	const tool = parsedTool([
+		"do", "--window", "42", "focus_pane", "3", "2",
+	]);
+	assert tool.kind == ToolKind.Do;
+	if (tool.kind == ToolKind.Do) {
+		assert tool.window == 42;
+		assert tool.command.kind == AppCommandKind.FocusPane;
+		if (tool.command.kind == AppCommandKind.FocusPane) {
+			assert (tool.command.pane.host as int32) == 3 &&
+				(tool.command.pane.pane as int32) == 2;
+		}
+	}
+	const status = parsedTool(["status", "--window", "2147483647"]);
+	assert status.kind == ToolKind.Status;
+	if (status.kind == ToolKind.Status) { assert status.window == 2147483647; }
+	for (const name of ["do", "status"]) {
+		assert parsedTool([name, "--help"]).kind == ToolKind.Help;
+	}
+}
+
+test "running window tools reject bad process selectors and extra arguments" {
+	for (const name of ["do", "status"]) {
+		for (const pid of ["", "0", "-1", "2147483648", "2.5", "x", "--help"]) {
+			assert !parseTool([name, "--window", pid]).ok, pid;
+		}
+		assert !parseTool([name, "--window"]).ok;
+	}
+	for (const args of [
+		["do"], ["do", "--window", "2"], ["status", "extra"],
+		["status", "--window", "2", "extra"], ["status", "--config", "x"],
+		["do", "--window", "2", "--window", "3", "new_tab"],
+	]) { assert !parseTool(args).ok; }
 }
 
 test "parseTool recognizes check with the default config" {
@@ -139,13 +180,13 @@ test "parseTool does not route window flag values or later words as tools" {
 }
 
 test "parseTool rejects unknown bare first words and unimplemented tools" {
-	for (const name of ["do", "status", "shot", "unknown", "Check", ""]) {
+	for (const name of ["shot", "unknown", "Check", ""]) {
 		for (const args of [[name], [name, "--config", "config.ms"]]) {
 			const result = parseTool(args);
 			assert !result.ok;
 			if (!result.ok) {
 				assert result.error.includes(`Unknown tool "${name}"`);
-				assert result.error.includes("help, commands, or check");
+				assert result.error.includes("see haro --help");
 			}
 		}
 	}
@@ -163,9 +204,9 @@ test "toolHelp describes only implemented tools and current check scope" {
 	assert help.includes("normal settings are validated");
 	assert help.includes("not cached or last-good config");
 	assert help.includes("omission uses the default");
-	for (const name of ["do", "status", "shot"]) {
-		assert !help.includes(`haro ${name}`);
-	}
+	assert help.includes("haro do [--window PID] COMMAND [ARGUMENTS]");
+	assert help.includes("haro status [--window PID]");
+	assert !help.includes("haro shot");
 }
 
 test "toolHelp reuses the complete existing window command catalog once" {

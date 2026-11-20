@@ -1,7 +1,7 @@
 import { Action } from "../input/bindings";
 import { Axis, PaneId } from "../workspace/tree";
 import { Direction } from "../workspace/workspace";
-import { HostId, HostPane, HostTab } from "../workspace/hosted";
+import { HostId, HostPane, HostSession, HostTab } from "../workspace/hosted";
 
 export enum FontChange {
 	Increase,
@@ -42,11 +42,18 @@ export enum AppCommandKind {
 	CloseWindow,
 	OpenConfig,
 	ReloadConfig,
+	NewSession,
+	SelectSession,
+	RenameSession,
+	CloseTabAt,
+	BeginTabRename,
+	SetTabTitle,
+	CancelTabRename,
 }
 
 export struct AppCommand = match (kind: AppCommandKind) {
 	AppCommandKind.FontSize => { change: FontChange },
-	AppCommandKind.SplitPane => { axis: Axis },
+	AppCommandKind.SplitPane => { axis: Axis, before: boolean },
 	AppCommandKind.ClosePane => { pane: HostPane | null },
 	AppCommandKind.FocusPane => { pane: HostPane },
 	AppCommandKind.FocusDirection => { direction: Direction },
@@ -77,6 +84,13 @@ export struct AppCommand = match (kind: AppCommandKind) {
 	AppCommandKind.CloseWindow => {},
 	AppCommandKind.OpenConfig => {},
 	AppCommandKind.ReloadConfig => {},
+	AppCommandKind.NewSession => { host: HostId | null, name: string | null },
+	AppCommandKind.SelectSession => { session: HostSession },
+	AppCommandKind.RenameSession => { session: HostSession, name: string },
+	AppCommandKind.CloseTabAt => { tab: HostTab },
+	AppCommandKind.BeginTabRename => { tab: HostTab },
+	AppCommandKind.SetTabTitle => { tab: HostTab, title: string | null },
+	AppCommandKind.CancelTabRename => {},
 };
 
 export function commandOf(action: Action): AppCommand | null {
@@ -87,8 +101,10 @@ export function commandOf(action: Action): AppCommand | null {
 		Action.IncreaseFontSize => { return { kind: AppCommandKind.FontSize, change: FontChange.Increase }; },
 		Action.DecreaseFontSize => { return { kind: AppCommandKind.FontSize, change: FontChange.Decrease }; },
 		Action.ResetFontSize => { return { kind: AppCommandKind.FontSize, change: FontChange.Reset }; },
-		Action.SplitRight => { return { kind: AppCommandKind.SplitPane, axis: Axis.SideBySide }; },
-		Action.SplitDown => { return { kind: AppCommandKind.SplitPane, axis: Axis.Stacked }; },
+		Action.SplitRight => { return { kind: AppCommandKind.SplitPane, axis: Axis.SideBySide, before: false }; },
+		Action.SplitDown => { return { kind: AppCommandKind.SplitPane, axis: Axis.Stacked, before: false }; },
+		Action.SplitLeft => { return { kind: AppCommandKind.SplitPane, axis: Axis.SideBySide, before: true }; },
+		Action.SplitUp => { return { kind: AppCommandKind.SplitPane, axis: Axis.Stacked, before: true }; },
 		Action.ClosePane => { return { kind: AppCommandKind.ClosePane, pane: null }; },
 		Action.FocusPaneLeft => { return { kind: AppCommandKind.FocusDirection, direction: Direction.Left }; },
 		Action.FocusPaneRight => { return { kind: AppCommandKind.FocusDirection, direction: Direction.Right }; },

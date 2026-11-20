@@ -1,6 +1,6 @@
 import { actionNamed, actionNames } from "../input/bindings";
 import { HostId } from "../workspace/hosted";
-import { Axis, PaneId, TabId } from "../workspace/tree";
+import { Axis, PaneId, SessionId, TabId } from "../workspace/tree";
 import { Direction } from "../workspace/workspace";
 import { AppCommand, AppCommandKind, FontChange, commandOf } from "./command";
 import { commandHelp, parseDo } from "./cli";
@@ -58,7 +58,16 @@ test "parseDo preserves split axes and directional payloads" {
 		assert right.axis == Axis.SideBySide;
 	}
 	if (down.kind == AppCommandKind.SplitPane) {
-		assert down.axis == Axis.Stacked;
+		assert down.axis == Axis.Stacked && !down.before;
+	}
+	const left = parsed(["split_left"]);
+	const up = parsed(["split_up"]);
+	assert left.kind == AppCommandKind.SplitPane && up.kind == AppCommandKind.SplitPane;
+	if (left.kind == AppCommandKind.SplitPane) {
+		assert left.axis == Axis.SideBySide && left.before;
+	}
+	if (up.kind == AppCommandKind.SplitPane) {
+		assert up.axis == Axis.Stacked && up.before;
 	}
 	const suffixes = ["left", "right", "up", "down"];
 	const directions = [
@@ -278,6 +287,48 @@ test "parseDo refuses axes other than their exact catalog spellings" {
 	}
 }
 
+test "Session commands preserve machine ids and names" {
+	const automatic = parsed(["new_session"]);
+	assert automatic.kind == AppCommandKind.NewSession;
+	if (automatic.kind == AppCommandKind.NewSession) {
+		assert automatic.host === null && automatic.name === null;
+	}
+	const created = parsed(["new_session", "3"]);
+	assert created.kind == AppCommandKind.NewSession;
+	if (created.kind == AppCommandKind.NewSession) {
+		const host = created.host;
+		assert host !== null;
+		if (host !== null) { assert host == (3 as HostId); }
+	}
+	const selected = parsed(["select_session", "0", "7"]);
+	assert selected.kind == AppCommandKind.SelectSession;
+	if (selected.kind == AppCommandKind.SelectSession) {
+		assert selected.session.host == (0 as HostId);
+		assert selected.session.session == (7 as SessionId);
+	}
+	const renamed = parsed(["rename_session", "3", "2", "Build café"]);
+	assert renamed.kind == AppCommandKind.RenameSession;
+	if (renamed.kind == AppCommandKind.RenameSession) {
+		assert renamed.session.host == (3 as HostId);
+		assert renamed.session.session == (2 as SessionId);
+		assert renamed.name == "Build café";
+	}
+}
+
+test "Session command domains and names are strict" {
+	for (const args of [
+		["new_session", "-1"],
+		["select_session", "0", "0"],
+		["select_session", "0", "2147483648"],
+		["select_session", "0", "3.0"],
+		["rename_session", "0", "1"],
+		["rename_session", "0", "1", " "],
+		["rename_session", "0", "1", "ok", "extra"],
+	]) {
+		assert !parseDo(args).ok;
+	}
+}
+
 test "commandHelp lists only parseable forms and describes numeric domains" {
 	const help = commandHelp();
 	assert help.includes("  new_tab [HOST]\n");
@@ -286,7 +337,10 @@ test "commandHelp lists only parseable forms and describes numeric domains" {
 	assert help.includes("  select_tab HOST TAB\n");
 	assert help.includes("  move_divider HOST PANE side_by_side|stacked BY\n");
 	assert help.includes("HOST: decimal digits, 0..2147483647.");
-	assert help.includes("PANE and TAB: decimal digits, 1..2147483647.");
+	assert help.includes("PANE, TAB and SESSION: decimal digits, 1..2147483647.");
+	assert help.includes("  new_session [HOST]\n");
+	assert help.includes("  select_session HOST SESSION\n");
+	assert help.includes("  rename_session HOST SESSION NAME\n");
 	assert help.includes("-2147483648..2147483647");
 	assert help.includes("Leading zeroes are accepted.");
 	assert help.includes("targets remain unspecified.");
@@ -306,6 +360,8 @@ test "commandHelp lists only parseable forms and describes numeric domains" {
 				"HOST" => "7",
 				"PANE" => "11",
 				"TAB" => "13",
+				"SESSION" => "17",
+				"NAME" => "build session",
 				"side_by_side|stacked" => "stacked",
 				"BY" => "-2",
 				_ => "",

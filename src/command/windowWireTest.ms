@@ -1,4 +1,4 @@
-import { Axis, PaneId, TabId } from "../workspace/tree";
+import { Axis, PaneId, SessionId, TabId } from "../workspace/tree";
 import { HostId } from "../workspace/hosted";
 import { AppCommand, AppCommandKind } from "./command";
 import {
@@ -16,6 +16,15 @@ test "the window wire preserves real nullable distinct and nested commands" {
 	const commands: AppCommand[] = [
 		{ kind: AppCommandKind.NewTab, host: null },
 		{ kind: AppCommandKind.NewTab, host: 3 as HostId },
+		{ kind: AppCommandKind.CloseTab },
+		{ kind: AppCommandKind.CloseTabAt,
+			tab: { host: 3 as HostId, tab: 11 as TabId } },
+		{ kind: AppCommandKind.NewSession, host: null, name: null },
+		{ kind: AppCommandKind.NewSession, host: 3 as HostId, name: "Build café" },
+		{ kind: AppCommandKind.SelectSession,
+			session: { host: 3 as HostId, session: 2 as SessionId } },
+		{ kind: AppCommandKind.RenameSession,
+			session: { host: 3 as HostId, session: 2 as SessionId }, name: "Build" },
 		{ kind: AppCommandKind.ChooseHost, host: 7 as HostId },
 		{ kind: AppCommandKind.ClosePane, pane: null },
 		{
@@ -60,6 +69,20 @@ test "window requests refuse invalid shapes and identifier domains" {
 		'{"kind":"Run","command":{"kind":"GotoTab","index":-1}}',
 	]) {
 		assert !readWindowRequest(text).ok, text;
+	}
+}
+
+test "Session request ids and names are checked without defaults" {
+	for (const command of [
+		'{"kind":"NewSession","host":null}',
+		'{"kind":"NewSession","host":-1,"name":null}',
+		'{"kind":"NewSession","host":null,"name":" "}',
+		'{"kind":"SelectSession","session":{"host":0,"session":0}}',
+		'{"kind":"SelectSession","session":{"host":-1,"session":1}}',
+		'{"kind":"RenameSession","session":{"host":0,"session":1},"name":""}',
+		'{"kind":"RenameSession","session":{"host":0,"session":2147483648},"name":"x"}',
+	]) {
+		assert !readWindowRequest('{"kind":"Run","command":' + command + '}').ok, command;
 	}
 }
 

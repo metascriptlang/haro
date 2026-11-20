@@ -19,7 +19,7 @@ function snapshot(): WindowStatus {
 		frame: {
 			host: 0 as HostId,
 			layout: {
-				cols: 80, rows: 24, divider: 1, focused: 0 as PaneId,
+				cols: 80, rows: 24, divider: { cols: 1, rows: 1 }, focused: 0 as PaneId,
 				panes: [], lines: [], segments: [], titles: [],
 			},
 			look: { ...DEFAULT_FRAME_LOOK, gapPixels: 1.25 }, inset: 0.5,

@@ -1,4 +1,4 @@
-import { PaneId, TabId } from "./tree";
+import { PaneId, SessionId, TabId } from "./tree";
 
 export type HostId = distinct int32;
 @delegate export function `==`(this a: HostId, b: HostId): boolean;
@@ -13,8 +13,17 @@ export struct HostTab {
 	tab: TabId;
 }
 
+export struct HostSession {
+	host: HostId;
+	session: SessionId;
+}
+
 export function `==`(this a: HostPane, b: HostPane): boolean {
 	return a.host == b.host && a.pane == b.pane;
+}
+
+export function `==`(this a: HostSession, b: HostSession): boolean {
+	return a.host == b.host && a.session == b.session;
 }
 
 export function `==`(this a: HostTab, b: HostTab): boolean {

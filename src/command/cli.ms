@@ -1,6 +1,6 @@
 import { actionNamed, actionNames } from "../input/bindings";
 import { HostId } from "../workspace/hosted";
-import { Axis, PaneId, TabId } from "../workspace/tree";
+import { Axis, PaneId, SessionId, TabId } from "../workspace/tree";
 import { AppCommand, AppCommandKind, commandOf } from "./command";
 
 enum Parameter {
@@ -9,6 +9,8 @@ enum Parameter {
 	Tab,
 	Axis,
 	By,
+	Session,
+	Name,
 }
 
 struct CommandForm {
@@ -22,6 +24,24 @@ const SIDE_BY_SIDE = "side_by_side";
 const STACKED = "stacked";
 
 const FORMS: Readonly<Vec<CommandForm>> = [
+	{
+		name: "new_session",
+		kind: AppCommandKind.NewSession,
+		parameters: [Parameter.Host],
+		optional: true,
+	},
+	{
+		name: "select_session",
+		kind: AppCommandKind.SelectSession,
+		parameters: [Parameter.Host, Parameter.Session],
+		optional: false,
+	},
+	{
+		name: "rename_session",
+		kind: AppCommandKind.RenameSession,
+		parameters: [Parameter.Host, Parameter.Session, Parameter.Name],
+		optional: false,
+	},
 	{
 		name: "new_tab",
 		kind: AppCommandKind.NewTab,
@@ -66,6 +86,8 @@ function parameterName(parameter: Parameter): string {
 		Parameter.Tab => "TAB",
 		Parameter.Axis => `${SIDE_BY_SIDE}|${STACKED}`,
 		Parameter.By => "BY",
+		Parameter.Session => "SESSION",
+		Parameter.Name => "NAME",
 	};
 }
 
@@ -83,6 +105,9 @@ function usage(form: Readonly<CommandForm>): string {
 }
 
 function namedCommand(name: string): AppCommand | null {
+	if (name == "new_session") {
+		return { kind: AppCommandKind.NewSession, host: null, name: null };
+	}
 	const action = actionNamed(name);
 	return action === null ? null : commandOf(action);
 }
@@ -129,6 +154,8 @@ export function parseDo(args: string[]): Result<AppCommand, string> {
 	let host: int32 = 0;
 	let pane: int32 = 0;
 	let tab: int32 = 0;
+	let session: int32 = 0;
+	let sessionName = "";
 	let axis = Axis.SideBySide;
 	let by: int32 = 0;
 	for (let i: int32 = 0; i < form.parameters.length; i++) {
@@ -140,6 +167,11 @@ export function parseDo(args: string[]): Result<AppCommand, string> {
 			else { return Result.err(`Expected ${parameterName(parameter)}`); }
 			continue;
 		}
+		if (parameter == Parameter.Name) {
+			if (token.trim() == "") { return Result.err("Expected a session name"); }
+			sessionName = token;
+			continue;
+		}
 		const parsed = decimal(token, parameter);
 		if (!parsed.ok) { return Result.err(parsed.error); }
 		match (parameter) {
@@ -147,10 +179,23 @@ export function parseDo(args: string[]): Result<AppCommand, string> {
 			Parameter.Pane => { pane = parsed.value; },
 			Parameter.Tab => { tab = parsed.value; },
 			Parameter.By => { by = parsed.value; },
-			Parameter.Axis => {},
+			Parameter.Session => { session = parsed.value; },
+			Parameter.Axis | Parameter.Name => {},
 		}
 	}
 	return match (form.kind) {
+		AppCommandKind.NewSession => Result.ok({
+			kind: AppCommandKind.NewSession, host: host as HostId, name: null,
+		}),
+		AppCommandKind.SelectSession => Result.ok({
+			kind: AppCommandKind.SelectSession,
+			session: { host: host as HostId, session: session as SessionId },
+		}),
+		AppCommandKind.RenameSession => Result.ok({
+			kind: AppCommandKind.RenameSession,
+			session: { host: host as HostId, session: session as SessionId },
+			name: sessionName,
+		}),
 		AppCommandKind.NewTab => Result.ok({
 			kind: AppCommandKind.NewTab,
 			host: host as HostId,
@@ -188,9 +233,10 @@ export function commandHelp(): string {
 		}
 	}
 	help += "HOST: decimal digits, 0..2147483647.\n";
-	help += "PANE and TAB: decimal digits, 1..2147483647.\n";
+	help += "PANE, TAB and SESSION: decimal digits, 1..2147483647.\n";
+	help += "NAME: one nonempty argument (quote names containing spaces).\n";
 	help += "BY: decimal digits with optional + or -, -2147483648..2147483647.\n";
 	help += "Leading zeroes are accepted. Brackets mark optional arguments.\n";
-	help += "Omitted new_tab and close_pane targets remain unspecified.\n";
+	help += "Omitted new_session, new_tab and close_pane targets remain unspecified.\n";
 	return help;
 }

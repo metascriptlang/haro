@@ -22,6 +22,8 @@ export interface Keybind {
 		| "reload_config"
 		| "split_right"
 		| "split_down"
+		| "split_left"
+		| "split_up"
 		| "close_pane"
 		| "focus_pane_left"
 		| "focus_pane_right"

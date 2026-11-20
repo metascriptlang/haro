@@ -140,14 +140,28 @@ export function readWindowRequest(text: string): Result<WindowRequest, string> {
 				return Result.err("invalid host or pane identifier");
 			}
 		},
-		AppCommandKind.SelectTab => {
+		AppCommandKind.SelectTab | AppCommandKind.CloseTabAt |
+		AppCommandKind.BeginTabRename | AppCommandKind.SetTabTitle => {
 			if ((c.tab.host as int32) < 0 || (c.tab.tab as int32) < 1) {
 				return Result.err("invalid host or tab identifier");
 			}
 		},
-		AppCommandKind.NewTab => {
+		AppCommandKind.NewTab | AppCommandKind.NewSession => {
 			if (c.host !== null && (c.host as int32) < 0) {
 				return Result.err("invalid host identifier");
+			}
+			if (c.kind == AppCommandKind.NewSession &&
+				c.name !== null && c.name.trim() == "") {
+				return Result.err("empty session name");
+			}
+		},
+		AppCommandKind.SelectSession | AppCommandKind.RenameSession => {
+			if ((c.session.host as int32) < 0 ||
+				(c.session.session as int32) < 1) {
+				return Result.err("invalid host or session identifier");
+			}
+			if (c.kind == AppCommandKind.RenameSession && c.name.trim() == "") {
+				return Result.err("empty session name");
 			}
 		},
 		AppCommandKind.ChooseHost => {

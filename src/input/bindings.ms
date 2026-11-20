@@ -22,6 +22,8 @@ export enum Action {
 	ReloadConfig,
 	SplitRight,
 	SplitDown,
+	SplitLeft,
+	SplitUp,
 	ClosePane,
 	FocusPaneLeft,
 	FocusPaneRight,
@@ -105,6 +107,14 @@ when (macos) {
 	const WORKSPACE: Readonly<Vec<Binding>> = [
 		{ code: "KeyD", mods: SUPER, action: Action.SplitRight, screen: Screen.Any },
 		{ code: "KeyD", mods: SUPER | SHIFT, action: Action.SplitDown, screen: Screen.Any },
+		{ code: "KeyH", mods: SUPER | SHIFT, action: Action.SplitLeft, screen: Screen.Any },
+		{ code: "KeyJ", mods: SUPER | SHIFT, action: Action.SplitDown, screen: Screen.Any },
+		{ code: "KeyK", mods: SUPER | SHIFT, action: Action.SplitUp, screen: Screen.Any },
+		{ code: "KeyL", mods: SUPER | SHIFT, action: Action.SplitRight, screen: Screen.Any },
+		{ code: "KeyH", mods: CTRL, action: Action.FocusPaneLeft, screen: Screen.Any },
+		{ code: "KeyJ", mods: CTRL, action: Action.FocusPaneDown, screen: Screen.Any },
+		{ code: "KeyK", mods: CTRL, action: Action.FocusPaneUp, screen: Screen.Any },
+		{ code: "KeyL", mods: CTRL, action: Action.FocusPaneRight, screen: Screen.Any },
 		{ code: "KeyW", mods: SUPER, action: Action.ClosePane, screen: Screen.Any },
 		{ code: "BracketLeft", mods: SUPER, action: Action.FocusPanePrevious, screen: Screen.Any },
 		{ code: "BracketRight", mods: SUPER, action: Action.FocusPaneNext, screen: Screen.Any },
@@ -214,6 +224,8 @@ const NAMED: Vec<Named> = [
 	{ name: "reload_config", action: Action.ReloadConfig },
 	{ name: "split_right", action: Action.SplitRight },
 	{ name: "split_down", action: Action.SplitDown },
+	{ name: "split_left", action: Action.SplitLeft },
+	{ name: "split_up", action: Action.SplitUp },
 	{ name: "close_pane", action: Action.ClosePane },
 	{ name: "focus_pane_left", action: Action.FocusPaneLeft },
 	{ name: "focus_pane_right", action: Action.FocusPaneRight },
@@ -544,6 +556,14 @@ test "the split, pane and tab keys take cmd on macos and ctrl with shift, alt or
 	when (macos) {
 		assert resolve("KeyD", SUPER, false) == Action.SplitRight;
 		assert resolve("KeyD", SUPER | SHIFT, false) == Action.SplitDown;
+		assert resolve("KeyH", SUPER | SHIFT, false) == Action.SplitLeft;
+		assert resolve("KeyJ", SUPER | SHIFT, false) == Action.SplitDown;
+		assert resolve("KeyK", SUPER | SHIFT, false) == Action.SplitUp;
+		assert resolve("KeyL", SUPER | SHIFT, false) == Action.SplitRight;
+		assert resolve("KeyH", CTRL, false) == Action.FocusPaneLeft;
+		assert resolve("KeyJ", CTRL, false) == Action.FocusPaneDown;
+		assert resolve("KeyK", CTRL, false) == Action.FocusPaneUp;
+		assert resolve("KeyL", CTRL, false) == Action.FocusPaneRight;
 		assert resolve("KeyW", SUPER, false) == Action.ClosePane;
 		assert resolve("KeyW", SUPER | ALT, false) == Action.CloseTab;
 		assert resolve("BracketLeft", SUPER, false) == Action.FocusPanePrevious;
@@ -606,7 +626,7 @@ test "the pane keys leave the earlier scroll and prompt keys where they were" {
 }
 
 test "every workspace action has a name a keybind can give, and no default moves or renames a tab or adds a host" {
-	const names = ["split_right", "split_down", "close_pane", "focus_pane_left", "focus_pane_right",
+	const names = ["split_right", "split_down", "split_left", "split_up", "close_pane", "focus_pane_left", "focus_pane_right",
 		"focus_pane_up", "focus_pane_down", "focus_pane_previous", "focus_pane_next",
 		"resize_pane_left", "resize_pane_right", "resize_pane_up", "resize_pane_down",
 		"toggle_pane_zoom", "new_tab", "close_tab", "previous_tab", "next_tab", "goto_tab_1",

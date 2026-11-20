@@ -611,6 +611,11 @@ export function busy(this t: Term): boolean {
 	return s.pty.busy();
 }
 
+export function foreground(this t: Term): string[] {
+	const s = t.session;
+	return s === null ? [] : s.pty.foreground();
+}
+
 export const ABNORMAL_EXIT_MS: float64 = 250;
 
 export function exitedAbnormally(this t: Term): boolean {

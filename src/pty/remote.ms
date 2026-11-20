@@ -90,6 +90,7 @@ export function asPty(this r: RemotePty): Pty {
 		exitSignal: (): int32 => { return 0; },
 		close: (): void => { r.closed = true; },
 		busy: (): boolean => { return true; },
+		foreground: (): string[] => { return []; },
 		ownsScreen: false,
 		takesReplies: false,
 	};

@@ -22,6 +22,7 @@ export interface Pty {
 	exitSignal: () => int32;
 	close: () => void;
 	busy: () => boolean;
+	foreground: () => string[];
 	ownsScreen: boolean;
 	takesReplies: boolean;
 }

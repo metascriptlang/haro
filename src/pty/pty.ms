@@ -44,10 +44,31 @@ when (windows) {
 	@include("termios.h");
 
 	extern function tcgetpgrp(fd: int32): int32;
+	import { readFileBytes } from "std/fs";
 	extern struct Termios from "struct termios" { c_lflag: uint64; }
 	extern function tcgetattr(fd: int32, ref modes: Termios): int32;
 	extern const ECHO: uint64 from "ECHO";
 	extern const ICANON: uint64 from "ICANON";
+}
+
+when (macos) {
+	@include("sys/sysctl.h");
+
+	extern function sysctl(
+		name: Ptr<int32>,
+		count: uint32,
+		into: Ptr<void>,
+		size: Ptr<void>,
+		input: Ptr<void> | null,
+		inputSize: uint64,
+	): int32;
+	extern const CTL_KERN: int32 from "CTL_KERN";
+	extern const KERN_ARGMAX: int32 from "KERN_ARGMAX";
+	extern const KERN_PROCARGS2: int32 from "KERN_PROCARGS2";
+
+	@include("libproc.h");
+
+	extern function proc_name(pid: int32, into: Ptr<void>, size: uint32): int32;
 }
 
 export struct NativePty { id: int32; }
@@ -278,6 +299,127 @@ export function busy(this p: NativePty): boolean {
 	}
 }
 
+function littleEndian(bytes: Readonly<Span<uint8>>): int32 {
+	return (bytes[0] as int32) | (bytes[1] as int32) << 8 |
+		(bytes[2] as int32) << 16 | (bytes[3] as int32) << 24;
+}
+
+export function procArgs(bytes: Readonly<Span<uint8>>): string[] {
+	if (bytes.length < 4) { return []; }
+	const count = littleEndian(bytes);
+	let at: int32 = 4;
+	while (at < bytes.length && bytes[at] != 0) { at += 1; }
+	while (at < bytes.length && bytes[at] == 0) { at += 1; }
+	return nulSeparated(bytes[at..bytes.length], count);
+}
+
+export function nulSeparated(
+	bytes: Readonly<Span<uint8>>,
+	limit: int32,
+): string[] {
+	const words: string[] = [];
+	let from: int32 = 0;
+	for (let i: int32 = 0; i < bytes.length && words.length < limit; i++) {
+		if (bytes[i] != 0) { continue; }
+		words.push(bytes[from..i].asString());
+		from = i + 1;
+	}
+	if (from < bytes.length && words.length < limit) {
+		words.push(bytes[from..bytes.length].asString());
+	}
+	return words;
+}
+
+when (macos) {
+	function sysctlInto(mib: Span<int32>, into: Span<uint8>): int64 {
+		let size: uint64[1] = [into.length as uint64];
+		const failed = sysctl(mib as Ptr<int32>, mib.length as uint32,
+			into as Ptr<void>, size as Ptr<void>, null, 0);
+		return failed != 0 ? -1 : size[0] as int64;
+	}
+}
+
+function argvOf(pid: int32): string[] {
+	when (macos) {
+		let limit: int32[1] = [0];
+		let size: uint64[1] = [4];
+		let argmax: int32[2] = [CTL_KERN, KERN_ARGMAX];
+		if (sysctl(argmax as Ptr<int32>, 2, limit as Ptr<void>,
+			size as Ptr<void>, null, 0) != 0 || limit[0] <= 4) { return []; }
+		let args: Vec<uint8> = new Array(limit[0]);
+		let mib: int32[3] = [CTL_KERN, KERN_PROCARGS2, pid];
+		const n = sysctlInto(mib, args);
+		return n < 0 ? [] : procArgs(args[0..n as int32]);
+	} else when (linux) {
+		const read = readFileBytes(`/proc/${pid}/cmdline`);
+		if (!read.ok) { return []; }
+		const bytes: Vec<uint8> = [...read.value];
+		return nulSeparated(bytes, 0x7fffffff);
+	} else {
+		return [];
+	}
+}
+
+const PROCESS_NAME_BYTES: int32 = 256;
+
+function nameOf(pid: int32): string {
+	when (macos) {
+		let name: uint8[256] = [];
+		const n = proc_name(pid, name as Ptr<void>, PROCESS_NAME_BYTES as uint32);
+		return n <= 0 ? "" : name[0..n].asString();
+	} else when (linux) {
+		const read = readFileBytes(`/proc/${pid}/comm`);
+		return read.ok ? read.value.toString().trimEnd() : "";
+	} else {
+		return "";
+	}
+}
+
+const CONSOLE_HOSTS: string[] = ["conhost", "openconsole"];
+
+export function newestProgram(tree: string): string {
+	let newest = "";
+	for (const name of tree.split("\n")) {
+		const lower = name.toLowerCase();
+		const base = lower.endsWith(".exe") ? name.slice(0, name.length - 4) : name;
+		if (base != "" && !CONSOLE_HOSTS.includes(base.toLowerCase())) {
+			newest = base;
+		}
+	}
+	return newest;
+}
+
+export function foregroundGroup(this p: NativePty): int32 {
+	when (windows) {
+		return -1;
+	} else {
+		if (ptyExited(p.id) != 0) { return 0; }
+		return tcgetpgrp(ptyMaster(p.id));
+	}
+}
+
+export function foregroundName(this p: NativePty, group: int32): string {
+	when (windows) {
+		return "";
+	} else {
+		return group > 0 ? nameOf(group) : "";
+	}
+}
+
+export function foreground(this p: NativePty): string[] {
+	when (windows) {
+		if (ptyExited(p.id) != 0) { return []; }
+		let names: Vec<uint8> = new Array(PTY_TREE_NAMES_CAPACITY);
+		const n = ptyTreeNames(p.id, names);
+		if (n < 0) { return []; }
+		const newest = newestProgram(names[0..n].asString());
+		return newest == "" ? [] : [newest];
+	} else {
+		const group = p.foregroundGroup();
+		return group > 0 ? argvOf(group) : [];
+	}
+}
+
 export function readsUnseen(this p: NativePty): boolean {
 	when (windows) {
 		return false;
@@ -288,7 +430,13 @@ export function readsUnseen(this p: NativePty): boolean {
 	}
 }
 
+const WINDOWS_FOREGROUND_MS: float64 = 500;
+
 export function toPty(this p: NativePty): Pty {
+	let group: int32 = 0;
+	let name = "";
+	let argv: string[] = [];
+	let readAt: float64 = -WINDOWS_FOREGROUND_MS;
 	return {
 		wait: (timeoutMs: int32): Result<boolean, PtyError> => { return p.wait(timeoutMs); },
 		read: (buf: Span<uint8>): Result<int32, PtyError> => { return p.read(buf); },
@@ -305,6 +453,19 @@ export function toPty(this p: NativePty): Pty {
 		exitSignal: (): int32 => { return p.exitSignal(); },
 		close: (): void => { p.close(); },
 		busy: (): boolean => { return p.busy(); },
+		foreground: (): string[] => {
+			const now = p.foregroundGroup();
+			const named = p.foregroundName(now);
+			const stale = now < 0 &&
+				performance.now() - readAt >= WINDOWS_FOREGROUND_MS;
+			if (now != group || named != name || stale) {
+				group = now;
+				name = named;
+				readAt = performance.now();
+				argv = p.foreground();
+			}
+			return argv;
+		},
 		ownsScreen: true,
 		takesReplies: true,
 	};

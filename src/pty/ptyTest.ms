@@ -7,9 +7,13 @@ import {
 	exitCode,
 	envBlock,
 	exitSignal,
+	foreground,
 	jobRunning,
 	mergedEnv,
+	newestProgram,
+	nulSeparated,
 	open,
+	procArgs,
 	read,
 	readsUnseen,
 	resize,
@@ -104,6 +108,22 @@ test "the Windows default shell is the command interpreter named by ComSpec, cmd
 	assert comSpecCommand(["COMSPEC=D:\\Tools X\\shell.exe"] as Vec<string>) == "\"D:\\Tools X\\shell.exe\"";
 	assert comSpecCommand(["Path=x"] as Vec<string>) == "cmd.exe";
 	assert comSpecCommand(["ComSpec="] as Vec<string>) == "cmd.exe";
+}
+
+test "a process's arguments are read past its executable path and stop at argc" {
+	let bytes: Vec<uint8> = [2, 0, 0, 0];
+	for (const b of "/usr/bin/sleep\x00\x00\x00sleep\x003\x00PATH=/bin\x00".asBytes()) {
+		bytes.push(b);
+	}
+	assert procArgs(bytes).join(" ") == "sleep 3";
+	assert procArgs(bytes[0..2]).length == 0;
+	assert nulSeparated("a\x00b".asBytes(), 9).join(",") == "a,b";
+}
+
+test "a console tree's newest program is its last one that is not a console host" {
+	assert newestProgram("cmd.exe\nconhost.exe\nnode.exe\n") == "node";
+	assert newestProgram("pwsh.exe\nOpenConsole.exe\n") == "pwsh";
+	assert newestProgram("") == "";
 }
 
 test "a child's output reaches read and its exit ends the stream" {
@@ -355,6 +375,21 @@ when (!windows) {
 		assert withPty("sh -c 'set -m; sleep 2; read line'", (p: NativePty): void => {
 			assert p.becomesBusy(true, 5000);
 			assert p.becomesBusy(false, 5000);
+		});
+	}
+
+	test "the foreground command line is the job holding the terminal, then the shell again" {
+		assert withPty("sh -c 'set -m; sleep 2; read line'", (p: NativePty): void => {
+			assert p.becomesBusy(true, 5000);
+			const pty = p.toPty();
+			const start: float64 = performance.now();
+			while (pty.foreground().join(" ") != "sleep 2" &&
+				performance.now() - start < 5000) {}
+			assert pty.foreground().join(" ") == "sleep 2", pty.foreground().join(" ");
+			assert p.foreground().join(" ") == "sleep 2";
+			assert p.becomesBusy(false, 5000);
+			const shell = p.foreground();
+			assert shell.length > 0 && shell[0].endsWith("sh"), shell.join(" ");
 		});
 	}
 

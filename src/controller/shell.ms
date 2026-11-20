@@ -55,7 +55,10 @@ import {
 	wheel,
 	write,
 } from "./io";
-import { OpenPty, Tee, TermError, busy, fresh, openTerm, predictTyped, shownSeq } from "./term";
+import {
+	OpenPty, Tee, TermError, busy, foreground, fresh, openTerm, predictTyped,
+	shownSeq,
+} from "./term";
 import { heardOutput, hide, predict } from "./predict";
 
 export struct Snapshot {
@@ -264,6 +267,11 @@ export actor Shell {
 	busy(): boolean {
 		const io = this.io;
 		return io !== null && io.term.busy();
+	}
+
+	foreground(): string[] {
+		const io = this.io;
+		return io === null || !io.term.alive ? [] : [...io.term.foreground()];
 	}
 
 	startedIn(): string { return this.initialDirectory; }

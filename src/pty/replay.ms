@@ -40,6 +40,7 @@ export function toPty(this r: Replay): Pty {
 		exitSignal: (): int32 => { return 0; },
 		close: (): void => { closed = true; },
 		busy: (): boolean => { return false; },
+		foreground: (): string[] => { return []; },
 		ownsScreen: false,
 		takesReplies: true,
 	};

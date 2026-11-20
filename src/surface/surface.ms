@@ -39,7 +39,7 @@ export { ClosePrompt, HostAsk, HostChoice, HostDialogView, NoticeView, TabRename
 export { Button } from "../app/components/ui/button";
 export { ModalLayer } from "../app/components/layout/modalLayer";
 export {
-	CHROME_BACKGROUND, CHROME_PANEL, CHROME_BORDER, CHROME_SELECTED,
+	CHROME_BACKGROUND, CHROME_PANEL, CHROME_BORDER, CHROME_HAIRLINE, CHROME_SELECTED,
 	CHROME_FOREGROUND, CHROME_MUTED, CHROME_STRONG, CHROME_ALERT, CHROME_BUSY, CHROME_DONE, CHROME_IDLE,
 	CHROME_LIVE,
 	BODY_STYLE, ButtonLook, CARD_RADIUS, DIALOG_BORDER, DIALOG_CARD, DIALOG_GAP,

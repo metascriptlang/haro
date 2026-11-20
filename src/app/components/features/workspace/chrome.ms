@@ -11,7 +11,7 @@ import {
 	HaroSurface, HostId,
 	HostTab, ICON_BRANCH, ICON_CLOSE, ICON_MONITOR, ICON_PANEL_LEFT, ICON_PLUS,
 	ICON_SETTINGS, ICON_TERMINAL, SidebarAgent, SidebarHost, SidebarPane,
-	SidebarSession, SidebarTab, TabId, TabMark, CHROME_ALERT, CHROME_BORDER, CHROME_IDLE,
+	SidebarSession, SidebarTab, TabId, TabMark, CHROME_ALERT, CHROME_BORDER, CHROME_IDLE, CHROME_HAIRLINE,
 	CHROME_SELECTED, CHROME_FOREGROUND, CHROME_MUTED, ProgramState, counted,
 	machineName,
 	SIDEBAR_RAIL_WIDTH, sidebarPixels, sidebarRailed,
@@ -19,7 +19,9 @@ import {
 
 const EDGE: float64 = 14;
 export const PANE_MARGIN: float64 = 6;
-const TAB_HEIGHT: float64 = 24;
+const TAB_PADDING: float64 = 4;
+const TAB_HEIGHT: float64 = 20 + 2 * TAB_PADDING;
+export const TAB_RADIUS: float64 = 7;
 const TOP_BAR_HEIGHT: float64 = TAB_HEIGHT + PANE_MARGIN;
 const ICON_COLUMN: float64 = 16;
 const ICON_GAP: float64 = 8;
@@ -150,9 +152,9 @@ export function TabBar(props: { haro: HaroSurface }): NeonNode {
 		<View style={{
 			flexDirection: "row", alignItems: "center", flexShrink: 0,
 			height: TAB_HEIGHT, maxWidth: 200, marginRight: 2,
-			paddingLeft: 8, paddingRight: item().active ? 2 : 10, borderRadius: CARD_RADIUS,
-			borderWidth: 1,
-			borderColor: item().active ? CHROME_BORDER : h.theme().background,
+			paddingTop: TAB_PADDING, paddingBottom: TAB_PADDING,
+			paddingLeft: 8 + TAB_PADDING, paddingRight: (item().active ? 2 : 10) + TAB_PADDING,
+			borderRadius: TAB_RADIUS, borderWidth: 1, borderColor: CHROME_HAIRLINE,
 			backgroundColor: item().active ? CHROME_SELECTED : h.theme().background,
 		}}
 			onPointerDown={(e: NeonEvent): void => {

@@ -11,11 +11,11 @@ import {
 } from "../../../../../../neon/src/render/host";
 import {
 	AppCommand, AppCommandKind, HaroSurface, HostId, TabRenameView, SidebarAgent, SidebarHost,
-	SidebarTab, TabId, CARD_RADIUS, CHROME_ALERT, CHROME_DONE, CHROME_IDLE, CHROME_SELECTED, ProgramNeed, SPINNER_FRAMES, StateMark,
+	SidebarTab, TabId, CARD_RADIUS, CHROME_ALERT, CHROME_DONE, CHROME_IDLE, CHROME_HAIRLINE, CHROME_SELECTED, ProgramNeed, SPINNER_FRAMES, StateMark,
 	ProgramState,
 } from "../../../../surface/surface";
 import { eventNodes, mockSurface } from "../../../surfaceTestSupport";
-import { StatusBar, TabBar } from "./chrome";
+import { StatusBar, TAB_RADIUS, TabBar } from "./chrome";
 import { createVoidHostWith } from "../../../../../../neon/src/platform/void/host";
 import { Scene2D } from "../../../../../../void/src/void2d/node";
 import { create } from "../../../../../../void/src/void2d/scene";
@@ -145,7 +145,9 @@ test "chrome uses compact proportional labels and muted selection" {
 		assert all.some((s: Style): boolean => s.height == 24);
 		assert all.some((s: Style): boolean => s.height == 28);
 		assert all.some((s: Style): boolean =>
-			s.backgroundColor == CHROME_SELECTED && s.borderRadius == CARD_RADIUS);
+			s.backgroundColor == CHROME_SELECTED && s.borderRadius == TAB_RADIUS &&
+			s.borderWidth == 1 && s.borderColor == CHROME_HAIRLINE &&
+			s.paddingTop == 4 && s.paddingBottom == 4);
 		const text = mockToString(r.root);
 		assert text.includes('numberOfLines="1" ellipsizeMode="tail"');
 	} finally { r.dispose(); }

@@ -65,6 +65,7 @@ export struct Snapshot {
 
 export struct ProgramSnapshot {
 	revision: uint64;
+	turns: uint64;
 	directoryRevision: uint64;
 	reports: ProgramReport[];
 	error: string;
@@ -271,12 +272,15 @@ export actor Shell {
 		const io = this.io;
 		const vt = io === null ? null : io.term.vtOf();
 		if (vt === null) {
-			return { revision: 0, directoryRevision: 0, reports: [], error: "" };
+			return {
+				revision: 0, turns: 0, directoryRevision: 0, reports: [], error: "",
+			};
 		}
 		const programs = vt.effects.programs;
 		if (io !== null && !io.term.alive) { programs.settle(); }
 		return {
 			revision: programs.revision,
+			turns: programs.turns,
 			directoryRevision: vt.effects.directoryRevision,
 			reports: [...programs.records], error: programs.error,
 		};

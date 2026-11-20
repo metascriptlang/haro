@@ -9,13 +9,15 @@ export struct PaneContext {
 	repo: string;
 	branch: string;
 	programs: ProgramReport[];
+	turns: uint64;
+	seen: uint64;
 	error: string;
 }
 
 export function empty(this typeof PaneContext, pane: PaneId): PaneContext {
 	return {
 		pane: pane, cwd: "", root: "", folder: "", repo: "", branch: "",
-		programs: [], error: "",
+		programs: [], turns: 0, seen: 0, error: "",
 	};
 }
 

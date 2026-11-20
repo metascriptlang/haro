@@ -43,12 +43,20 @@ async function read(shell: Shell, watch: ContextWatch): Promise<boolean> {
 		folder: folderName(folder, homeDir()),
 		repo: checkout.repo, branch: checkout.branch,
 		programs: [...snapshot.reports],
+		turns: snapshot.turns, seen: watch.value.seen,
 		error: [snapshot.error, checkout.error]
 			.filter((s: string): boolean => s != "").join("\n"),
 	};
 	watch.revision = snapshot.revision;
 	watch.directoryRevision = snapshot.directoryRevision;
 	watch.loaded = true;
+	return true;
+}
+
+export function looked(this watch: ContextWatch, turns: uint64): boolean {
+	const seen = Math.min(turns, watch.value.turns);
+	if (seen <= watch.value.seen) { return false; }
+	watch.value.seen = seen;
 	return true;
 }
 
@@ -71,4 +79,16 @@ export async function refresh(
 	} finally {
 		watch.running = false;
 	}
+}
+
+test "a look marks the ended turns seen, never more than have ended" {
+	const watch = ContextWatch.create(1 as PaneId);
+	watch.value.turns = 2;
+	assert watch.looked(1);
+	assert watch.value.seen == 1;
+	assert !watch.looked(1);
+	assert watch.looked(9);
+	assert watch.value.seen == 2;
+	assert !watch.looked(0);
+	assert watch.value.seen == 2;
 }

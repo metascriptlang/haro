@@ -3,6 +3,7 @@ import {
 	Decoder,
 	Message,
 	MessageKind,
+	OLDEST_PROTOCOL,
 	PROTOCOL_VERSION,
 	Role,
 	create,
@@ -56,6 +57,7 @@ export class ServerLink {
 	private pingedAt: float64 = -1;
 	rttMs: float64 | null = null;
 	ended: string | null = null;
+	version: uint32 = PROTOCOL_VERSION;
 
 	constructor(connection: Connection) { this.connection = connection; }
 
@@ -179,7 +181,7 @@ export class ServerLink {
 	}
 
 	send(m: Message): void {
-		const bytes = encode(m);
+		const bytes = encode(m, this.version);
 		if (!bytes.ok) {
 			this.end(`a ${m.kind.toString()} message did not encode: ${bytes.error.toString()}`);
 			return;
@@ -280,11 +282,12 @@ export async function attach(
 	cols: int32,
 	rows: int32,
 	timeoutMs: int32,
+	version: uint32 = PROTOCOL_VERSION,
 ): Promise<Result<Attached, DialError>> {
 	const deadline = performance.now() + (timeoutMs as float64);
 	link.send({
 		kind: MessageKind.Hello,
-		version: PROTOCOL_VERSION,
+		version: version,
 		role: Role.Window,
 		cols: cols,
 		rows: rows,
@@ -298,11 +301,12 @@ export async function attach(
 	if (greeted.kind != MessageKind.Welcome) {
 		return Result.err(offline(`the server answered hello with ${greeted.kind.toString()}`));
 	}
-	if (greeted.version != PROTOCOL_VERSION) {
+	if (greeted.version != version) {
 		return Result.err(refused(
-			`the server speaks protocol ${greeted.version}, this window ${PROTOCOL_VERSION}`,
+			`the server speaks protocol ${greeted.version}, this window asked for ${version}`,
 		));
 	}
+	link.version = version;
 	link.send({ kind: MessageKind.Attach });
 	let layout: Layout | null = null;
 	const screens: Screen[] = [];
@@ -337,12 +341,32 @@ export async function linkTo(
 ): Promise<Result<Linked, DialError>> {
 	const connected = await dial(uploading);
 	if (!connected.ok) { return Result.err(connected.error); }
-	const link = new ServerLink(connected.value);
-	link.begin();
-	const got = await attach(link, vtBuild, cols, rows, timeoutMs);
-	if (!got.ok) {
+	return await attachFrom(connected.value, dial, uploading, vtBuild, cols, rows, timeoutMs);
+}
+
+export async function attachFrom(
+	first: Connection,
+	redial: Dial,
+	uploading: () => void,
+	vtBuild: string,
+	cols: int32,
+	rows: int32,
+	timeoutMs: int32,
+): Promise<Result<Linked, DialError>> {
+	let connection = first;
+	let version = PROTOCOL_VERSION;
+	while (true) {
+		const link = new ServerLink(connection);
+		link.begin();
+		const got = await attach(link, vtBuild, cols, rows, timeoutMs, version);
+		if (got.ok) { return Result.ok({ link: link, attached: got.value }); }
 		link.connection.close();
-		return Result.err(got.error);
+		if (got.error.failure != Failure.Refused || version == OLDEST_PROTOCOL) {
+			return Result.err(got.error);
+		}
+		version -= 1;
+		const again = await redial(uploading);
+		if (!again.ok) { return Result.err(again.error); }
+		connection = again.value;
 	}
-	return Result.ok({ link: link, attached: got.value });
 }

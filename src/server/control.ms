@@ -2,6 +2,7 @@ import {
 	Decoder,
 	Message,
 	MessageKind,
+	OLDEST_PROTOCOL,
 	PROTOCOL_VERSION,
 	Role,
 	create as decoder,
@@ -61,6 +62,18 @@ export function nobody(socket: string): string {
 }
 
 async function dialed(socket: string): Promise<Asker | null> {
+	let version = PROTOCOL_VERSION;
+	while (true) {
+		const a = await dialedSpeaking(socket, version);
+		const first: Message | null = a !== null && a.got.length > 0 ? a.got[0] : null;
+		if (a === null || first === null || first.kind != MessageKind.Refused ||
+			version == OLDEST_PROTOCOL) { return a; }
+		a.conn.close();
+		version -= 1;
+	}
+}
+
+async function dialedSpeaking(socket: string, version: uint32): Promise<Asker | null> {
 	const got = await connectToUnix(socket, CONNECT_MS);
 	if (!got.ok) { return null; }
 	const a = new Asker(got.value);
@@ -72,7 +85,7 @@ async function dialed(socket: string): Promise<Asker | null> {
 		}
 		for (const m of got.value) { a.got.push(m); }
 	}, (why: CloseReason): void => { a.closed = true; });
-	a.say({ kind: MessageKind.Hello, version: PROTOCOL_VERSION, role: Role.Cli, cols: 0, rows: 0, vtBuild: "" });
+	a.say({ kind: MessageKind.Hello, version: version, role: Role.Cli, cols: 0, rows: 0, vtBuild: "" });
 	const _answered = await a.waitFor((): boolean => a.got.length > 0 || a.closed || a.broken != "", ANSWER_MS);
 	return a;
 }

@@ -4,21 +4,26 @@ import { Config, PaneCwd } from "../config/config";
 import { ptySetWake } from "../pty/nativePty.h";
 import { append } from "../pty/bytes";
 import { vtBuild } from "../vt/vt";
-import { Pane, PaneId, panes } from "../workspace/tree";
+import { DividerCells, Pane, PaneId, panes } from "../workspace/tree";
 import {
 	CommandKind,
 	EventKind,
 	Workspace,
 	WorkspaceCommand,
+	WorkspaceEvent,
+	activeSession,
 	apply,
 	create,
 } from "../workspace/workspace";
+import { SessionSelection, applySelected, selectedSession, selectedTab } from "../workspace/session/selection";
+import { PaneContext } from "../workspace/paneContext";
 import {
 	HostLaunch,
 	PaneHost,
 	apply as applyEvent,
 	busy,
 	closeAll,
+	contexts,
 	holding,
 	open,
 	readsUnseen,
@@ -96,7 +101,7 @@ export struct ServeOptions {
 	config: Config;
 	shellScripts: string | null;
 	startIn: string | null;
-	dividerCells: int32;
+	dividerCells: DividerCells;
 }
 
 export struct TailnetListen {
@@ -123,7 +128,7 @@ export function tailnetListen(self: TailnetSelf, port: int32, allow: TailnetAllo
 export struct ServerSetup {
 	launch: HostLaunch;
 	socket: string;
-	dividerCells: int32;
+	dividerCells: DividerCells;
 	tailnet: TailnetListen | null;
 	screenLimit: int32;
 	log: (line: string) => void;
@@ -162,6 +167,7 @@ class PaneView {
 }
 
 class Client {
+	readonly selection: SessionSelection = { session: null };
 	readonly conn: Connection;
 	readonly identity: string;
 	decoder: Decoder = Decoder.create();
@@ -291,6 +297,42 @@ function sendTo(this s: Server, c: Client, m: Message): void {
 
 function packedFor(this s: Server, c: Client, frame: uint8[]): uint8[] {
 	return c.remote && s.packing ? packed(frame) : frame;
+}
+
+function sendLayout(this s: Server, c: Client): void {
+	const live = s.paneIds();
+	s.sendTo(c, {
+		kind: MessageKind.Layout,
+		sessions: s.workspace.sessions,
+		contexts: s.hostOf().contexts().filter((context: PaneContext): boolean =>
+			live.includes(context.pane)),
+		tabs: s.workspace.tabs,
+		active: c.selection.selectedTab(s.workspace)?.id ?? null,
+	});
+}
+
+function broadcastLayouts(this s: Server): void {
+	for (const c of s.clients) {
+		if (c.attached) { s.sendLayout(c); }
+	}
+}
+
+function broadcastEvent(this s: Server, event: WorkspaceEvent): void {
+	for (const c of s.clients) {
+		if (!c.attached) { continue; }
+		if (event.kind == EventKind.FocusChanged) {
+			const focused = c.selection.selectedTab(s.workspace)?.focused ?? null;
+			if (focused === null || !(focused == event.pane)) { continue; }
+		}
+		if (event.kind == EventKind.TabsChanged) {
+			const active = c.selection.selectedTab(s.workspace)?.id ?? null;
+			s.sendTo(c, { kind: MessageKind.Event, event: {
+				kind: EventKind.TabsChanged, tabs: event.tabs, active: active,
+			} });
+		} else {
+			s.sendTo(c, { kind: MessageKind.Event, event: event });
+		}
+	}
 }
 
 function broadcast(this s: Server, m: Message): void {
@@ -519,20 +561,23 @@ async function closeExited(this s: Server): Promise<void> {
 	}
 }
 
-async function run(this s: Server, c: WorkspaceCommand): Promise<void> {
+async function run(this s: Server, c: WorkspaceCommand, client: Client | null = null): Promise<void> {
 	if (s.stopping) { return; }
-	const events = s.workspace.apply(c, s.cols, s.rows);
+	const selected = client === null ? s.workspace.activeSession() : client.selection.selectedSession(s.workspace);
+	const cols = client !== null && client.cols > 0 ? client.cols : (selected?.cols ?? s.cols);
+	const rows = client !== null && client.rows > 0 ? client.rows : (selected?.rows ?? s.rows);
+	const events = client === null
+		? s.workspace.apply(c, cols, rows)
+		: client.selection.applySelected(s.workspace, c, cols, rows);
 	if (!events.ok) {
 		s.log(`${c.kind.toString()} refused: ${events.error.toString()}`);
 		return;
 	}
-	if (events.value.length > 0) {
-		s.broadcast({ kind: MessageKind.Layout, tabs: s.workspace.tabs, active: s.workspace.active });
-	}
+	if (events.value.length > 0) { s.broadcastLayouts(); }
 	const failed: PaneId[] = [];
 	for (const e of events.value) {
 		if (e.kind == EventKind.PaneClosed) { s.forget(e.pane); }
-		s.broadcast({ kind: MessageKind.Event, event: e });
+		s.broadcastEvent(e);
 		const refused = await s.hostOf().applyEvent(e);
 		if (refused !== null && e.kind == EventKind.PaneOpened) {
 			const reason = `pane ${e.pane as int32} did not start: ${refused.toString()}`;
@@ -563,10 +608,10 @@ async function attach(this s: Server, c: Client): Promise<void> {
 			s.cols = c.cols;
 			s.rows = c.rows;
 		}
-		await s.run({ kind: CommandKind.NewTab });
+		await s.run({ kind: CommandKind.NewTab }, c);
 	}
 	if (!c.conn.isOpen() || s.stopping) { return; }
-	s.sendTo(c, { kind: MessageKind.Layout, tabs: s.workspace.tabs, active: s.workspace.active });
+	s.sendLayout(c);
 	const wanted = screenFormat(c.vtBuild, s.vtBuild);
 	for (const tab of s.workspace.tabs) {
 		for (const pane of tab.root.panes()) { await s.screenTo(c, pane, wanted); }
@@ -638,20 +683,21 @@ function hello(this s: Server, c: Client, m: Message): void {
 		return;
 	}
 	c.greeted = true;
+	c.decoder.version = m.version;
 	c.vtBuild = m.vtBuild;
 	c.cols = m.cols;
 	c.rows = m.rows;
 }
 
-function fit(this s: Server, cols: int32, rows: int32): void {
+function fit(this s: Server, c: Client, cols: int32, rows: int32): void {
 	if (cols < 1 || rows < 1) {
 		s.log(`fit ${cols}x${rows} ignored: a size needs at least one cell`);
 		return;
 	}
 	s.enqueue(async (): Promise<void> => {
-		s.cols = cols;
-		s.rows = rows;
-		await s.run({ kind: CommandKind.Fit });
+		c.cols = cols;
+		c.rows = rows;
+		await s.run({ kind: CommandKind.Fit }, c);
 	});
 }
 
@@ -672,12 +718,12 @@ function received(this s: Server, c: Client, m: Message): void {
 		s.enqueue(async (): Promise<void> => { await s.attach(c); });
 	} else if (m.kind == MessageKind.Command) {
 		const command = m.command;
-		s.enqueue(async (): Promise<void> => { await s.run(command); });
+		s.enqueue(async (): Promise<void> => { await s.run(command, c); });
 	} else if (m.kind == MessageKind.Input) {
 		if (c.remote) { s.stampTyped(m.pane); }
 		s.input(m.pane, m.bytes);
 	} else if (m.kind == MessageKind.Fit) {
-		s.fit(m.cols, m.rows);
+		s.fit(c, m.cols, m.rows);
 	} else if (m.kind == MessageKind.AskBusy) {
 		const pane = m.pane;
 		s.enqueue(async (): Promise<void> => {
@@ -890,6 +936,7 @@ export async function start(this typeof Server, setup: ServerSetup): Promise<Res
 			s.broadcast({ kind: MessageKind.Failed, pane: pane, reason: failure });
 		},
 		room: (pane: PaneId): boolean => s.room(pane),
+		changed: (): void => { s.broadcastLayouts(); },
 	});
 	if (!s.openWake()) {
 		s.stop(1);

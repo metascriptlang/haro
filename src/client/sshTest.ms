@@ -222,7 +222,7 @@ test "a link dialed over ssh through a 100 ms relay measures a round trip of abo
 	const served = await Server.start({
 		launch: { command: "sh", shellScripts: null, startIn: null, originCwd: false },
 		socket: join(r.dir, "real.sock"),
-		dividerCells: 1,
+		dividerCells: { cols: 1, rows: 1 },
 		tailnet: null,
 		screenLimit: MAX_SCREEN_BYTES,
 		log: (line: string): void => {},

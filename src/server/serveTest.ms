@@ -3,6 +3,7 @@ import { connectUnix, createUnixSocket, recvAsync, send as sendRaw } from "std/n
 import { join } from "std/fs/path";
 import { tmpDir } from "std/os";
 import { vtBuild } from "../vt/vt";
+import { append } from "../pty/bytes";
 import { Axis, Pane, PaneId, panes } from "../workspace/tree";
 import { CommandKind, EventKind, Tab } from "../workspace/workspace";
 import {
@@ -22,6 +23,8 @@ import { Server, ServerSetup, TailnetListen, enqueue, start, stop, tailnetListen
 import { PeerInfo, TailnetAllow, TailnetError, TailnetFault, TailnetSelf } from "./tailnet";
 import { CloseReason, Connection, connectToTcp, connectToUnix } from "./transport";
 import { ServerLink } from "../client/link";
+import { PaneContext } from "../workspace/paneContext";
+import { ProgramNeed, ProgramState } from "../vt/programStatus";
 
 when (!windows) {
 	const COLS: int32 = 80;
@@ -58,7 +61,7 @@ when (!windows) {
 		return {
 			launch: { command: "sh", shellScripts: null, startIn: null, originCwd: false },
 			socket: socket,
-			dividerCells: 1,
+			dividerCells: { cols: 1, rows: 1 },
 			tailnet: null,
 			screenLimit: MAX_SCREEN_BYTES,
 			log: (line: string): void => { logged.text += `${line}\n`; },
@@ -265,7 +268,7 @@ when (!windows) {
 		assert a.got.some((m: Message): boolean => m.kind == MessageKind.Exited && m.pane == FIRST && m.code == 0);
 		assert a.got.some((m: Message): boolean =>
 			m.kind == MessageKind.Event && m.event.kind == EventKind.WorkspaceEmpty
-		);
+		), `broken=${a.broken}; seen=${kinds(a)}; server=${logged.text}`;
 		assert await until((): boolean => a.closed);
 		assert a.broken == "", a.broken;
 		cleanUp(socket);
@@ -297,7 +300,7 @@ when (!windows) {
 		const b = await attached(socket, vtBuild());
 		say(a, {
 			kind: MessageKind.Command,
-			command: { kind: CommandKind.Split, pane: FIRST, axis: Axis.SideBySide },
+			command: { kind: CommandKind.Split, pane: FIRST, axis: Axis.SideBySide, before: false },
 		});
 		const second = 2 as PaneId;
 		assert await until((): boolean => opened(a, second) && opened(b, second)), logged.text;
@@ -305,6 +308,36 @@ when (!windows) {
 		assert layoutBeforeOpened(b, second), kinds(b);
 		await stopped(s, ended);
 		cleanUp(socket);
+	}
+
+	test "closing one reported pane keeps layouts valid for both attached clients" {
+		const socket = socketIn();
+		const logged = new Logged();
+		const s = await serving(setupAt(socket, logged));
+		const ended = ending(s);
+		try {
+			const a = await attached(socket, vtBuild());
+			const b = await attached(socket, vtBuild());
+			const second = 2 as PaneId;
+			say(a, { kind: MessageKind.Command, command: {
+				kind: CommandKind.Split, pane: FIRST, axis: Axis.SideBySide, before: false,
+			} });
+			assert await until((): boolean => [a, b].every((p: Peer): boolean =>
+				p.got.some((m: Message): boolean => m.kind == MessageKind.Layout &&
+					m.contexts.some((c: PaneContext): boolean => c.pane == second))));
+			say(a, { kind: MessageKind.Command, command: {
+				kind: CommandKind.ClosePane, pane: second,
+			} });
+			assert await until((): boolean => a.broken != "" || b.broken != "" ||
+				[a, b].every((p: Peer): boolean => p.got.some((m: Message): boolean =>
+					m.kind == MessageKind.Event && m.event.kind == EventKind.PaneClosed &&
+					m.event.pane == second)));
+			assert a.broken == "" && b.broken == "", `${a.broken}/${b.broken}; ${logged.text}`;
+			assert !a.closed && !b.closed;
+		} finally {
+			await stopped(s, ended);
+			cleanUp(socket);
+		}
 	}
 
 	test "input reaches the shell and its output arrives in rising seq" {
@@ -415,7 +448,9 @@ when (!windows) {
 				p.closed = true;
 				return;
 			}
-			const got = p.decoder.push(chunk);
+			const bytes: uint8[] = [];
+			bytes.append(chunk);
+			const got = p.decoder.push(bytes);
 			if (!got.ok) {
 				p.broken = got.error.toString();
 				return;
@@ -460,7 +495,7 @@ when (!windows) {
 		assert await until((): boolean => screenFor(p, FIRST) !== null), kinds(p);
 		say(p, {
 			kind: MessageKind.Command,
-			command: { kind: CommandKind.Split, pane: FIRST, axis: Axis.SideBySide },
+			command: { kind: CommandKind.Split, pane: FIRST, axis: Axis.SideBySide, before: false },
 		});
 		const second = 2 as PaneId;
 		assert await until((): boolean => opened(p, second)), logged.text;
@@ -528,6 +563,56 @@ when (!windows) {
 		assert left.includes("under-alt") && left.includes("kept-text") && !left.includes("on-alt"), left;
 		await stopped(s, ended);
 		cleanUp(socket);
+	}
+
+	function latestContext(p: Peer): PaneContext | null {
+		for (let i: int32 = p.got.length as int32 - 1; i >= 0; i--) {
+			const m = p.got[i];
+			if (m.kind == MessageKind.Layout) {
+				return m.contexts.find((c: PaneContext): boolean => c.pane == FIRST);
+			}
+		}
+		return null;
+	}
+
+	test "reported programs survive native and replay reattach and clear for every client" {
+		const socket = socketIn();
+		const logged = new Logged();
+		const s = await serving(setupAt(socket, logged));
+		const ended = ending(s);
+		try {
+			const a = await attached(socket, vtBuild());
+			typed(a, "printf '\\033]7501;state=blocked:kind=question:" +
+				"app=build:title=QnVpbGQ=:msg=V2hpY2ggdGFyZ2V0Pw==\\007'\r");
+			assert await until((): boolean =>
+				(latestContext(a)?.programs.length ?? 0) == 1), kinds(a);
+			const before = latestContext(a);
+			assert before !== null && before.folder != "";
+			a.conn.close();
+			assert await until((): boolean => s.clients.length == 0);
+			const native = await attached(socket, vtBuild());
+			const replay = await attached(socket, "another native VT build");
+			for (const p of [native, replay]) {
+				assert await until((): boolean =>
+					(latestContext(p)?.programs.length ?? 0) == 1), kinds(p);
+				const context = latestContext(p);
+				assert context !== null;
+				if (context !== null) {
+					const report = context.programs[0];
+					assert report.state == ProgramState.Blocked;
+					assert report.need == ProgramNeed.Question;
+					assert report.app == "build" && report.title == "Build";
+					assert report.message == "Which target?";
+				}
+			}
+			typed(native, "printf '\\033]7501;state=clear\\007'\r");
+			assert await until((): boolean =>
+				latestContext(native)?.programs.length == 0 &&
+				latestContext(replay)?.programs.length == 0);
+		} finally {
+			await stopped(s, ended);
+			cleanUp(socket);
+		}
 	}
 
 	test "a second server refuses to start while the first answers" {

@@ -5,22 +5,31 @@ import {
 	NodeKind,
 	Pane,
 	PaneId,
+	SessionId,
 	TabId,
+	panes,
 } from "../workspace/tree";
 import {
 	CommandKind,
 	Direction,
 	EventKind,
+	Session,
 	Tab,
 	TabEntry,
 	WorkspaceCommand,
 	WorkspaceEvent,
 } from "../workspace/workspace";
 import { append } from "../pty/bytes";
+import { PaneContext } from "../workspace/paneContext";
+import {
+	MAX_PROGRAM_REPORTS, ProgramNeed, ProgramReport, ProgramState,
+} from "../vt/programStatus";
 import { deflateRaw } from "std/compress/deflate";
 import { CompressFormat, InflateStream, createInflate, inflateFeed, inflateFinish } from "std/compress/inflate";
 
-export const PROTOCOL_VERSION: uint32 = 2;
+export const PROTOCOL_VERSION: uint32 = 5;
+export const OLDEST_PROTOCOL: uint32 = 4;
+const SPLIT_SIDE_PROTOCOL: uint32 = 5;
 export const HEADER_BYTES: int32 = 5;
 export const MAX_PAYLOAD_BYTES: int32 = 64 * 1024 * 1024;
 export const MAX_TREE_DEPTH: int32 = 128;
@@ -83,7 +92,10 @@ export struct Message = match (kind: MessageKind) {
 		vtBuild: string,
 	},
 	MessageKind.Attach => {},
-	MessageKind.Layout => { tabs: Tab[], active: TabId | null },
+	MessageKind.Layout => {
+		sessions: Session[], tabs: Tab[], active: TabId | null,
+		contexts: PaneContext[],
+	},
 	MessageKind.Screen => {
 		pane: PaneId,
 		cols: int32,
@@ -128,6 +140,9 @@ export enum ProtocolError {
 	RatioOutOfRange,
 	TreeTooDeep,
 	BadPacking,
+	InvalidSession,
+	InvalidContext,
+	NewerThanPeer,
 }
 
 export const MESSAGE_KINDS: MessageKind[] = [
@@ -184,6 +199,10 @@ export const COMMAND_KINDS: CommandKind[] = [
 	CommandKind.MoveDivider,
 	CommandKind.ToggleZoom,
 	CommandKind.Fit,
+	CommandKind.NewSession,
+	CommandKind.SelectSession,
+	CommandKind.RenameSession,
+	CommandKind.SelectTab,
 ];
 export const EVENT_KINDS: EventKind[] = [
 	EventKind.PaneClosed,
@@ -195,21 +214,29 @@ export const EVENT_KINDS: EventKind[] = [
 	EventKind.WorkspaceEmpty,
 ];
 
+export function spoken(version: uint32): boolean {
+	return version >= OLDEST_PROTOCOL && version <= PROTOCOL_VERSION;
+}
+
+export function splitsBefore(version: uint32): boolean {
+	return version >= SPLIT_SIDE_PROTOCOL;
+}
+
 export function greet(
 	version: uint32,
 	serverPid: int32,
 	vtBuild: string,
 ): Message {
-	if (version != PROTOCOL_VERSION) {
+	if (!spoken(version)) {
 		return {
 			kind: MessageKind.Refused,
 			reason: `protocol version ${version} refused: ` +
-				`this server speaks ${PROTOCOL_VERSION}`,
+				`this server speaks ${OLDEST_PROTOCOL} to ${PROTOCOL_VERSION}`,
 		};
 	}
 	return {
 		kind: MessageKind.Welcome,
-		version: PROTOCOL_VERSION,
+		version: version,
 		serverPid: serverPid,
 		vtBuild: vtBuild,
 	};
@@ -228,6 +255,8 @@ export function screenFormat(
 interface Writer {
 	bytes: uint8[];
 	tooDeep: boolean;
+	version: uint32;
+	newerThanPeer: boolean;
 }
 
 function u8(this w: Writer, v: uint8): void {
@@ -329,7 +358,12 @@ function node(this w: Writer, n: Node, depth: int32): void {
 
 function command(this w: Writer, c: WorkspaceCommand): void {
 	w.u8(c.kind as uint8);
-	if (c.kind == CommandKind.CloseTab) {
+	if (c.kind == CommandKind.NewSession) {
+		w.optionalText(c.name);
+	} else if (c.kind == CommandKind.SelectSession || c.kind == CommandKind.RenameSession) {
+		w.i32(c.session as int32);
+		if (c.kind == CommandKind.RenameSession) { w.text(c.name); }
+	} else if (c.kind == CommandKind.CloseTab || c.kind == CommandKind.SelectTab) {
 		w.tab(c.tab);
 	} else if (c.kind == CommandKind.GotoTab) {
 		w.i32(c.index);
@@ -345,6 +379,11 @@ function command(this w: Writer, c: WorkspaceCommand): void {
 	} else if (c.kind == CommandKind.Split) {
 		w.pane(c.pane);
 		w.u8(c.axis as uint8);
+		if (splitsBefore(w.version)) {
+			w.flag(c.before);
+		} else if (c.before) {
+			w.newerThanPeer = true;
+		}
 	} else if (
 		c.kind == CommandKind.ClosePane || c.kind == CommandKind.FocusPane
 	) {
@@ -404,15 +443,44 @@ function payload(this w: Writer, m: Message): void {
 		w.i32(m.serverPid);
 		w.text(m.vtBuild);
 	} else if (m.kind == MessageKind.Layout) {
+		w.u32(m.sessions.length as uint32);
+		for (const s of m.sessions) {
+			w.i32(s.id as int32);
+			w.text(s.name);
+			w.optionalTab(s.active);
+			w.i32(s.cols);
+			w.i32(s.rows);
+		}
 		w.u32(m.tabs.length as uint32);
 		for (const t of m.tabs) {
 			w.tab(t.id);
+			w.i32(t.session as int32);
 			w.optionalText(t.title);
 			w.node(t.root, 1);
 			w.pane(t.focused);
 			w.optionalPane(t.zoomed);
 		}
 		w.optionalTab(m.active);
+		w.u32(m.contexts.length as uint32);
+		for (const c of m.contexts) {
+			w.pane(c.pane);
+			w.text(c.cwd);
+			w.text(c.root);
+			w.text(c.folder);
+			w.text(c.repo);
+			w.text(c.branch);
+			w.text(c.error);
+			w.u32(c.programs.length as uint32);
+			for (const p of c.programs) {
+				w.text(p.id);
+				w.i32(p.state as int32);
+				w.i32(p.need as int32);
+				w.i32(p.progress);
+				w.text(p.app);
+				w.text(p.title);
+				w.text(p.message);
+			}
+		}
 	} else if (m.kind == MessageKind.Screen) {
 		w.pane(m.pane);
 		w.i32(m.cols);
@@ -458,15 +526,18 @@ function payload(this w: Writer, m: Message): void {
 	}
 }
 
-function started(kind: MessageKind): Writer {
-	const w: Writer = { bytes: [], tooDeep: false };
+function started(kind: MessageKind, version: uint32): Writer {
+	const w: Writer = { bytes: [], tooDeep: false, version: version, newerThanPeer: false };
 	w.u32(0);
 	w.u8(kind as uint8);
 	return w;
 }
 
-export function encode(m: Message): Result<uint8[], ProtocolError> {
-	const w = started(m.kind);
+export function encode(
+	m: Message,
+	version: uint32 = PROTOCOL_VERSION,
+): Result<uint8[], ProtocolError> {
+	const w = started(m.kind, version);
 	w.payload(m);
 	return w.sealed();
 }
@@ -476,13 +547,14 @@ export function encodeOutput(
 	seq: uint64,
 	bytes: Readonly<Span<uint8>>,
 ): Result<uint8[], ProtocolError> {
-	const w = started(MessageKind.Output);
+	const w = started(MessageKind.Output, PROTOCOL_VERSION);
 	w.output(id, seq, bytes);
 	return w.sealed();
 }
 
 function sealed(this w: Writer): Result<uint8[], ProtocolError> {
 	if (w.tooDeep) { return Result.err(ProtocolError.TreeTooDeep); }
+	if (w.newerThanPeer) { return Result.err(ProtocolError.NewerThanPeer); }
 	const length = w.bytes.length - HEADER_BYTES;
 	if (length > MAX_PAYLOAD_BYTES) {
 		return Result.err(ProtocolError.PayloadTooLarge);
@@ -539,6 +611,7 @@ interface Reader {
 	bytes: uint8[];
 	at: int32;
 	end: int32;
+	version: uint32;
 }
 
 function code<T>(
@@ -658,6 +731,12 @@ function optionalTab(this r: Reader): Result<TabId | null, ProtocolError> {
 	return Result.ok(try r.tab());
 }
 
+function session(this r: Reader): Result<SessionId, ProtocolError> {
+	const id = try r.i32();
+	if (id < 1) { return Result.err(ProtocolError.InvalidSession); }
+	return Result.ok(id as SessionId);
+}
+
 function rect(this r: Reader): Result<CellRect, ProtocolError> {
 	const x = try r.i32();
 	const y = try r.i32();
@@ -712,6 +791,23 @@ function command(this r: Reader): Result<WorkspaceCommand, ProtocolError> {
 		ProtocolError.UnknownCommand,
 	);
 	return match (kind) {
+		CommandKind.NewSession => {
+			const name = try r.optionalText();
+			Result.ok({ kind: CommandKind.NewSession, name: name })
+		},
+		CommandKind.SelectSession => {
+			const id = try r.session();
+			Result.ok({ kind: CommandKind.SelectSession, session: id })
+		},
+		CommandKind.RenameSession => {
+			const id = try r.session();
+			const name = try r.text();
+			Result.ok({ kind: CommandKind.RenameSession, session: id, name: name })
+		},
+		CommandKind.SelectTab => {
+			const id = try r.tab();
+			Result.ok({ kind: CommandKind.SelectTab, tab: id })
+		},
 		CommandKind.NewTab => Result.ok({ kind: CommandKind.NewTab }),
 		CommandKind.CloseTab => {
 			const id = try r.tab();
@@ -737,7 +833,8 @@ function command(this r: Reader): Result<WorkspaceCommand, ProtocolError> {
 		CommandKind.Split => {
 			const id = try r.pane();
 			const along = try r.axis();
-			Result.ok({ kind: CommandKind.Split, pane: id, axis: along })
+			const before = splitsBefore(r.version) ? try r.flag() : false;
+			Result.ok({ kind: CommandKind.Split, pane: id, axis: along, before: before })
 		},
 		CommandKind.ClosePane => {
 			const id = try r.pane();
@@ -826,24 +923,104 @@ function event(this r: Reader): Result<WorkspaceEvent, ProtocolError> {
 }
 
 function layout(this r: Reader): Result<Message, ProtocolError> {
+	const sessionCount = try r.count();
+	const sessions: Session[] = [];
+	for (let i: int32 = 0; i < sessionCount; i++) {
+		const id = try r.session();
+		const name = try r.text();
+		const active = try r.optionalTab();
+		const cols = try r.i32();
+		const rows = try r.i32();
+		if ((name != "" && name.trim() == "") || cols < 1 || rows < 1 ||
+			sessions.some((s: Session): boolean => s.id == id)) {
+			return Result.err(ProtocolError.InvalidSession);
+		}
+		sessions.push({ id: id, name: name, active: active, cols: cols, rows: rows });
+	}
 	const tabCount = try r.count();
 	const tabs: Tab[] = [];
 	for (let i: int32 = 0; i < tabCount; i++) {
 		const id = try r.tab();
+		const session = try r.session();
 		const title = try r.optionalText();
 		const root = try r.node(1);
 		const focused = try r.pane();
 		const zoomed = try r.optionalPane();
+		if (!sessions.some((s: Session): boolean => s.id == session) ||
+			tabs.some((t: Tab): boolean => t.id == id)) {
+			return Result.err(ProtocolError.InvalidSession);
+		}
 		tabs.push({
-			id: id,
-			title: title,
-			root: root,
-			focused: focused,
-			zoomed: zoomed,
+			id: id, session: session, title: title,
+			root: root, focused: focused, zoomed: zoomed,
 		});
 	}
+	for (const s of sessions) {
+		const active = s.active;
+		if (active === null || !tabs.some((t: Tab): boolean => t.session == s.id && t.id == active)) {
+			return Result.err(ProtocolError.InvalidSession);
+		}
+	}
 	const active = try r.optionalTab();
-	return Result.ok({ kind: MessageKind.Layout, tabs: tabs, active: active });
+	if (active !== null && !tabs.some((t: Tab): boolean => t.id == active)) {
+		return Result.err(ProtocolError.InvalidSession);
+	}
+	const contextCount = try r.count();
+	const contexts: PaneContext[] = [];
+	for (let i: int32 = 0; i < contextCount; i++) {
+		const context = try r.context();
+		if (contexts.some((c: PaneContext): boolean => c.pane == context.pane) ||
+			!tabs.some((t: Tab): boolean => t.root.panes().some(
+				(p: Pane): boolean => p.id == context.pane))) {
+			return Result.err(ProtocolError.InvalidContext);
+		}
+		contexts.push(context);
+	}
+	return Result.ok({
+		kind: MessageKind.Layout, sessions: sessions, tabs: tabs,
+		active: active, contexts: contexts,
+	});
+}
+
+function context(this r: Reader): Result<PaneContext, ProtocolError> {
+	const pane = try r.pane();
+	const cwd = try r.text();
+	const root = try r.text();
+	const folder = try r.text();
+	const repo = try r.text();
+	const branch = try r.text();
+	const error = try r.text();
+	const count = try r.count();
+	if (count > MAX_PROGRAM_REPORTS) {
+		return Result.err(ProtocolError.InvalidContext);
+	}
+	const programs: ProgramReport[] = [];
+	for (let i: int32 = 0; i < count; i++) {
+		const id = try r.text();
+		const state = try r.i32();
+		const need = try r.i32();
+		const progress = try r.i32();
+		const app = try r.text();
+		const title = try r.text();
+		const message = try r.text();
+		if (state < 0 || state > (ProgramState.Error as int32) ||
+			need < 0 || need > (ProgramNeed.Auth as int32) ||
+			progress < -1 || progress > 100 ||
+			(state != (ProgramState.Blocked as int32) && need != 0) ||
+			(state != (ProgramState.Working as int32) &&
+				state != (ProgramState.Blocked as int32) && progress != -1) ||
+			programs.some((p: ProgramReport): boolean => p.id == id)) {
+			return Result.err(ProtocolError.InvalidContext);
+		}
+		programs.push({
+			id: id, state: state as ProgramState, need: need as ProgramNeed,
+			progress: progress, app: app, title: title, message: message,
+		});
+	}
+	return Result.ok({
+		pane: pane, cwd: cwd, root: root, folder: folder, repo: repo,
+		branch: branch, error: error, programs: programs,
+	});
 }
 
 function screen(this r: Reader): Result<Message, ProtocolError> {
@@ -976,16 +1153,18 @@ function message(
 export interface Decoder {
 	pending: uint8[];
 	failed: ProtocolError | null;
+	version: uint32;
 }
 
 export function create(this typeof Decoder): Decoder {
-	return { pending: [], failed: null };
+	return { pending: [], failed: null, version: PROTOCOL_VERSION };
 }
 
 function frame(
 	bytes: uint8[],
 	at: int32,
 	out: Message[],
+	version: uint32,
 ): Result<int32, ProtocolError> {
 	if (bytes.length - at < HEADER_BYTES) { return Result.ok(at); }
 	const size = bigEndian(bytes, at);
@@ -1000,10 +1179,10 @@ function frame(
 	const start = at + HEADER_BYTES;
 	const end = start + (size as int32);
 	if (bytes.length < end) { return Result.ok(at); }
-	let r: Reader = { bytes: bytes, at: start, end: end };
+	let r: Reader = { bytes: bytes, at: start, end: end, version: version };
 	if ((bytes[at + 4] & PACKED) != 0) {
 		const payload = try unpacked(bytes, start, end);
-		r = { bytes: payload, at: 0, end: payload.length };
+		r = { bytes: payload, at: 0, end: payload.length, version: version };
 	}
 	out.push(try r.message(kind));
 	if (r.at != r.end) { return Result.err(ProtocolError.TrailingBytes); }
@@ -1013,10 +1192,11 @@ function frame(
 function drain(
 	bytes: uint8[],
 	out: Message[],
+	version: uint32,
 ): Result<int32, ProtocolError> {
 	let at: int32 = 0;
 	while (true) {
-		const next = try frame(bytes, at, out);
+		const next = try frame(bytes, at, out, version);
 		if (next == at) { return Result.ok(at); }
 		at = next;
 	}
@@ -1032,7 +1212,7 @@ export function push(
 	if (held) { d.pending.append(chunk); }
 	const bytes = held ? d.pending : chunk;
 	const out: Message[] = [];
-	const drained = drain(bytes, out);
+	const drained = drain(bytes, out, d.version);
 	if (!drained.ok) {
 		d.failed = drained.error;
 		return Result.err(drained.error);

@@ -86,7 +86,7 @@ test "a real host gets the bundle, keeps a pane's shell across a dropped ssh, an
 		(why: string): void => { heard.ended = why; },
 	);
 	const opening = first.attached.layout.tabs[0].root.panes()[0].id;
-	first.link.command({ kind: CommandKind.Split, pane: opening, axis: Axis.SideBySide });
+	first.link.command({ kind: CommandKind.Split, pane: opening, axis: Axis.SideBySide, before: false });
 	assert await until((): boolean => heard.newestPanes().length == 2), `${heard.messages.length} messages`;
 	const pane = heard.newestPanes().find((id: PaneId): boolean => id != opening) ?? opening;
 	const marker = `haro-e2e-${Date.now() % 100000}`;

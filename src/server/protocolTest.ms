@@ -4,6 +4,7 @@ import {
 	Node,
 	NodeKind,
 	PaneId,
+	SessionId,
 	TabId,
 } from "../workspace/tree";
 import {
@@ -27,6 +28,7 @@ import {
 	MESSAGE_KINDS,
 	Message,
 	MessageKind,
+	OLDEST_PROTOCOL,
 	NODE_KINDS,
 	PACKED,
 	PACK_AT_BYTES,
@@ -172,9 +174,15 @@ function tree(): Node {
 function layout(): Message {
 	return {
 		kind: MessageKind.Layout,
+		contexts: [],
+		sessions: [
+			{ id: 1 as SessionId, name: "First", active: tab(1), cols: 81, rows: 25 },
+			{ id: 2 as SessionId, name: "Build", active: FOURTH_TAB, cols: 80, rows: 24 },
+		],
 		tabs: [
 			{
 				id: tab(1),
+				session: 1 as SessionId,
 				title: TITLE,
 				root: tree(),
 				focused: pane(2),
@@ -182,6 +190,7 @@ function layout(): Message {
 			},
 			{
 				id: tab(4),
+				session: 2 as SessionId,
 				title: NO_TITLE,
 				root: {
 					kind: NodeKind.Pane,
@@ -230,7 +239,8 @@ function commands(): WorkspaceCommand[] {
 		{ kind: CommandKind.MoveTab, by: 2147483647 },
 		{ kind: CommandKind.RenameTab, tab: tab(2), title: TITLE },
 		{ kind: CommandKind.RenameTab, tab: tab(2), title: NO_TITLE },
-		{ kind: CommandKind.Split, pane: pane(5), axis: Axis.Stacked },
+		{ kind: CommandKind.Split, pane: pane(5), axis: Axis.Stacked, before: false },
+		{ kind: CommandKind.Split, pane: pane(5), axis: Axis.SideBySide, before: true },
 		{ kind: CommandKind.ClosePane, pane: pane(6) },
 		{ kind: CommandKind.FocusPane, pane: pane(7) },
 		{ kind: CommandKind.FocusDirection, direction: Direction.Down },
@@ -244,6 +254,11 @@ function commands(): WorkspaceCommand[] {
 		},
 		{ kind: CommandKind.ToggleZoom },
 		{ kind: CommandKind.Fit },
+		{ kind: CommandKind.NewSession, name: NO_TITLE },
+		{ kind: CommandKind.NewSession, name: TITLE },
+		{ kind: CommandKind.SelectSession, session: 2 as SessionId },
+		{ kind: CommandKind.RenameSession, session: 2 as SessionId, name: "Build" },
+		{ kind: CommandKind.SelectTab, tab: tab(4) },
 	];
 }
 
@@ -343,7 +358,7 @@ test "each decode table lists its enum in ordinal order" {
 	for (let i: int32 = 0; i < COMMAND_KINDS.length; i++) {
 		assert COMMAND_KINDS[i] as int32 == i;
 	}
-	assert COMMAND_KINDS.length == (CommandKind.Fit as int32) + 1;
+	assert COMMAND_KINDS.length == (CommandKind.SelectTab as int32) + 1;
 	for (let i: int32 = 0; i < EVENT_KINDS.length; i++) {
 		assert EVENT_KINDS[i] as int32 == i;
 	}
@@ -559,7 +574,16 @@ test "a malformed payload is refused with the case it breaks" {
 
 test "a tree with a bad node, ratio or depth is refused" {
 	const kind = MessageKind.Layout as uint8;
-	const head: uint8[] = [0, 0, 0, 1, 0, 0, 0, 1, 0];
+	const head: uint8[] = [
+		0, 0, 0, 1,
+		0, 0, 0, 1,
+		0, 0, 0, 1, 83,
+		1, 0, 0, 0, 1,
+		0, 0, 0, 80, 0, 0, 0, 24,
+		0, 0, 0, 1,
+		0, 0, 0, 1,
+		0, 0, 0, 1, 0,
+	];
 	const badKind: uint8[] = [...head, 2];
 	assert refusal(frame(kind, badKind)) == ProtocolError.UnknownNodeKind;
 	const nan: uint8[] = [...head, 1, 0, 0x7f, 0xf8, 0, 0, 0, 0, 0, 0];
@@ -595,9 +619,14 @@ function deepTree(depth: int32): Node {
 function layoutOf(root: Node): Message {
 	return {
 		kind: MessageKind.Layout,
+		contexts: [],
+		sessions: [
+			{ id: 1 as SessionId, name: "One", active: tab(1), cols: 80, rows: 24 },
+		],
 		tabs: [
 			{
 				id: tab(1),
+				session: 1 as SessionId,
 				title: NO_TITLE,
 				root: root,
 				focused: pane(0),
@@ -614,7 +643,95 @@ test "a tree at the depth limit encodes and one level deeper is refused" {
 	assert !deeper.ok && deeper.error == ProtocolError.TreeTooDeep;
 }
 
+test "session metadata refuses invalid identities, sizes and ownership" {
+	const m = layout();
+	assert m.kind == MessageKind.Layout;
+	if (m.kind != MessageKind.Layout) { return; }
+	m.sessions[0].name = " ";
+	assert refusal(bytesOf(m)) == ProtocolError.InvalidSession;
+	m.sessions[0].name = "First";
+	m.sessions[0].cols = 0;
+	assert refusal(bytesOf(m)) == ProtocolError.InvalidSession;
+	m.sessions[0].cols = 81;
+	m.sessions[0].id = 0 as SessionId;
+	assert refusal(bytesOf(m)) == ProtocolError.InvalidSession;
+	m.sessions[0].id = 1 as SessionId;
+	m.sessions[1].id = 1 as SessionId;
+	assert refusal(bytesOf(m)) == ProtocolError.InvalidSession;
+	m.sessions[1].id = 2 as SessionId;
+	m.tabs[0].session = 99 as SessionId;
+	assert refusal(bytesOf(m)) == ProtocolError.InvalidSession;
+	m.tabs[0].session = 1 as SessionId;
+	m.sessions[0].active = tab(4);
+	assert refusal(bytesOf(m)) == ProtocolError.InvalidSession;
+	m.sessions[0].active = tab(1);
+	m.sessions[0].active = null;
+	assert refusal(bytesOf(m)) == ProtocolError.InvalidSession;
+	m.sessions[0].active = tab(1);
+	m.tabs[1].id = tab(1);
+	assert refusal(bytesOf(m)) == ProtocolError.InvalidSession;
+}
+
+test "session commands refuse nonpositive session ids" {
+	assert refusal(bytesOf({ kind: MessageKind.Command, command: {
+		kind: CommandKind.SelectSession, session: 0 as SessionId,
+	} })) == ProtocolError.InvalidSession;
+	assert refusal(bytesOf({ kind: MessageKind.Command, command: {
+		kind: CommandKind.RenameSession, session: -1 as SessionId, name: "Bad",
+	} })) == ProtocolError.InvalidSession;
+}
+
+test "a server reads an older window's split as one made after its pane, and a window cannot ask an older server for one before" {
+	const after: Message = { kind: MessageKind.Command,
+		command: { kind: CommandKind.Split, pane: pane(5), axis: Axis.Stacked, before: false } };
+	const older = encode(after, OLDEST_PROTOCOL);
+	const newer = encode(after, PROTOCOL_VERSION);
+	assert older.ok && newer.ok;
+	if (older.ok && newer.ok) {
+		assert older.value.length + 1 == newer.value.length;
+		const d = Decoder.create();
+		d.version = OLDEST_PROTOCOL;
+		const back = d.push(older.value);
+		assert back.ok;
+		if (back.ok) {
+			const m = back.value[0];
+			assert m.kind == MessageKind.Command && m.command.kind == CommandKind.Split;
+			if (m.kind == MessageKind.Command && m.command.kind == CommandKind.Split) {
+				assert !m.command.before && m.command.axis == Axis.Stacked;
+			}
+		}
+	}
+	const before = encode({ kind: MessageKind.Command,
+		command: { kind: CommandKind.Split, pane: pane(5), axis: Axis.Stacked, before: true } },
+		OLDEST_PROTOCOL);
+	assert !before.ok && before.error == ProtocolError.NewerThanPeer;
+}
+
+test "every message but a split encodes alike in each protocol a server speaks" {
+	for (const m of messages()) {
+		const older = encode(m, OLDEST_PROTOCOL);
+		const newer = encode(m, PROTOCOL_VERSION);
+		assert older.ok && newer.ok;
+		if (older.ok && newer.ok) {
+			assert older.value.length == newer.value.length, m.kind.toString();
+		}
+	}
+	for (const c of commands()) {
+		if (c.kind == CommandKind.Split) { continue; }
+		const older = encode({ kind: MessageKind.Command, command: c }, OLDEST_PROTOCOL);
+		const newer = encode({ kind: MessageKind.Command, command: c }, PROTOCOL_VERSION);
+		assert older.ok && newer.ok;
+		if (older.ok && newer.ok) {
+			assert older.value.length == newer.value.length, c.kind.toString();
+		}
+	}
+}
+
 test "a hello of another version is refused and this version welcomed" {
+	const older = greet(OLDEST_PROTOCOL, 77, "b1");
+	assert older.kind == MessageKind.Welcome;
+	if (older.kind == MessageKind.Welcome) { assert older.version == OLDEST_PROTOCOL; }
+	assert greet(OLDEST_PROTOCOL - 1, 77, "b1").kind == MessageKind.Refused;
 	const other = greet(PROTOCOL_VERSION + 1, 77, "b1");
 	assert other.kind == MessageKind.Refused;
 	if (other.kind == MessageKind.Refused) {

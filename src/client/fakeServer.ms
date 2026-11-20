@@ -27,7 +27,7 @@ import {
 	apply,
 	create,
 } from "../workspace/workspace";
-import { Screen, screenMessages } from "./wire";
+import { Layout, Screen, screenMessages } from "./wire";
 
 const CR: uint8 = 0x0d;
 const LF: uint8 = 0x0a;
@@ -50,6 +50,7 @@ export class FakeServer {
 	commands: int32 = 0;
 	byes: int32 = 0;
 	latest: Connection | null = null;
+	onlySpeaks: uint32 | null = null;
 	busyPanes: PaneId[] = [];
 
 	constructor(format: ScreenFormat, w: Workspace) {
@@ -73,7 +74,10 @@ export class FakeServer {
 				c.close();
 				return;
 			}
-			for (const m of got.value) { this.handle(c, m); }
+			for (const m of got.value) {
+				if (m.kind == MessageKind.Hello) { decoder.version = m.version; }
+				this.handle(c, m);
+			}
 		}, (reason: CloseReason): void => {});
 	}
 
@@ -103,7 +107,10 @@ export class FakeServer {
 	}
 
 	layoutTo(c: Connection, screens: Screen[]): void {
-		const layout = { tabs: this.w.tabs, active: this.w.active };
+		const layout: Layout = {
+			sessions: this.w.sessions, tabs: this.w.tabs, active: this.w.active,
+			contexts: [],
+		};
 		for (const m of screenMessages(layout, screens)) { this.send(c, m); }
 	}
 
@@ -172,6 +179,13 @@ export class FakeServer {
 
 	handle(c: Connection, m: Message): void {
 		if (m.kind == MessageKind.Hello) {
+			const only = this.onlySpeaks;
+			if (only !== null && m.version != only) {
+				this.send(c, { kind: MessageKind.Refused,
+					reason: `protocol version ${m.version} refused: this server speaks ${only}` });
+				c.finish();
+				return;
+			}
 			this.send(c, greet(m.version, 0, vtBuild()));
 		} else if (m.kind == MessageKind.Attach) {
 			this.layoutTo(c, this.screens());
@@ -203,7 +217,7 @@ export function startFake(
 	path: string,
 	format: ScreenFormat,
 ): Result<FakeServer, ListenError> {
-	const w = Workspace.create(1);
+	const w = Workspace.create({ cols: 1, rows: 1 });
 	if (!w.ok) { throw new Error(`fake server: ${w.error.toString()}`); }
 	const server = new FakeServer(format, w.value);
 	const listener = try listenUnix(path, {

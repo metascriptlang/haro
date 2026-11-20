@@ -2,13 +2,14 @@ import { removeAll } from "std/fs";
 import { join } from "std/fs/path";
 import { tmpDir } from "std/os";
 import { Connection, connectToUnix, listenUnix } from "../server/transport";
-import { Message, MessageKind, ScreenFormat } from "../server/protocol";
+import { Message, MessageKind, OLDEST_PROTOCOL, PROTOCOL_VERSION, ScreenFormat } from "../server/protocol";
 import { Vt, lines, update, writeText } from "../vt/vt";
 import { vtBuild } from "../vt/snapshot";
 import { seededVt } from "../pty/remote";
 import { Axis, PaneId, panes } from "../workspace/tree";
 import { CommandKind, EventKind } from "../workspace/workspace";
-import { ServerLink, attach, smoothed } from "./link";
+import { ServerLink, attach, attachFrom, smoothed } from "./link";
+import { dialUnix } from "./connect";
 import { FakeServer, startFake } from "./fakeServer";
 
 const WAIT_MS: float64 = 10000;
@@ -52,7 +53,7 @@ function fakeWithTwoPanes(path: string, format: ScreenFormat): FakeServer {
 	if (!fake.ok) { throw new Error(`the fake server did not listen: ${fake.error.toString()}`); }
 	const f = fake.value;
 	const _tab = f.apply({ kind: CommandKind.NewTab });
-	const _split = f.apply({ kind: CommandKind.Split, pane: 1 as PaneId, axis: Axis.SideBySide });
+	const _split = f.apply({ kind: CommandKind.Split, pane: 1 as PaneId, axis: Axis.SideBySide, before: false });
 	f.paneOf(1 as PaneId)?.vt.writeText("one-marker\r\n");
 	f.paneOf(2 as PaneId)?.vt.writeText("two-marker\r\n");
 	return f;
@@ -105,6 +106,27 @@ test "attaching to a server that hangs up ends with the reason instead of waitin
 }
 
 
+test "a window an older server refuses attaches again speaking that server's protocol, and its split still arrives" {
+	const path = freshPath();
+	const fake = fakeWithTwoPanes(path, ScreenFormat.Native);
+	fake.onlySpeaks = OLDEST_PROTOCOL;
+	const first = await connectToUnix(path, 2000);
+	assert first.ok;
+	if (!first.ok) { return; }
+	const got = await attachFrom(first.value, dialUnix(path), (): void => {}, vtBuild(), 80, 24, 5000);
+	assert got.ok;
+	if (!got.ok) { return; }
+	const link = got.value.link;
+	assert OLDEST_PROTOCOL < PROTOCOL_VERSION && link.version == OLDEST_PROTOCOL;
+	assert got.value.attached.layout.tabs.length == 1;
+	link.command({ kind: CommandKind.Split, pane: 2 as PaneId, axis: Axis.Stacked, before: false });
+	assert await until((): boolean => fake.w.tabs[0].root.panes().length == 3);
+	assert link.ended === null;
+	link.detach();
+	fake.close();
+	cleanUp(path);
+}
+
 test "the fake server sends a layout before the events of a command, as the real server does" {
 	const path = freshPath();
 	const fake = fakeWithTwoPanes(path, ScreenFormat.Native);
@@ -121,7 +143,7 @@ test "the fake server sends a layout before the events of a command, as the real
 			}
 		}
 	}, (why: string): void => {});
-	link.command({ kind: CommandKind.Split, pane: 2 as PaneId, axis: Axis.Stacked });
+	link.command({ kind: CommandKind.Split, pane: 2 as PaneId, axis: Axis.Stacked, before: false });
 	assert await until((): boolean => kinds.includes("opened")), kinds.join(",");
 	assert kinds.join(",") == "layout 3,opened", kinds.join(",");
 	link.detach();

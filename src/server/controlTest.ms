@@ -19,7 +19,7 @@ when (!windows) {
 		const started = await Server.start({
 			launch: { command: "sh", shellScripts: null, startIn: null, originCwd: false },
 			socket: socket,
-			dividerCells: 1,
+			dividerCells: { cols: 1, rows: 1 },
 			tailnet: null,
 			screenLimit: MAX_SCREEN_BYTES,
 			log: (line: string): void => {},

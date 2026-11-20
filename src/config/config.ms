@@ -6,6 +6,7 @@ import { PARTICLE_DENSITY } from "../term/trail";
 import { KeyMod, OptionAsAlt, modSet } from "../keys/keys";
 import { destinationOf } from "../client/destination";
 import { Predicting } from "../controller/predict";
+import { DividerCells } from "../workspace/tree";
 
 export enum StartKind {
 	Inherit,
@@ -97,7 +98,7 @@ const MAX_CURSOR_DUST: float64 = 10;
 const MAX_PANE_GAP: float64 = 64;
 const PANE_RESIZE_STEP: int64 = 10;
 const MAX_PANE_RESIZE_STEP: int64 = 1000;
-const SIDEBAR_WIDTH: int64 = 24;
+const SIDEBAR_WIDTH: int64 = 22;
 const MIN_SIDEBAR_WIDTH: int64 = 8;
 const MAX_SIDEBAR_WIDTH: int64 = 200;
 const SERVER_TAILNET_PORT: int32 = 7681;
@@ -121,7 +122,7 @@ when (windows) {
 
 when (macos) {
 	const SCREEN_DPI: float64 = 72;
-	const DEFAULT_FONT_SIZE: float64 = 14;
+	const DEFAULT_FONT_SIZE: float64 = 13;
 } else {
 	const SCREEN_DPI: float64 = 96;
 	const DEFAULT_FONT_SIZE: float64 = 10.5;
@@ -138,8 +139,8 @@ export function defaults(): Config {
 		cursor: { glitch: true, trail: true, dust: PARTICLE_DENSITY },
 		workingDirectory: null,
 		scrollback: SCROLLBACK_LINES,
-		foreground: { r: 204, g: 204, b: 204 },
-		background: { r: 12, g: 12, b: 12 },
+		foreground: { r: 191, g: 198, b: 208 },
+		background: { r: 23, g: 25, b: 29 },
 		palette: [],
 		keybinds: [],
 		optionAsAlt: OptionAsAlt.Neither,
@@ -171,11 +172,11 @@ export function startDirectory(this c: Config, probableCli: boolean, home: strin
 	};
 }
 
-export function dividerCellsOf(c: Config): int32 {
-	return match (c.dividerStyle) {
-		DividerStyle.Cell => 1,
-		DividerStyle.Line => 0,
-	};
+const PANE_HEADER_ROWS: int32 = 2;
+
+export function dividerCellsOf(c: Config): DividerCells {
+	if (c.dividerStyle == DividerStyle.Line) { return { cols: 0, rows: 0 }; }
+	return { cols: 1, rows: c.paneTitle == PaneTitle.Border ? PANE_HEADER_ROWS : 1 };
 }
 
 export function pxOf(points: float64): float64 {
@@ -579,7 +580,8 @@ test "an empty config keeps every default" {
 	assert c.ok;
 	assert c.value.fontFamily.length == 0;
 	assert c.value.fontSize == DEFAULT_FONT_SIZE;
-	assert c.value.fontPx() == 14;
+	when (macos) { assert c.value.fontPx() == 13; }
+	else { assert c.value.fontPx() == 14; }
 	assert c.value.padding == 0;
 	assert c.value.command == defaultShell();
 	assert c.value.shellIntegration;
@@ -593,10 +595,14 @@ test "an empty config keeps every default" {
 	assert c.value.dividerColor === null && c.value.focusedDividerColor === null;
 	assert c.value.paneGap == 0;
 	assert c.value.paneTitle == PaneTitle.Border;
+	const headed = dividerCellsOf(c.value);
+	assert headed.cols == 1 && headed.rows == 2;
+	const bare = dividerCellsOf({ ...c.value, paneTitle: PaneTitle.None });
+	assert bare.cols == 1 && bare.rows == 1;
 	assert c.value.paneResizeStep == 10;
 	assert c.value.sidebarPosition == SidebarSide.Left;
 	assert c.value.sidebarVisible;
-	assert c.value.sidebarWidth == 24;
+	assert c.value.sidebarWidth == 22;
 	assert c.value.confirmClose;
 	assert c.value.newPaneCwd == PaneCwd.Focused;
 }
@@ -611,6 +617,8 @@ test "the pane, sidebar and close fields a config gives replace the defaults" {
 	const divider: Rgb = { r: 65, g: 72, b: 104 };
 	const focused: Rgb = { r: 122, g: 162, b: 247 };
 	assert c.value.dividerStyle == DividerStyle.Line;
+	const thin = dividerCellsOf(c.value);
+	assert thin.cols == 0 && thin.rows == 0;
 	assert c.value.dividerColor == divider;
 	assert c.value.focusedDividerColor == focused;
 	assert c.value.paneGap == 4;

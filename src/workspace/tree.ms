@@ -73,6 +73,18 @@ export function along(this r: CellRect, axis: Axis): int32 {
 	};
 }
 
+export struct DividerCells {
+	cols: int32;
+	rows: int32;
+}
+
+export function along(this d: DividerCells, axis: Axis): int32 {
+	return match (axis) {
+		Axis.SideBySide => d.cols,
+		Axis.Stacked => d.rows,
+	};
+}
+
 function clamp(value: int32, low: int32, high: int32): int32 {
 	return Math.min(Math.max(value, low), high);
 }
@@ -127,11 +139,12 @@ export function setFirstCells(
 function childRects(
 	this s: Split,
 	r: CellRect,
-	divider: int32,
+	divider: DividerCells,
 ): [CellRect, CellRect] {
 	const size = r.along(s.axis);
-	const gap = dividerIn(size, divider);
-	const first = s.firstCells(size, divider);
+	const cells = divider.along(s.axis);
+	const gap = dividerIn(size, cells);
+	const first = s.firstCells(size, cells);
 	const second = size - gap - first;
 	if (s.axis == Axis.SideBySide) {
 		return [
@@ -148,7 +161,7 @@ function childRects(
 function placeInto(
 	this n: Node,
 	r: CellRect,
-	divider: int32,
+	divider: DividerCells,
 	out: Placed[],
 ): void {
 	if (n.kind == NodeKind.Pane) {
@@ -160,7 +173,7 @@ function placeInto(
 	n.split.second.placeInto(b, divider, out);
 }
 
-export function place(this n: Node, r: CellRect, divider: int32): Placed[] {
+export function place(this n: Node, r: CellRect, divider: DividerCells): Placed[] {
 	const out: Placed[] = [];
 	n.placeInto(r, divider, out);
 	return out;
@@ -168,7 +181,7 @@ export function place(this n: Node, r: CellRect, divider: int32): Placed[] {
 
 export function panes(this n: Node): Pane[] {
 	return n
-		.place({ x: 0, y: 0, cols: 0, rows: 0 }, 0)
+		.place({ x: 0, y: 0, cols: 0, rows: 0 }, { cols: 0, rows: 0 })
 		.map((p: Placed): Pane => p.pane);
 }
 
@@ -181,7 +194,7 @@ export function ancestors(
 	this n: Node,
 	id: PaneId,
 	r: CellRect,
-	divider: int32,
+	divider: DividerCells,
 ): Frame[] | null {
 	if (n.kind == NodeKind.Pane) { return n.pane.id == id ? [] : null; }
 	const [a, b] = n.split.childRects(r, divider);
@@ -197,19 +210,20 @@ export function withSplit(
 	id: PaneId,
 	created: Pane,
 	axis: Axis,
+	before: boolean = false,
 ): Node {
 	if (n.kind == NodeKind.Pane) {
 		if (!(n.pane.id == id)) { return n; }
 		const split: Split = {
 			axis: axis,
 			ratio: 0.5,
-			first: n,
-			second: leaf(created),
+			first: before ? leaf(created) : n,
+			second: before ? n : leaf(created),
 		};
 		return { kind: NodeKind.Split, split: split };
 	}
-	n.split.first = n.split.first.withSplit(id, created, axis);
-	n.split.second = n.split.second.withSplit(id, created, axis);
+	n.split.first = n.split.first.withSplit(id, created, axis, before);
+	n.split.second = n.split.second.withSplit(id, created, axis, before);
 	return n;
 }
 
@@ -257,7 +271,7 @@ function covers(this placed: Placed[], whole: CellRect, divider: int32): int32 {
 
 test "a split halves a pane and gives the odd cell to the first child" {
 	const n = leaf(pane(0)).withSplit(0 as PaneId, pane(1), Axis.SideBySide);
-	const placed = n.place({ x: 0, y: 0, cols: 81, rows: 24 }, 1);
+	const placed = n.place({ x: 0, y: 0, cols: 81, rows: 24 }, { cols: 1, rows: 1 });
 	assert placed.length == 2;
 	assert placed[0].rect == cellRect(0, 0, 40, 24);
 	assert placed[1].rect == cellRect(41, 0, 40, 24);
@@ -268,22 +282,39 @@ test "nested splits fill an odd tab exactly with and without dividers" {
 		for (const cols of [7, 31, 80, 101]) {
 			const whole: CellRect = { x: 0, y: 0, cols: cols, rows: 9 };
 			const n = columns(4);
-			assert n.place(whole, divider).covers(whole, divider) == 3 * divider;
+			assert n.place(whole, { cols: divider, rows: divider }).covers(whole, divider) == 3 * divider;
 		}
 	}
 }
 
+test "a split made before its pane puts the new pane first" {
+	const n = leaf(pane(0)).withSplit(0 as PaneId, pane(1), Axis.SideBySide, true);
+	const placed = n.place({ x: 0, y: 0, cols: 81, rows: 24 }, { cols: 1, rows: 1 });
+	assert placed[0].pane.id == (1 as PaneId) && placed[0].rect == cellRect(0, 0, 40, 24);
+	assert placed[1].pane.id == (0 as PaneId) && placed[1].rect == cellRect(41, 0, 40, 24);
+}
+
 test "a stacked split lays rows and leaves columns whole" {
 	const n = leaf(pane(0)).withSplit(0 as PaneId, pane(1), Axis.Stacked);
-	const placed = n.place({ x: 2, y: 3, cols: 10, rows: 7 }, 0);
+	const placed = n.place({ x: 2, y: 3, cols: 10, rows: 7 }, { cols: 0, rows: 0 });
 	assert placed[0].rect == cellRect(2, 3, 10, 4);
 	assert placed[1].rect == cellRect(2, 7, 10, 3);
+}
+
+test "each axis leaves its own divider cells between the children" {
+	let n = leaf(pane(0));
+	n = n.withSplit(0 as PaneId, pane(1), Axis.SideBySide);
+	n = n.withSplit(1 as PaneId, pane(2), Axis.Stacked);
+	const placed = n.place({ x: 0, y: 0, cols: 21, rows: 12 }, { cols: 1, rows: 2 });
+	assert placed[0].rect == cellRect(0, 0, 10, 12);
+	assert placed[1].rect == cellRect(11, 0, 10, 5);
+	assert placed[2].rect == cellRect(11, 7, 10, 5);
 }
 
 test "a ratio that would starve a subtree is held at its minimum" {
 	const n = columns(3);
 	if (n.kind == NodeKind.Split) { n.split.ratio = 0.01; }
-	const placed = n.place({ x: 0, y: 0, cols: 9, rows: 1 }, 1);
+	const placed = n.place({ x: 0, y: 0, cols: 9, rows: 1 }, { cols: 1, rows: 1 });
 	assert placed[0].rect.cols == MIN_PANE_CELLS;
 	for (const p of placed) { assert p.rect.cols >= MIN_PANE_CELLS; }
 }
@@ -291,7 +322,7 @@ test "a ratio that would starve a subtree is held at its minimum" {
 test "a tab too small for its panes still sums exactly" {
 	const whole: CellRect = { x: 0, y: 0, cols: 2, rows: 1 };
 	const n = columns(4);
-	assert n.place(whole, 1).covers(whole, 1) >= 0;
+	assert n.place(whole, { cols: 1, rows: 1 }).covers(whole, 1) >= 0;
 }
 
 test "removing a pane lets its sibling take the parent's place" {
@@ -305,7 +336,7 @@ test "removing a pane lets its sibling take the parent's place" {
 	const ids = left.panes().map((p: Pane): int32 => p.id as int32);
 	assert ids.length == 3;
 	assert ids[0] == 0 && ids[1] == 1 && ids[2] == 3;
-	const placed = left.place({ x: 0, y: 0, cols: 21, rows: 11 }, 1);
+	const placed = left.place({ x: 0, y: 0, cols: 21, rows: 11 }, { cols: 1, rows: 1 });
 	assert placed[2].rect == cellRect(11, 6, 10, 5);
 	}
 	assert leaf(pane(0)).without(0 as PaneId) === null;

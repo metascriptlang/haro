@@ -7,7 +7,7 @@ import { panes } from "../tree";
 import { SessionSelection, applySelected, selectedTab } from "./selection";
 
 function workspace(): Workspace {
-	const made = Workspace.create(1);
+	const made = Workspace.create({ cols: 1, rows: 1 });
 	if (!made.ok) { throw new Error("workspace refused"); }
 	return made.value;
 }
@@ -51,7 +51,7 @@ test "the first tab belongs to a real default session" {
 	assert w.sessions.length == 0;
 	run(w, { kind: CommandKind.NewTab });
 	assert w.sessions.length == 1;
-	assert session(w).name == "Session 1";
+	assert session(w).name == "";
 	assert active(w).session == w.sessions[0].id;
 }
 
@@ -115,7 +115,7 @@ test "pane identifiers remain machine-wide across sessions" {
 	run(w, { kind: CommandKind.NewTab });
 	run(w, { kind: CommandKind.NewSession, name: "Two" });
 	run(w, { kind: CommandKind.Split, pane: 2 as PaneId,
-		axis: Axis.SideBySide });
+		axis: Axis.SideBySide, before: false });
 	assert w.issuedPanes == 3;
 	run(w, { kind: CommandKind.FocusPane, pane: 1 as PaneId });
 	assert session(w).id == 1 as SessionId;

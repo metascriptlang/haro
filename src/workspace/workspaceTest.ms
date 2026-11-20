@@ -60,7 +60,7 @@ function opened(): Workspace {
 }
 
 function split(w: Workspace, n: int32, axis: Axis): WorkspaceEvent[] {
-	return must(w, { kind: CommandKind.Split, pane: pane(n), axis: axis });
+	return must(w, { kind: CommandKind.Split, pane: pane(n), axis: axis, before: false });
 }
 
 function close(w: Workspace, n: int32): WorkspaceEvent[] {
@@ -104,7 +104,7 @@ function tabOrder(w: Workspace): string {
 }
 
 test "a new tab opens one pane over the whole tab and focuses it" {
-	const w = Workspace.create(1);
+	const w = Workspace.create({ cols: 1, rows: 1 });
 	assert w.ok;
 	if (w.ok) {
 		const events = must(w.value, { kind: CommandKind.NewTab });
@@ -339,6 +339,18 @@ test "zoom fills the tab with the focused pane until toggled off" {
 	assert rectOf(w, 2) == cellRect(41, 0, 40, ROWS);
 }
 
+test "a split made before its pane opens the new pane left of or above it and focuses it" {
+	for (const axis of [Axis.SideBySide, Axis.Stacked]) {
+		const w = opened();
+		const _made = must(w, { kind: CommandKind.Split, pane: pane(1), axis: axis, before: true });
+		const made = rectOf(w, 2);
+		const old = rectOf(w, 1);
+		assert made.x == 0 && made.y == 0;
+		assert axis == Axis.SideBySide ? old.x > 0 && old.y == 0 : old.y > 0 && old.x == 0;
+		assert focused(w) == 2;
+	}
+}
+
 test "a split or a focus move by direction leaves zoom" {
 	const w = opened();
 	split(w, 1, Axis.SideBySide);
@@ -435,6 +447,7 @@ test "unknown ids, missing tabs and impossible sizes are refused and change noth
 		kind: CommandKind.Split,
 		pane: bad,
 		axis: Axis.Stacked,
+		before: false,
 	};
 	assert refusal(w, splitBad) == WorkspaceError.UnknownPane;
 	assert refusal(w, { kind: CommandKind.ClosePane, pane: bad }) ==
@@ -461,7 +474,7 @@ test "unknown ids, missing tabs and impossible sizes are refused and change noth
 	assert !tiny.ok && tiny.error == WorkspaceError.SizeOutOfRange;
 	assert must(w, { kind: CommandKind.Fit }).length == 0;
 	assert focused(w) == 2;
-	assert !Workspace.create(-1).ok;
+	assert !Workspace.create({ cols: -1, rows: -1 }).ok;
 }
 
 test "a pane too narrow to halve refuses the split" {
@@ -470,6 +483,7 @@ test "a pane too narrow to halve refuses the split" {
 		kind: CommandKind.Split,
 		pane: pane(1),
 		axis: Axis.SideBySide,
+		before: false,
 	};
 	const narrow = w.apply(halve, 2, ROWS);
 	assert !narrow.ok && narrow.error == WorkspaceError.NoRoomToSplit;
@@ -478,7 +492,7 @@ test "a pane too narrow to halve refuses the split" {
 }
 
 test "commands that need a focused pane are refused on an empty workspace" {
-	const created = Workspace.create(0);
+	const created = Workspace.create({ cols: 0, rows: 0 });
 	assert created.ok;
 	if (created.ok) {
 		const w = created.value;

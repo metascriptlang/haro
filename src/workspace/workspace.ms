@@ -1,6 +1,7 @@
 import {
 	Axis,
 	CellRect,
+	DividerCells,
 	Frame,
 	MIN_PANE_CELLS,
 	Node,
@@ -24,7 +25,7 @@ import {
 	without,
 } from "./tree";
 
-export const DEFAULT_DIVIDER_CELLS: int32 = 1;
+export const DEFAULT_DIVIDER_CELLS: DividerCells = { cols: 1, rows: 1 };
 
 export enum Direction {
 	Left,
@@ -55,7 +56,7 @@ export interface Workspace {
 	issuedSessions: int32;
 	tabs: Tab[];
 	active: TabId | null;
-	dividerCells: int32;
+	dividerCells: DividerCells;
 	issuedPanes: int32;
 	issuedTabs: int32;
 	clock: int64;
@@ -104,7 +105,7 @@ export struct WorkspaceCommand = match (kind: CommandKind) {
 	CommandKind.CycleTab => { by: int32 },
 	CommandKind.MoveTab => { by: int32 },
 	CommandKind.RenameTab => { tab: TabId, title: string | null },
-	CommandKind.Split => { pane: PaneId, axis: Axis },
+	CommandKind.Split => { pane: PaneId, axis: Axis, before: boolean },
 	CommandKind.ClosePane => { pane: PaneId },
 	CommandKind.FocusPane => { pane: PaneId },
 	CommandKind.FocusDirection => { direction: Direction },
@@ -165,9 +166,9 @@ struct Snapshot {
 
 export function create(
 	this typeof Workspace,
-	dividerCells: int32,
+	dividerCells: DividerCells,
 ): Result<Workspace, WorkspaceError> {
-	if (dividerCells < 0) {
+	if (dividerCells.cols < 0 || dividerCells.rows < 0) {
 		return Result.err(WorkspaceError.DividerOutOfRange);
 	}
 	return Result.ok({
@@ -186,7 +187,7 @@ export function layout(
 	this tab: Tab,
 	cols: int32,
 	rows: int32,
-	dividerCells: int32,
+	dividerCells: DividerCells,
 ): Placed[] {
 	const whole = cellRect(0, 0, cols, rows);
 	const placed = tab.root.place(whole, dividerCells);
@@ -291,7 +292,7 @@ function newSession(this w: Workspace, name: string | null, cols: int32, rows: i
 	w.issuedSessions += 1;
 	const session: Session = {
 		id: w.issuedSessions as SessionId,
-		name: name === null ? `Session ${w.issuedSessions}` : name.trim(),
+		name: name === null ? "" : name.trim(),
 		active: null,
 		cols: cols,
 		rows: rows,
@@ -352,6 +353,7 @@ function split(
 	this w: Workspace,
 	id: PaneId,
 	axis: Axis,
+	before: boolean,
 	cols: int32,
 	rows: int32,
 ): Result<void, WorkspaceError> {
@@ -359,12 +361,12 @@ function split(
 	if (tab === null) { return Result.err(WorkspaceError.UnknownPane); }
 	const divider = w.dividerCells;
 	for (const p of tab.root.place(cellRect(0, 0, cols, rows), divider)) {
-		if (p.pane.id == id && p.rect.along(axis) < 2 * MIN_PANE_CELLS + divider) {
+		if (p.pane.id == id && p.rect.along(axis) < 2 * MIN_PANE_CELLS + divider.along(axis)) {
 			return Result.err(WorkspaceError.NoRoomToSplit);
 		}
 	}
 	const created = w.issuePane(id);
-	tab.root = tab.root.withSplit(id, created, axis);
+	tab.root = tab.root.withSplit(id, created, axis, before);
 	tab.zoomed = null;
 	w.focusIn(tab, created.id);
 	return Result.ok(null);
@@ -443,13 +445,13 @@ function touches(
 	from: CellRect,
 	to: CellRect,
 	d: Direction,
-	gap: int32,
+	gap: DividerCells,
 ): boolean {
 	return match (d) {
-		Direction.Left => to.x + to.cols + gap == from.x,
-		Direction.Right => from.x + from.cols + gap == to.x,
-		Direction.Up => to.y + to.rows + gap == from.y,
-		Direction.Down => from.y + from.rows + gap == to.y,
+		Direction.Left => to.x + to.cols + gap.cols == from.x,
+		Direction.Right => from.x + from.cols + gap.cols == to.x,
+		Direction.Up => to.y + to.rows + gap.rows == from.y,
+		Direction.Down => from.y + from.rows + gap.rows == to.y,
 	};
 }
 
@@ -465,7 +467,7 @@ function neighbour(
 	placed: Placed[],
 	id: PaneId,
 	d: Direction,
-	gap: int32,
+	gap: DividerCells,
 ): Pane | null {
 	let from: CellRect | null = null;
 	for (const p of placed) {
@@ -525,7 +527,7 @@ function axisOf(d: Direction): Axis {
 }
 
 function shift(this w: Workspace, tab: Tab, frame: Frame, by: int32): void {
-	const divider = w.dividerCells;
+	const divider = w.dividerCells.along(frame.split.axis);
 	const size = frame.rect.along(frame.split.axis);
 	const [low, high] = frame.split.resizeLimits(size, divider);
 	if (low > high) { return; }
@@ -624,7 +626,7 @@ function run(
 		return Result.ok(null);
 	}
 	if (c.kind == CommandKind.Split) {
-		return w.split(c.pane, c.axis, cols, rows);
+		return w.split(c.pane, c.axis, c.before, cols, rows);
 	}
 	if (c.kind == CommandKind.ClosePane) {
 		return w.closePane(c.pane, cols, rows);

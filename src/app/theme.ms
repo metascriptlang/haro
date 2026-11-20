@@ -16,8 +16,9 @@ export const CHROME_FOREGROUND = "#bfc6d0";
 export const CHROME_MUTED = "#747d89";
 export const CHROME_STRONG = "#e6e8ec";
 export const CHROME_ALERT = "#e07a5f";
-export const CHROME_BUSY = "#d9a441";
-export const CHROME_DONE = "#5b9cf5";
+export const CHROME_BUSY = "#e4bf7a";
+export const CHROME_DONE = "#96b2d7";
+export const CHROME_IDLE = "#696a6d";
 export const CHROME_LIVE = "#4caf7a";
 
 export function chromeBackground(background: Rgb): string {

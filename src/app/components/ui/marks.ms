@@ -5,7 +5,7 @@ import { Show } from "../../../../../neon/src/macros/ui/flow";
 import { View } from "../../../../../neon/src/components/primitives";
 import { ProgramState } from "../../../vt/programStatus";
 import { ChromeIcon, ChromeSmallIcon } from "./chromeText";
-import { CHROME_ALERT, CHROME_BUSY, CHROME_DONE, CHROME_MUTED } from "../../theme";
+import { CHROME_ALERT, CHROME_BUSY, CHROME_DONE, CHROME_IDLE, CHROME_MUTED } from "../../theme";
 
 export const ICON_MONITOR = "\ue11d";
 export const ICON_PLUS = "\ue13d";
@@ -82,7 +82,7 @@ export function StateMark(props: { state: Accessor<ProgramState> }): NeonNode {
 		</Show>
 		<Show when={is(ProgramState.Idle)}>
 			<View style={{ width: 7, height: 7, borderRadius: 4,
-				borderWidth: 1.5, borderColor: CHROME_MUTED }} />
+				borderWidth: 1.5, borderColor: CHROME_IDLE }} />
 		</Show>
 	</View>;
 }

@@ -11,7 +11,7 @@ import {
 } from "../../../../../../neon/src/render/host";
 import {
 	AppCommand, AppCommandKind, HaroSurface, HostId, TabRenameView, SidebarAgent, SidebarHost,
-	SidebarTab, TabId, CARD_RADIUS, CHROME_DONE, CHROME_SELECTED, ProgramNeed, SPINNER_FRAMES, StateMark,
+	SidebarTab, TabId, CARD_RADIUS, CHROME_DONE, CHROME_IDLE, CHROME_SELECTED, ProgramNeed, SPINNER_FRAMES, StateMark,
 	ProgramState,
 } from "../../../../surface/surface";
 import { eventNodes, mockSurface } from "../../../surfaceTestSupport";
@@ -253,8 +253,8 @@ test "a state mark draws a spinner for working, a dot for done and a ring for id
 	const dispose = render(element(<StateMark state={state()} />),
 		mockHost(), root as unknown as HostNode);
 	try {
-		assert stylesIn(root).some((s: Style): boolean =>
-			s.borderWidth == 1.5 && s.width == 7 && s.backgroundColor === null), mockToString(root);
+		assert stylesIn(root).some((s: Style): boolean => s.borderWidth == 1.5 && s.width == 7 &&
+			s.backgroundColor === null && s.borderColor == CHROME_IDLE), mockToString(root);
 		setState(ProgramState.Working);
 		flush();
 		assert mockToString(root).includes(SPINNER_FRAMES[0]);

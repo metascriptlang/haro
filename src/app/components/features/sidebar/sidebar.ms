@@ -43,6 +43,9 @@ export struct SidebarRow {
 	since: float64;
 }
 
+const AVATAR_COLORS: string[] = [
+	"#3b82f6", "#f97316", "#22a06b", "#8b5cf6", "#ec4899", "#eab308",
+];
 const ROW_HEIGHT: float64 = 24;
 export const SIDEBAR_PADDING: float64 = 6;
 const OTHER_REPO = "other";
@@ -64,6 +67,15 @@ export function machineKey(h: SidebarHost): string {
 export function readFolded(text: string | null): string[] {
 	if (text === null || text == "") { return []; }
 	return text.split("\n");
+}
+
+function avatarInitial(text: string): string {
+	if (text == "") { return "?"; }
+	const first = text.charCodeAt(0);
+	const second = text.length > 1 ? text.charCodeAt(1) : 0;
+	const pair = first >= 0xd800 && first <= 0xdbff &&
+		second >= 0xdc00 && second <= 0xdfff;
+	return text.slice(0, pair ? 2 : 1).toUpperCase();
 }
 
 export function sidebarRows(hosts: SidebarHost[], collapsed: int32[]): SidebarRow[] {
@@ -337,6 +349,14 @@ export function Sidebar(props: { haro: HaroSurface }): NeonNode {
 					color={CHROME_MUTED} />
 			</View>
 		</View>;
+	const avatar = (item: Accessor<SidebarRow>): NeonNode =>
+		<View style={{ width: ICON_COLUMN, height: ICON_COLUMN, borderRadius: 4,
+			alignItems: "center", justifyContent: "center", backgroundColor:
+			item().role == RowRole.Dim ? CHROME_BORDER : AVATAR_COLORS[
+				(((item().host as int64) + (item().id as int64)) % 6) as int32
+			] }}>
+			<ChromeCaption color="#ffffff" text={avatarInitial(item().text)} />
+		</View>;
 	const sessionRow = (item: Accessor<SidebarRow>): NeonNode =>
 		<View style={{
 			flexDirection: "row", height: ROW_HEIGHT + 2, marginBottom: 1,
@@ -345,7 +365,7 @@ export function Sidebar(props: { haro: HaroSurface }): NeonNode {
 			backgroundColor: item().role == RowRole.Selected
 				? CHROME_SELECTED : well(),
 		}} onPointerDown={(e: NeonEvent): void => { pressed(item(), e); }}>
-			<IconColumn><ChromeIcon icon={ICON_MONITOR} color={CHROME_MUTED} /></IconColumn>
+			<IconColumn>{avatar(item)}</IconColumn>
 			<View style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
 				<ChromeTitle text={item().text} color={item().role == RowRole.Dim
 					? CHROME_MUTED : CHROME_STRONG} />
@@ -410,8 +430,7 @@ export function Sidebar(props: { haro: HaroSurface }): NeonNode {
 					? CHROME_SELECTED : well(),
 			}} onPointerDown={(e: NeonEvent): void => { pressed(item(), e); }}>
 				<Show when={item().kind == RowKind.Agent}
-					fallback={<ChromeIcon icon={ICON_MONITOR} color={item().role == RowRole.Dim
-						? CHROME_BORDER : CHROME_MUTED} />}>
+					fallback={avatar(item)}>
 					<AgentIcon app={item().app} small={false} />
 					<StateMark state={item().state} />
 				</Show>
@@ -493,6 +512,13 @@ function agent(pane: int32, state: ProgramState, repo: string): SidebarAgent {
 		title: `task ${pane}`, app: "Pi", state: state,
 		need: ProgramNeed.None, progress: -1, message: "", focused: false,
 	};
+}
+
+test "avatars keep the first character whole across UTF16 pairs" {
+	assert avatarInitial("alpha") == "A";
+	assert avatarInitial("đồ án") == "Đ";
+	assert avatarInitial("😀 task") == "😀";
+	assert avatarInitial("") == "?";
 }
 
 test "each machine heads its own Sessions and folds them away" {

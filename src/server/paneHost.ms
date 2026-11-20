@@ -6,6 +6,8 @@ import { PtyError } from "../pty/transport";
 import { CellRect, PaneId } from "../workspace/tree";
 import { EventKind, WorkspaceEvent } from "../workspace/workspace";
 import { ScreenFormat } from "./protocol";
+import { ContextWatch, create, refresh } from "../controller/context";
+import { PaneContext, copied } from "../workspace/paneContext";
 
 export interface HostLaunch {
 	command: string;
@@ -19,6 +21,7 @@ export interface PaneSink {
 	exit: (pane: PaneId, code: int32) => void;
 	failed: (pane: PaneId, failure: string) => void;
 	room: (pane: PaneId) => boolean;
+	changed: () => void;
 }
 
 export enum PaneHostError {
@@ -40,6 +43,7 @@ export interface HostedPane {
 	draining: boolean;
 	again: boolean;
 	held: boolean;
+	context: ContextWatch;
 }
 
 export interface PaneHost {
@@ -104,14 +108,17 @@ async function start(
 		return failed;
 	}
 	const native = await shell.nativeId();
-	h.panes.push({
+	const pane: HostedPane = {
 		id: id,
 		shell: shell,
 		native: native < 0 ? null : { id: native },
 		draining: false,
 		again: false,
 		held: false,
-	});
+		context: ContextWatch.create(id),
+	};
+	h.panes.push(pane);
+	await h.contextChanged(pane);
 	return null;
 }
 
@@ -143,6 +150,19 @@ export async function apply(this h: PaneHost, e: WorkspaceEvent): Promise<TermEr
 	return null;
 }
 
+async function contextChanged(this h: PaneHost, pane: HostedPane): Promise<void> {
+	try {
+		const changed = await refresh(pane.shell, pane.context);
+		if (changed && h.paneOf(pane.id) === pane) { h.sink.changed(); }
+	} catch (error) {
+		h.sink.failed(pane.id, `metadata: ${error}`);
+	}
+}
+
+export function contexts(this h: PaneHost): PaneContext[] {
+	return h.panes.map((p: HostedPane): PaneContext => p.context.value.copied());
+}
+
 function drain(this h: PaneHost, pane: HostedPane): void {
 	if (pane.draining) {
 		pane.again = true;
@@ -159,6 +179,7 @@ function drain(this h: PaneHost, pane: HostedPane): void {
 			const _refused = h.deliver(pane.id, drained);
 			if (drained.more) { pane.again = true; }
 		}
+		const _metadata = h.contextChanged(pane);
 		if (pane.again) { h.drain(pane); }
 	}).catch((e: Error): void => {
 		pane.draining = false;

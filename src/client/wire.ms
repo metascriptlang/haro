@@ -1,9 +1,12 @@
 import { Message, MessageKind, ScreenFormat } from "../server/protocol";
 import { Seed } from "../pty/remote";
 import { PaneId, TabId } from "../workspace/tree";
-import { Tab } from "../workspace/workspace";
+import { Session, Tab } from "../workspace/workspace";
+import { PaneContext, copied } from "../workspace/paneContext";
 
 export struct Layout {
+	contexts: PaneContext[];
+	sessions: Session[];
 	tabs: Tab[];
 	active: TabId | null;
 }
@@ -20,7 +23,13 @@ export struct ScreenParts {
 
 export function screenParts(m: Message): ScreenParts | null {
 	if (m.kind == MessageKind.Layout) {
-		return { layout: { tabs: m.tabs, active: m.active }, screens: [] };
+		return {
+			layout: {
+				sessions: m.sessions, tabs: m.tabs, active: m.active,
+				contexts: m.contexts.map((c: PaneContext): PaneContext => c.copied()),
+			},
+			screens: [],
+		};
 	}
 	if (m.kind != MessageKind.Screen) { return null; }
 	return {
@@ -49,7 +58,7 @@ function screenMessage(s: Screen): Message {
 }
 
 export function screenMessages(layout: Layout, screens: Screen[]): Message[] {
-	const out: Message[] = [{ kind: MessageKind.Layout, tabs: layout.tabs, active: layout.active }];
+	const out: Message[] = [{ kind: MessageKind.Layout, sessions: layout.sessions, tabs: layout.tabs, active: layout.active, contexts: layout.contexts }];
 	for (const s of screens) { out.push(screenMessage(s)); }
 	return out;
 }

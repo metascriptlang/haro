@@ -67,6 +67,7 @@ when (!windows) {
 				seen.fatal += `${pane as int32}: ${failure}\n`;
 			},
 			room: (pane: PaneId): boolean => room.open,
+			changed: (): void => {},
 		};
 	}
 
@@ -127,7 +128,7 @@ when (!windows) {
 		const seen = fresh();
 		const start = dirNamed("hostStart", seen);
 		const moved = dirNamed("hostMoved", seen);
-		const w = Workspace.create(1);
+		const w = Workspace.create({ cols: 1, rows: 1 });
 		assert w.ok;
 		if (!w.ok) { return; }
 		const ws = w.value;
@@ -143,7 +144,7 @@ when (!windows) {
 		}
 		assert (await h.pwd(1 as PaneId)) == `file://localhost${moved}`;
 
-		const _split = await ran(ws, h, { kind: CommandKind.Split, pane: 1 as PaneId, axis: Axis.SideBySide }, seen);
+		const _split = await ran(ws, h, { kind: CommandKind.Split, pane: 1 as PaneId, axis: Axis.SideBySide, before: false }, seen);
 		assert h.paneOf(2 as PaneId) !== null;
 		assert typed(h, 2, "printf 'two%stwo\\n' \"$PWD\"\r");
 		assert await prints(h, seen, 2, `two${moved}two`);
@@ -178,7 +179,7 @@ when (!windows) {
 	test "a pane the sink has no room for keeps its output in the pty until released" {
 		const seen = fresh();
 		const dir = dirNamed("hostHeld", seen);
-		const w = Workspace.create(1);
+		const w = Workspace.create({ cols: 1, rows: 1 });
 		assert w.ok;
 		if (!w.ok) { return; }
 		const room = new Room();
@@ -208,7 +209,7 @@ when (!windows) {
 		const dir = dirNamed("hostBypass", seen);
 		const marker = `${dir}/typed`;
 		if (exists(marker)) { const _removed = remove(marker); }
-		const w = Workspace.create(1);
+		const w = Workspace.create({ cols: 1, rows: 1 });
 		assert w.ok;
 		if (!w.ok) { return; }
 		const h = hostIn(dir, seen);
@@ -238,7 +239,7 @@ when (!windows) {
 	test "a pane is busy while a job runs and reports its shell's exit code" {
 		const seen = fresh();
 		const dir = dirNamed("hostBusy", seen);
-		const w = Workspace.create(1);
+		const w = Workspace.create({ cols: 1, rows: 1 });
 		assert w.ok;
 		if (!w.ok) { return; }
 		const h = hostIn(dir, seen);
@@ -270,7 +271,7 @@ when (!windows) {
 	test "a pane's snapshot is native when it fits, VT bytes when native does not, and refused when neither does" {
 		const seen = fresh();
 		const dir = dirNamed("hostSnapshot", seen);
-		const w = Workspace.create(1);
+		const w = Workspace.create({ cols: 1, rows: 1 });
 		assert w.ok;
 		if (!w.ok) { return; }
 		const h = hostIn(dir, seen);

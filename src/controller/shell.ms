@@ -14,6 +14,8 @@ import { nativeSnapshot, pwd, snapshot, title } from "../vt/vt";
 import { fileUri, isLocalHost } from "../term/pwd";
 import { isDir } from "std/fs";
 import { hostname } from "std/os";
+import { cwd } from "std/process";
+import { ProgramReport, clear } from "../vt/programStatus";
 import {
 	Drained,
 	Io,
@@ -59,6 +61,13 @@ import { heardOutput, hide, predict } from "./predict";
 export struct Snapshot {
 	bytes: Vec<uint8>;
 	seq: int64;
+}
+
+export struct ProgramSnapshot {
+	revision: uint64;
+	directoryRevision: uint64;
+	reports: ProgramReport[];
+	error: string;
 }
 
 export struct PtySpec {
@@ -111,8 +120,10 @@ export actor Shell {
 	private refused: TermError | null = null;
 	private remote: RemotePty | null = null;
 	private spawned: Spawned = new Spawned();
+	private initialDirectory: string;
 
 	constructor(spec: PtySpec, teed: boolean = false, seed: Seed | null = null) {
+		this.initialDirectory = spec.cwd ?? cwd();
 		const remote = seed === null ? null : RemotePty.empty();
 		const opened = openTerm(remote === null ? spec.openerOf(this.spawned) : remote.openerOf());
 		if (opened.ok) {
@@ -252,6 +263,26 @@ export actor Shell {
 	busy(): boolean {
 		const io = this.io;
 		return io !== null && io.term.busy();
+	}
+
+	startedIn(): string { return this.initialDirectory; }
+
+	programStatus(): ProgramSnapshot {
+		const io = this.io;
+		const vt = io === null ? null : io.term.vtOf();
+		if (vt === null) {
+			return { revision: 0, directoryRevision: 0, reports: [], error: "" };
+		}
+		const programs = vt.effects.programs;
+		if (io !== null && !io.term.alive &&
+			(programs.records.length > 0 || programs.error != "")) {
+			programs.clear();
+		}
+		return {
+			revision: programs.revision,
+			directoryRevision: vt.effects.directoryRevision,
+			reports: [...programs.records], error: programs.error,
+		};
 	}
 
 	pwd(): string | null {

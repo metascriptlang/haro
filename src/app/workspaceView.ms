@@ -39,7 +39,7 @@ import {
 import {
 	appLabel, firstContext, sessionDetail, sessionLabel, sidebarAgents, tabLabel,
 } from "./navigation";
-import { Alert, alertsOf } from "../workspace/attention";
+import { Alert, alertsOf, visibleText } from "../workspace/attention";
 import {
 	CommandKind,
 	Direction,
@@ -558,14 +558,27 @@ function alertAgents(
 	const at = v.lookingAt;
 	const lookingAt = at !== null && at.host == h.id ? at.pane : null;
 	for (const a of alertsOf(before, h.contexts, lookingAt)) {
-		const name = appLabel(a.app == "" ? "agent" : a.app);
+		const name = visibleText(appLabel(a.app == "" ? "agent" : a.app));
+		const message = visibleText(a.message);
+		const where = v.placeOf(h, a.pane);
+		const body = message == "" ? where : `${where}: ${message}`;
 		if (a.alert == Alert.NeedsYou) {
-			v.host.notify(`${name} needs you`, a.message);
+			v.host.notify(`${name} needs you`, body);
 			v.host.attention();
 		} else {
-			v.host.notify(`${name} finished`, a.message);
+			v.host.notify(`${name} finished`, body);
 		}
 	}
+}
+
+function placeOf(this v: WorkspaceView, h: LinkedHost, pane: PaneId): string {
+	const tab = h.w.tabs.find((t: Tab): boolean =>
+		t.root.panes().some((p: Pane): boolean => p.id == pane));
+	const session = tab === null ? null : h.w.sessionWith(tab.session);
+	const label = session === null
+		? `pane ${pane as int32}`
+		: sessionLabel(session, h.w.tabs, h.contexts);
+	return v.hosts.length > 1 ? `${v.labelOf(h)} · ${label}` : label;
 }
 
 function markLooked(this v: WorkspaceView): void {

@@ -40,6 +40,25 @@ export function alertOf(
 	return Alert.None;
 }
 
+function invisibleFormat(code: int32): boolean {
+	return code == 0x061c || code == 0x00ad || code == 0xfeff ||
+		(code >= 0x200b && code <= 0x200f) ||
+		(code >= 0x202a && code <= 0x202e) ||
+		(code >= 0x2060 && code <= 0x2069);
+}
+
+export function visibleText(text: string): string {
+	let out = "";
+	let from: int32 = 0;
+	for (let i: int32 = 0; i < text.length; i++) {
+		if (invisibleFormat(text.charCodeAt(i) as int32)) {
+			out += text.slice(from, i);
+			from = i + 1;
+		}
+	}
+	return out + text.slice(from, text.length);
+}
+
 export struct AgentAlert {
 	pane: PaneId;
 	alert: Alert;
@@ -129,4 +148,11 @@ test "alerts come from known panes only, and finishing skips the pane in view" {
 	assert alerts[1].pane == (3 as PaneId) && alerts[1].alert == Alert.NeedsYou;
 	assert alerts[1].app == "claude-code";
 	assert alertsOf([], after, null).length == 0;
+}
+
+test "text shown outside the grid loses direction overrides and invisible marks" {
+	assert visibleText("ok") == "ok";
+	assert visibleText("\u{202e}gnp.exe\u{202c} done") == "gnp.exe done";
+	assert visibleText("a\u{200b}b\u{2066}c\u{feff}") == "abc";
+	assert visibleText("Bản dựng xong 🚀") == "Bản dựng xong 🚀";
 }

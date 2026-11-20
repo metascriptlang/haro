@@ -11,7 +11,7 @@ import {
 } from "../../../../../../neon/src/render/host";
 import {
 	AppCommand, AppCommandKind, HaroSurface, HostId, TabRenameView, SidebarAgent, SidebarHost,
-	SidebarTab, TabId, CARD_RADIUS, CHROME_DONE, CHROME_IDLE, CHROME_SELECTED, ProgramNeed, SPINNER_FRAMES, StateMark,
+	SidebarTab, TabId, CARD_RADIUS, CHROME_ALERT, CHROME_DONE, CHROME_IDLE, CHROME_SELECTED, ProgramNeed, SPINNER_FRAMES, StateMark,
 	ProgramState,
 } from "../../../../surface/surface";
 import { eventNodes, mockSurface } from "../../../surfaceTestSupport";
@@ -239,12 +239,9 @@ function stylesIn(root: MockNode): Style[] {
 	return out;
 }
 
-function stateMarks(root: MockNode): int32 {
-	const style = root.style;
-	let count: int32 = style !== null && style.width == 16 && style.height == 16 &&
-		style.justifyContent == "center" ? 1 : 0;
-	for (const child of root.children) { count += stateMarks(child); }
-	return count;
+function dots(root: MockNode, color: string): int32 {
+	return stylesIn(root).filter((s: Style): boolean =>
+		s.width == 6 && s.height == 6 && s.backgroundColor == color).length as int32;
 }
 
 test "a state mark draws a spinner for working, a dot for done and a ring for idle" {
@@ -266,7 +263,25 @@ test "a state mark draws a spinner for working, a dot for done and a ring for id
 	} finally { dispose(); }
 }
 
-test "a tab marks a working or blocked agent and nothing for an idle one" {
+test "a blocked or failed agent says it needs you on a tinted pill" {
+	const [state, setState] = createSignal<ProgramState>(ProgramState.Blocked);
+	const root = mockNode("root");
+	const dispose = render(element(<StateMark state={state()} />),
+		mockHost(), root as unknown as HostNode);
+	try {
+		assert mockToString(root).includes("Needs you"), mockToString(root);
+		assert stylesIn(root).some((s: Style): boolean => s.height == 18 &&
+			s.borderRadius == 5 && s.backgroundColor == `${CHROME_ALERT}26`);
+		setState(ProgramState.Error);
+		flush();
+		assert mockToString(root).includes("Needs you");
+		setState(ProgramState.Done);
+		flush();
+		assert !mockToString(root).includes("Needs you");
+	} finally { dispose(); }
+}
+
+test "a tab marks working with a spinner, blocked and done with a dot, idle with nothing" {
 	const r = rig();
 	try {
 		let shown = machine(7, true);
@@ -275,14 +290,22 @@ test "a tab marks a working or blocked agent and nothing for an idle one" {
 			app: "Pi", state: ProgramState.Idle, need: ProgramNeed.None,
 			progress: -1, message: "", focused: true,
 		};
-		shown.agents = [agent];
-		r.setHosts([shown]);
-		flush();
-		assert stateMarks(r.root) == 0;
-		shown.agents = [{ ...agent, state: ProgramState.Working }];
-		r.setHosts([shown]);
-		flush();
+		const show = (state: ProgramState): void => {
+			shown.agents = [{ ...agent, state: state }];
+			r.setHosts([shown]);
+			flush();
+		};
+		show(ProgramState.Idle);
+		const attention = dots(r.root, CHROME_ALERT);
+		assert !mockToString(r.root).includes(SPINNER_FRAMES[0]);
+		assert dots(r.root, CHROME_DONE) == 0;
+		show(ProgramState.Working);
 		assert mockToString(r.root).includes(SPINNER_FRAMES[0]);
+		show(ProgramState.Blocked);
+		assert dots(r.root, CHROME_ALERT) == attention + 1, mockToString(r.root);
+		assert !mockToString(r.root).includes("Needs you");
+		show(ProgramState.Done);
+		assert dots(r.root, CHROME_DONE) == 1;
 	} finally { r.dispose(); }
 }
 

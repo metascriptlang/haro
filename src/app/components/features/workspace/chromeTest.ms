@@ -10,8 +10,9 @@ import {
 	mockToString, render,
 } from "../../../../../../neon/src/render/host";
 import {
-	AppCommand, AppCommandKind, HaroSurface, HostId, TabRenameView, SidebarHost,
-	SidebarTab, TabId, CARD_RADIUS, CHROME_SELECTED, ProgramNeed, ProgramState,
+	AppCommand, AppCommandKind, HaroSurface, HostId, TabRenameView, SidebarAgent, SidebarHost,
+	SidebarTab, TabId, CARD_RADIUS, CHROME_DONE, CHROME_SELECTED, ProgramNeed, SPINNER_FRAMES, StateMark,
+	ProgramState,
 } from "../../../../surface/surface";
 import { eventNodes, mockSurface } from "../../../surfaceTestSupport";
 import { StatusBar, TabBar } from "./chrome";
@@ -227,6 +228,61 @@ test "status counts use singular only for one item" {
 		flush();
 		const both = mockToString(r.root);
 		assert both.includes(">2 agents<") && both.includes(" · 2 need you"), both;
+	} finally { r.dispose(); }
+}
+
+function stylesIn(root: MockNode): Style[] {
+	const out: Style[] = root.style === null ? [] : [root.style as Style];
+	for (const child of root.children) {
+		for (const style of stylesIn(child)) { out.push(style); }
+	}
+	return out;
+}
+
+function stateMarks(root: MockNode): int32 {
+	const style = root.style;
+	let count: int32 = style !== null && style.width == 16 && style.height == 16 &&
+		style.justifyContent == "center" ? 1 : 0;
+	for (const child of root.children) { count += stateMarks(child); }
+	return count;
+}
+
+test "a state mark draws a spinner for working, a dot for done and a ring for idle" {
+	const [state, setState] = createSignal<ProgramState>(ProgramState.Idle);
+	const root = mockNode("root");
+	const dispose = render(element(<StateMark state={state()} />),
+		mockHost(), root as unknown as HostNode);
+	try {
+		assert stylesIn(root).some((s: Style): boolean =>
+			s.borderWidth == 1.5 && s.width == 7 && s.backgroundColor === null), mockToString(root);
+		setState(ProgramState.Working);
+		flush();
+		assert mockToString(root).includes(SPINNER_FRAMES[0]);
+		assert !stylesIn(root).some((s: Style): boolean => s.borderWidth == 1.5);
+		setState(ProgramState.Done);
+		flush();
+		assert stylesIn(root).some((s: Style): boolean =>
+			s.width == 7 && s.backgroundColor == CHROME_DONE);
+	} finally { dispose(); }
+}
+
+test "a tab marks a working or blocked agent and nothing for an idle one" {
+	const r = rig();
+	try {
+		let shown = machine(7, true);
+		const agent: SidebarAgent = {
+			id: "", pane: 1, session: 1, sessionName: "Work", repo: "", title: "task",
+			app: "Pi", state: ProgramState.Idle, need: ProgramNeed.None,
+			progress: -1, message: "", focused: true,
+		};
+		shown.agents = [agent];
+		r.setHosts([shown]);
+		flush();
+		assert stateMarks(r.root) == 0;
+		shown.agents = [{ ...agent, state: ProgramState.Working }];
+		r.setHosts([shown]);
+		flush();
+		assert mockToString(r.root).includes(SPINNER_FRAMES[0]);
 	} finally { r.dispose(); }
 }
 

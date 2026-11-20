@@ -1,10 +1,13 @@
-"""Builds assets/LucideIcons.ttf: the chrome glyphs Haro draws, cut from Lucide's font, and
-the agent marks, drawn from LobeHub's static SVG icons.
+"""Builds assets/LucideIcons.ttf: the chrome glyphs Haro draws, cut from Lucide's font, the
+working spinner's frames, Lucide's loader turned a step further each, and the agent marks,
+drawn from LobeHub's static SVG icons.
 
 usage: python3 -I scripts/iconFont.py <lucide-static/font/lucide.ttf> <icons-static-svg/icons> <out.ttf>
 """
 import re
 import sys
+from math import cos, radians, sin
+from fontTools.pens.boundsPen import BoundsPen
 from fontTools.pens.cu2quPen import Cu2QuPen
 from fontTools.pens.recordingPen import RecordingPen
 from fontTools.pens.reverseContourPen import ReverseContourPen
@@ -15,10 +18,13 @@ from fontTools.svgLib.path import parse_path
 from fontTools.ttLib import TTFont
 
 LUCIDE = [0xE11D, 0xE13D, 0xE06D, 0xE06F, 0xE12A, 0xE154, 0xE181, 0xE0E2, 0xE1B2,
-          0xE1BB, 0xE076, 0xE345, 0xE10A, 0xE077, 0xE226, 0xE098, 0xE439, 0xE113, 0xE11B]
+          0xE1BB, 0xE345, 0xE10A, 0xE077, 0xE226, 0xE098, 0xE439, 0xE113, 0xE11B]
 AGENTS = {0xF500: "claudecode.svg", 0xF501: "codex.svg", 0xF502: "pi.svg"}
 EM = 1000
 GRID = 24
+SPINNER = 0xE10A
+SPINNER_FRAMES = 12
+FIRST_FRAME = 0xF510
 
 
 def contours(recording):
@@ -72,6 +78,23 @@ def agent_glyph(svg_text, glyph_set):
     return pen.glyph()
 
 
+def arc_center(glyph_set, name):
+    bounds = BoundsPen(glyph_set)
+    glyph_set[name].draw(bounds)
+    left, bottom, _, top = bounds.bounds
+    return left + (top - bottom) / 2, (top + bottom) / 2
+
+
+def turned(glyph_set, name, degrees):
+    a = radians(-degrees)
+    cx, cy = arc_center(glyph_set, name)
+    pen = TTGlyphPen(glyph_set)
+    turn = TransformPen(pen, (cos(a), sin(a), -sin(a), cos(a),
+                              cx - cx * cos(a) + cy * sin(a), cy - cx * sin(a) - cy * cos(a)))
+    glyph_set[name].draw(turn)
+    return pen.glyph()
+
+
 def main(lucide_path, svg_dir, out_path):
     font = TTFont(lucide_path)
     options = Options()
@@ -84,7 +107,10 @@ def main(lucide_path, svg_dir, out_path):
     for code, name in AGENTS.items():
         with open(f"{svg_dir}/{name}") as f:
             drawn[code] = agent_glyph(f.read(), font.getGlyphSet())
-    order = list(font.getGlyphOrder()) + [f"uni{code:04X}" for code in AGENTS]
+    spinner = font.getBestCmap()[SPINNER]
+    for i in range(SPINNER_FRAMES):
+        drawn[FIRST_FRAME + i] = turned(font.getGlyphSet(), spinner, i * 360 / SPINNER_FRAMES)
+    order = list(font.getGlyphOrder()) + [f"uni{code:04X}" for code in drawn]
     font.setGlyphOrder(order)
     glyf.setGlyphOrder(order)
     for code, glyph in drawn.items():

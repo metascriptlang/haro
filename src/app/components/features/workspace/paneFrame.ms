@@ -164,7 +164,7 @@ function PaneHeader(props: { haro: HaroSurface; at: HostPane; hovered: Accessor<
 			{ text: label().title, style: { color: CHROME_STRONG } },
 			{ text: `   ${label().path}`, style: { color: CHROME_MUTED } },
 		]} />
-		<Show when={label().reported}>
+		<Show when={label().reported && label().state != ProgramState.Idle}>
 			<StateMark state={label().state} />
 		</Show>
 		<Show when={props.hovered()}>

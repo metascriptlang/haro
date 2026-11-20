@@ -1,4 +1,5 @@
-import { Accessor } from "../../../../../neon/src/core/signal";
+import { Accessor, createSignal } from "../../../../../neon/src/core/signal";
+import { onCleanup } from "../../../../../neon/src/core/cleanup";
 import { NeonNode } from "../../../../../neon/src/render/node";
 import { Show } from "../../../../../neon/src/macros/ui/flow";
 import { View } from "../../../../../neon/src/components/primitives";
@@ -16,8 +17,11 @@ export const ICON_TERMINAL = "\ue181";
 export const ICON_BRANCH = "\ue0e2";
 export const ICON_CLOSE = "\ue1b2";
 export const ICON_AGENT = "\ue1bb";
-export const ICON_IDLE = "\ue076";
-export const ICON_WORKING = "\ue10a";
+export const SPINNER_FRAMES: string[] = [
+	"\uf510", "\uf511", "\uf512", "\uf513", "\uf514", "\uf515",
+	"\uf516", "\uf517", "\uf518", "\uf519", "\uf51a", "\uf51b",
+];
+const SPIN_MS: int32 = 900;
 export const ICON_ALERT = "\ue077";
 export const ICON_SPLIT_RIGHT = "\ue098";
 export const ICON_SPLIT_DOWN = "\ue439";
@@ -53,6 +57,15 @@ test "known agents draw their own mark and others the generic agent" {
 	assert agentMark("aider").icon == ICON_AGENT;
 }
 
+export function Spinner(props: { color: Accessor<string> }): NeonNode {
+	const [frame, setFrame] = createSignal<int32>(0);
+	const timer = setInterval((): void => {
+		setFrame((frame() + 1) % (SPINNER_FRAMES.length as int32));
+	}, SPIN_MS / (SPINNER_FRAMES.length as int32));
+	onCleanup((): void => { clearInterval(timer); });
+	return <ChromeSmallIcon icon={SPINNER_FRAMES[frame()]} color={props.color()} />;
+}
+
 export function StateMark(props: { state: Accessor<ProgramState> }): NeonNode {
 	const is = (s: ProgramState): boolean => props.state() == s;
 	return <View style={{ width: 16, height: 16, flexShrink: 0,
@@ -61,14 +74,15 @@ export function StateMark(props: { state: Accessor<ProgramState> }): NeonNode {
 			<ChromeIcon icon={ICON_ALERT} color={CHROME_ALERT} />
 		</Show>
 		<Show when={is(ProgramState.Working)}>
-			<ChromeIcon icon={ICON_WORKING} color={CHROME_BUSY} />
+			<Spinner color={CHROME_BUSY} />
 		</Show>
 		<Show when={is(ProgramState.Done)}>
 			<View style={{ width: 7, height: 7, borderRadius: 4,
 				backgroundColor: CHROME_DONE }} />
 		</Show>
 		<Show when={is(ProgramState.Idle)}>
-			<ChromeIcon icon={ICON_IDLE} color={CHROME_MUTED} />
+			<View style={{ width: 7, height: 7, borderRadius: 4,
+				borderWidth: 1.5, borderColor: CHROME_MUTED }} />
 		</Show>
 	</View>;
 }

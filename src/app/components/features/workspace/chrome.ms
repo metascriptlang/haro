@@ -180,7 +180,7 @@ export function TabBar(props: { haro: HaroSurface }): NeonNode {
 			}>
 				<TabRenameInput haro={h} tab={item()} />
 			</Show>
-			<Show when={item().reported}>
+			<Show when={item().reported && item().state != ProgramState.Idle}>
 				<View style={{ marginLeft: 6, flexShrink: 0 }}>
 					<StateMark state={item().state} />
 				</View>

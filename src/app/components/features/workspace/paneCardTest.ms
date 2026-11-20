@@ -1,4 +1,4 @@
-import { createSignal } from "../../../../../../neon/src/core/signal";
+import { accessor, createSignal } from "../../../../../../neon/src/core/signal";
 import { NeonNode } from "../../../../../../neon/src/render/node";
 import { Style } from "../../../../../../neon/src/render/style";
 import { flush } from "../../../../../../neon/src/core/runtime";
@@ -10,7 +10,8 @@ import {
 } from "../../../../../../neon/src/render/host";
 import {
 	AppCommand, AppCommandKind, Axis, FrameView, HostId, HostPane, PaneId, DEFAULT_FRAME_LOOK,
-	ICON_CLOSE, ICON_SPLIT_DOWN, ICON_SPLIT_RIGHT, ICON_UNZOOM, ICON_ZOOM, paneHeaderRows,
+	ICON_CLOSE, ICON_SPLIT_DOWN, ICON_SPLIT_RIGHT, ICON_UNZOOM, ICON_ZOOM,
+	ProgramNeed, ProgramState, SPINNER_FRAMES, SidebarHost, SidebarTab, paneHeaderRows,
 } from "../../../../surface/surface";
 import { eventNodes, mockSurface } from "../../../surfaceTestSupport";
 import { PANE_GAP, PaneFrame } from "./paneFrame";
@@ -292,4 +293,52 @@ test "divider grab strips lie in the gaps, off every pane card and its header" {
 	stripsStayOffCards([Axis.Stacked]);
 	stripsStayOffCards([Axis.SideBySide, Axis.Stacked]);
 	stripsStayOffCards([Axis.SideBySide, Axis.Stacked, Axis.Stacked]);
+}
+
+test "a pane title marks a working agent and nothing for an idle one" {
+	const [state, setState] = createSignal<ProgramState>(ProgramState.Idle);
+	const h = mockSurface();
+	const [frame, _setFrame] = createSignal<FrameView>({
+		host: 7 as HostId, inset: 4, look: DEFAULT_FRAME_LOOK,
+		layout: {
+			cols: 80, rows: 25, divider: { cols: 1, rows: 1 }, focused: 1 as PaneId, zoomed: false,
+			panes: [{ id: 1 as PaneId, rect: { x: 0, y: 0, cols: 80, rows: 25 } }],
+			lines: [], segments: [], titles: [],
+		},
+	});
+	h.frame = frame;
+	h.hosts = accessor((): SidebarHost[] => {
+		const tab: SidebarTab = {
+			id: 1, session: 1, title: "shell", active: true, attention: false,
+			panes: [{ id: 1, title: "shell", cwd: "~", branch: "", focused: true, badge: "" }],
+		};
+		return [{
+			id: 7, label: "local", state: "", latency: "", reason: "",
+			header: true, shown: true, live: true, tabs: [tab],
+			sessions: [{ id: 1, name: "Work", named: true, cwd: "", detail: "", active: true, tabs: [tab] }],
+			agents: [{
+				id: "", pane: 1, session: 1, sessionName: "Work", repo: "", title: "task",
+				app: "Pi", state: state(), need: ProgramNeed.None,
+				progress: -1, message: "", focused: true,
+			}],
+			metadataError: "",
+		}];
+	});
+	const root = mockNode("root");
+	const dispose = render(element(<PaneFrame haro={h}
+		pane={(at: HostPane): NeonNode => <View style={{ flexGrow: 1 }} />} />),
+		mockHost(), root as unknown as HostNode);
+	try {
+		assert !stylesIn(root).some((s: Style): boolean =>
+			s.width == 16 && s.height == 16 && s.justifyContent == "center");
+		setState(ProgramState.Working);
+		flush();
+		assert mockToString(root).includes(SPINNER_FRAMES[0]);
+		const start = performance.now();
+		while (!mockToString(root).includes(SPINNER_FRAMES[1]) && performance.now() - start < 2000) {
+			await sleepAsync(10);
+			flush();
+		}
+		assert mockToString(root).includes(SPINNER_FRAMES[1]), "the spinner did not turn";
+	} finally { dispose(); }
 }

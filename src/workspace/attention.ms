@@ -1,4 +1,6 @@
-import { ProgramState } from "../vt/programStatus";
+import { ProgramNeed, ProgramReport, ProgramState } from "../vt/programStatus";
+import { PaneContext, empty } from "./paneContext";
+import { PaneId } from "./tree";
 
 export enum Alert {
 	None,
@@ -38,6 +40,39 @@ export function alertOf(
 	return Alert.None;
 }
 
+export struct AgentAlert {
+	pane: PaneId;
+	alert: Alert;
+	app: string;
+	message: string;
+}
+
+function rootOf(context: PaneContext): ProgramReport | null {
+	return context.programs.find((r: ProgramReport): boolean => r.id == "");
+}
+
+export function alertsOf(
+	before: PaneContext[],
+	after: PaneContext[],
+	lookingAt: PaneId | null,
+): AgentAlert[] {
+	const alerts: AgentAlert[] = [];
+	for (const next of after) {
+		const known = before.find((c: PaneContext): boolean =>
+			c.pane == next.pane);
+		if (known === null) { continue; }
+		const was = rootOf(known);
+		const now = rootOf(next);
+		const alert = alertOf(was?.state ?? null, now?.state ?? null,
+			lookingAt !== null && lookingAt == next.pane);
+		if (alert == Alert.None || now === null) { continue; }
+		alerts.push({
+			pane: next.pane, alert: alert, app: now.app, message: now.message,
+		});
+	}
+	return alerts;
+}
+
 test "a finished turn shows done until someone looks, whatever the program says" {
 	assert shownState(ProgramState.Idle, 1, 0) == ProgramState.Done;
 	assert shownState(ProgramState.Done, 1, 0) == ProgramState.Done;
@@ -69,4 +104,29 @@ test "finishing alerts only when nobody looks and the program stays" {
 	assert alertOf(working, null, false) == Alert.None;
 	assert alertOf(ProgramState.Idle, ProgramState.Done, false) == Alert.None;
 	assert alertOf(null, working, false) == Alert.None;
+}
+
+function withRoot(pane: int32, state: ProgramState | null): PaneContext {
+	let context = PaneContext.empty(pane as PaneId);
+	if (state !== null) {
+		context.programs = [{
+			id: "", state: state, need: ProgramNeed.None, progress: -1,
+			app: "claude-code", title: "", message: "",
+		}];
+	}
+	return context;
+}
+
+test "alerts come from known panes only, and finishing skips the pane in view" {
+	const before = [withRoot(1, ProgramState.Working),
+		withRoot(2, ProgramState.Working), withRoot(3, null)];
+	const after = [withRoot(1, ProgramState.Done),
+		withRoot(2, ProgramState.Done), withRoot(3, ProgramState.Blocked),
+		withRoot(4, ProgramState.Blocked)];
+	const alerts = alertsOf(before, after, 2 as PaneId);
+	assert alerts.length == 2;
+	assert alerts[0].pane == (1 as PaneId) && alerts[0].alert == Alert.Finished;
+	assert alerts[1].pane == (3 as PaneId) && alerts[1].alert == Alert.NeedsYou;
+	assert alerts[1].app == "claude-code";
+	assert alertsOf([], after, null).length == 0;
 }

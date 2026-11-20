@@ -3,6 +3,7 @@ import { Pane, PaneId, panes } from "../workspace/tree";
 import { PaneContext } from "../workspace/paneContext";
 import { SidebarAgent } from "../surface/sidebar";
 import { ProgramReport, appOf } from "../vt/programStatus";
+import { shownState } from "../workspace/attention";
 
 export function tabLabel(tab: Tab, tabs: Tab[]): string {
 	if (tab.title !== null && tab.title != "") { return tab.title; }
@@ -98,7 +99,11 @@ export function sidebarAgents(
 					id: report.id, pane: c.pane as int32,
 					session: session.id as int32, sessionName: name, repo: c.repo,
 					title: agentLabel(tab.title, count, report, titleOf(c.pane), app),
-					app: appLabel(app), state: report.state, need: report.need,
+					app: appLabel(app),
+					state: report.id == ""
+						? shownState(report.state, c.turns, c.seen)
+						: report.state,
+					need: report.need,
 					progress: report.progress, message: report.message,
 					focused: shown && workspace.active !== null &&
 						workspace.active == tab.id && tab.focused == c.pane,

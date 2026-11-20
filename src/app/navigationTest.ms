@@ -90,3 +90,26 @@ test "only reports produce Agent rows, and several agents retain distinct titles
 	assert agentLabel(null, 1, { ...context.programs[0], title: "" },
 		"user@host:~", "pi") == "Pi";
 }
+
+test "an agent's finished turn reads done until it is seen, its children as reported" {
+	const w = workspace();
+	let context = PaneContext.empty(w.tabs[0].focused);
+	context.programs = [{
+		id: "", state: ProgramState.Done, need: ProgramNeed.None,
+		progress: -1, app: "claude-code", title: "", message: "",
+	}, {
+		id: "task", state: ProgramState.Done, need: ProgramNeed.None,
+		progress: -1, app: "", title: "", message: "",
+	}];
+	context.turns = 1;
+	const unseen = sidebarAgents(w, [context], true, (): string => "");
+	assert unseen[0].state == ProgramState.Done;
+	context.seen = 1;
+	const seen = sidebarAgents(w, [context], true, (): string => "");
+	assert seen[0].state == ProgramState.Idle;
+	assert seen[1].state == ProgramState.Done;
+	context.programs[0].state = ProgramState.Idle;
+	context.turns = 2;
+	const again = sidebarAgents(w, [context], true, (): string => "");
+	assert again[0].state == ProgramState.Done;
+}

@@ -1,4 +1,4 @@
-import { listInsert, listMove, listRemove } from "../../../neon/src/core/list";
+import { ListOpKind } from "../../../neon/src/core/list";
 import { scrollLines } from "../vt/vt";
 import { Screen, ScreenError } from "./screen";
 
@@ -169,8 +169,8 @@ test "a scroll moves the rows it keeps and builds none" {
 		let built = 0;
 		let moved = 0;
 		for (const o of q.ops) {
-			if (o.kind == listInsert || o.kind == listRemove) { built++; }
-			if (o.kind == listMove) { moved++; }
+			if (o.kind == ListOpKind.Insert || o.kind == ListOpKind.Remove) { built++; }
+			if (o.kind == ListOpKind.Move) { moved++; }
 		}
 		assert built == 0;
 		assert moved == 2;

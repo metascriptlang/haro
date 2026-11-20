@@ -2,7 +2,9 @@ import { homeDir } from "std/os";
 import { Shell, localCwd } from "./shell";
 import { Checkout, checkoutOf } from "./checkout";
 import { PaneId } from "../workspace/tree";
-import { PaneContext, empty, folderName } from "../workspace/paneContext";
+import {
+	PaneContext, bounded, empty, folderName,
+} from "../workspace/paneContext";
 
 export interface ContextWatch {
 	value: PaneContext;
@@ -23,12 +25,22 @@ export function create(this typeof ContextWatch, pane: PaneId): ContextWatch {
 	};
 }
 
+function sameWords(a: string[], b: string[]): boolean {
+	if (a.length != b.length) { return false; }
+	for (let i: int32 = 0; i < a.length; i++) {
+		if (a[i] != b[i]) { return false; }
+	}
+	return true;
+}
+
 async function read(shell: Shell, watch: ContextWatch): Promise<boolean> {
 	const snapshot = await shell.programStatus();
 	const cwd = (await localCwd(shell)) ?? "";
+	const foreground = bounded(await shell.foreground());
 	if (watch.loaded && snapshot.revision == watch.revision &&
 		snapshot.directoryRevision == watch.directoryRevision &&
-		cwd == watch.value.cwd) {
+		cwd == watch.value.cwd &&
+		sameWords(foreground, watch.value.foreground)) {
 		return false;
 	}
 	const start = await shell.startedIn();
@@ -44,6 +56,7 @@ async function read(shell: Shell, watch: ContextWatch): Promise<boolean> {
 		repo: checkout.repo, branch: checkout.branch,
 		programs: [...snapshot.reports],
 		turns: snapshot.turns, seen: watch.value.seen,
+		foreground: foreground,
 		error: [snapshot.error, checkout.error]
 			.filter((s: string): boolean => s != "").join("\n"),
 	};

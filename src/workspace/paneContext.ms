@@ -11,18 +11,37 @@ export struct PaneContext {
 	programs: ProgramReport[];
 	turns: uint64;
 	seen: uint64;
+	foreground: string[];
 	error: string;
+}
+
+export const FOREGROUND_WORDS: int32 = 32;
+export const FOREGROUND_WORD_UNITS: int32 = 1024;
+
+function cut(word: string): string {
+	if (word.length <= FOREGROUND_WORD_UNITS) { return word; }
+	const end = FOREGROUND_WORD_UNITS;
+	const high = word.charCodeAt(end - 1);
+	return word.slice(0, high >= 0xd800 && high <= 0xdbff ? end - 1 : end);
+}
+
+export function bounded(argv: string[]): string[] {
+	return argv.slice(0, FOREGROUND_WORDS).map(cut);
 }
 
 export function empty(this typeof PaneContext, pane: PaneId): PaneContext {
 	return {
 		pane: pane, cwd: "", root: "", folder: "", repo: "", branch: "",
-		programs: [], turns: 0, seen: 0, error: "",
+		programs: [], turns: 0, seen: 0, foreground: [], error: "",
 	};
 }
 
 export function copied(this context: PaneContext): PaneContext {
-	return { ...context, programs: [...context.programs] };
+	return {
+		...context,
+		programs: [...context.programs],
+		foreground: [...context.foreground],
+	};
 }
 
 export function folderName(path: string, home: string = ""): string {
@@ -55,4 +74,14 @@ test "copied pane context does not lend its report collection" {
 	context.programs[0].title = "after";
 	assert copy.pane == context.pane;
 	assert copy.programs[0].title == "before";
+}
+
+test "a foreground command line is kept to its first words, whole characters only" {
+	const many: string[] = [];
+	for (let i: int32 = 0; i < FOREGROUND_WORDS + 5; i++) { many.push(`w${i}`); }
+	assert bounded(many).length == FOREGROUND_WORDS;
+	const long = "a".repeat(FOREGROUND_WORD_UNITS - 1) + "🚀";
+	const kept = bounded([long])[0];
+	assert kept.length == FOREGROUND_WORD_UNITS - 1;
+	assert bounded(["claude", "--resume"]).join(" ") == "claude --resume";
 }

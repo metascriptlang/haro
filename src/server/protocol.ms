@@ -20,7 +20,7 @@ import {
 	WorkspaceEvent,
 } from "../workspace/workspace";
 import { append } from "../pty/bytes";
-import { PaneContext } from "../workspace/paneContext";
+import { FOREGROUND_WORDS, PaneContext } from "../workspace/paneContext";
 import {
 	MAX_PROGRAM_REPORTS, ProgramNeed, ProgramReport, ProgramState,
 } from "../vt/programStatus";
@@ -491,6 +491,7 @@ function payload(this w: Writer, m: Message): void {
 			if (countsSeenTurns(w.version)) {
 				w.u64(c.turns);
 				w.u64(c.seen);
+				w.texts(c.foreground);
 			}
 		}
 	} else if (m.kind == MessageKind.Screen) {
@@ -1036,11 +1037,14 @@ function context(this r: Reader): Result<PaneContext, ProtocolError> {
 	const counted = countsSeenTurns(r.version);
 	const turns = counted ? try r.u64() : 0 as uint64;
 	const seen = counted ? try r.u64() : 0 as uint64;
-	if (seen > turns) { return Result.err(ProtocolError.InvalidContext); }
+	const foreground = counted ? try r.texts() : [];
+	if (seen > turns || foreground.length > FOREGROUND_WORDS) {
+		return Result.err(ProtocolError.InvalidContext);
+	}
 	return Result.ok({
 		pane: pane, cwd: cwd, root: root, folder: folder, repo: repo,
 		branch: branch, error: error, programs: programs,
-		turns: turns, seen: seen,
+		turns: turns, seen: seen, foreground: foreground,
 	});
 }
 

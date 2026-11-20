@@ -153,14 +153,16 @@ function PaneHeader(props: { haro: HaroSurface; at: HostPane; hovered: Accessor<
 			<StateMark state={label().state} />
 		</Show>
 		<Show when={props.hovered()}>
-			<HeaderButton haro={h} icon={ICON_SPLIT_RIGHT}
-				command={{ kind: AppCommandKind.SplitPane, axis: Axis.SideBySide, before: false, pane: at }} />
-			<HeaderButton haro={h} icon={ICON_SPLIT_DOWN}
-				command={{ kind: AppCommandKind.SplitPane, axis: Axis.Stacked, before: false, pane: at }} />
-			<HeaderButton haro={h} icon={h.frame().layout.zoomed ? ICON_UNZOOM : ICON_ZOOM}
-				command={{ kind: AppCommandKind.ZoomPane, pane: at }} />
-			<HeaderButton haro={h} icon={ICON_CLOSE}
-				command={{ kind: AppCommandKind.ClosePane, pane: at }} />
+			<View style={{ flexDirection: "row", flexShrink: 0, paddingTop: 1 }}>
+				<HeaderButton haro={h} icon={ICON_SPLIT_RIGHT}
+					command={{ kind: AppCommandKind.SplitPane, axis: Axis.SideBySide, before: false, pane: at }} />
+				<HeaderButton haro={h} icon={ICON_SPLIT_DOWN}
+					command={{ kind: AppCommandKind.SplitPane, axis: Axis.Stacked, before: false, pane: at }} />
+				<HeaderButton haro={h} icon={h.frame().layout.zoomed ? ICON_UNZOOM : ICON_ZOOM}
+					command={{ kind: AppCommandKind.ZoomPane, pane: at }} />
+				<HeaderButton haro={h} icon={ICON_CLOSE}
+					command={{ kind: AppCommandKind.ClosePane, pane: at }} />
+			</View>
 		</Show>
 	</View>;
 }

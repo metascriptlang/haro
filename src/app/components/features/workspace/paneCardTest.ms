@@ -141,6 +141,14 @@ test "headers consume only the rows the stacked divider reserves" {
 		layout: { ...frame.layout, divider: { cols: 0, rows: 0 } } }) == 0;
 }
 
+function stylesIn(root: MockNode): Style[] {
+	const out: Style[] = root.style === null ? [] : [root.style as Style];
+	for (const child of root.children) {
+		for (const style of stylesIn(child)) { out.push(style); }
+	}
+	return out;
+}
+
 function pressIcon(root: MockNode, glyph: string): void {
 	const hits = eventNodes(root, "onPointerDown")
 		.filter((n: MockNode): boolean => mockToString(n).includes(glyph));
@@ -180,6 +188,8 @@ test "a hovered pane header offers split, zoom and close of that pane" {
 		flush();
 		assert mockToString(headers[1]).includes(ICON_SPLIT_RIGHT);
 		assert !mockToString(headers[0]).includes(ICON_SPLIT_RIGHT);
+		assert stylesIn(headers[1]).some((s: Style): boolean =>
+			s.paddingTop == 1 && s.flexDirection == "row");
 		const second: HostPane = { host: 7 as HostId, pane: 2 as PaneId };
 		pressIcon(headers[1], ICON_SPLIT_RIGHT);
 		pressIcon(headers[1], ICON_SPLIT_DOWN);

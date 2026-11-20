@@ -1192,9 +1192,10 @@ function gotoTab(this v: WorkspaceView, index: int32): void {
 	if (index < all.length) { v.selectTab(all[index]); }
 }
 
-function split(this v: WorkspaceView, axis: Axis, before: boolean): void {
-	const h = v.shownHost();
-	const id = h.w.focusedPane();
+function split(this v: WorkspaceView, axis: Axis, before: boolean, at: HostPane | null): void {
+	const h = at === null ? v.shownHost() : v.hostOf(at.host);
+	if (h === null) { return; }
+	const id = at?.pane ?? h.w.focusedPane();
 	if (id === null) { return; }
 	const link = h.link;
 	if (before && link !== null && !splitsBefore(link.version)) {
@@ -1348,7 +1349,7 @@ export function run(this v: WorkspaceView, c: AppCommand): void {
 			v.font.stepped(c.change);
 			v.relayout();
 		},
-		AppCommandKind.SplitPane => { v.split(c.axis, c.before); },
+		AppCommandKind.SplitPane => { v.split(c.axis, c.before, c.pane); },
 		AppCommandKind.ClosePane => {
 			const id = c.pane ?? v.focusedAt();
 			if (id !== null) { v.askClosePane(id); }
@@ -1359,7 +1360,14 @@ export function run(this v: WorkspaceView, c: AppCommand): void {
 		},
 		AppCommandKind.CyclePane => { v.send({ kind: CommandKind.CyclePane, by: c.by }); },
 		AppCommandKind.ResizePane => { v.resized(c.direction); },
-		AppCommandKind.ZoomPane => { v.send({ kind: CommandKind.ToggleZoom }); },
+		AppCommandKind.ZoomPane => {
+			const at = c.pane;
+			const h = at === null ? v.shownHost() : v.hostOf(at.host);
+			if (h !== null) {
+				if (at !== null) { v.focusPane(at); }
+				v.sendTo(h, { kind: CommandKind.ToggleZoom });
+			}
+		},
 		AppCommandKind.MoveDivider => {
 			const h = v.hostOf(c.host);
 			if (h !== null) {

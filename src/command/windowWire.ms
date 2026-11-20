@@ -124,7 +124,7 @@ export function readWindowRequest(text: string): Result<WindowRequest, string> {
 	if (request.kind != WindowRequestKind.Run) { return Result.ok(request); }
 	const c = request.command;
 	match (c.kind) {
-		AppCommandKind.ClosePane => {
+		AppCommandKind.ClosePane | AppCommandKind.SplitPane | AppCommandKind.ZoomPane => {
 			if (c.pane !== null && ((c.pane.host as int32) < 0 ||
 				(c.pane.pane as int32) < 1)) {
 				return Result.err("invalid host or pane identifier");

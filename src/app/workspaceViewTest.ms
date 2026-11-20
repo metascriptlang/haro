@@ -20,7 +20,7 @@ import { AppCommandKind } from "../command/command";
 import { HostAsk } from "./components/features/hosts/hostDialog";
 import { Closing, ask } from "./components/features/confirm/confirmClose";
 import { vtBuild } from "../vt/snapshot";
-import { Axis, PaneId, TabId, panes } from "../workspace/tree";
+import { Axis, Pane, PaneId, TabId, panes } from "../workspace/tree";
 import { HostId, HostPane } from "../workspace/hosted";
 import { SidebarTab } from "../surface/sidebar";
 import { CommandKind, activeSession, focusedPane, sessionWith } from "../workspace/workspace";
@@ -231,6 +231,37 @@ test "on an older server a split left is refused with a notice, and a split righ
 	v.windowAction(Action.SplitRight);
 	assert await until((): boolean => runningIds(v) == "1,2,3");
 	assert fake.w.tabs[0].root.panes().length == 3;
+	assert notes.fatal == "" && link.ended === null;
+	link.detach();
+	fake.close();
+	cleanUp(path);
+}
+
+test "a split or zoom that names a pane acts on that pane, not the focused one" {
+	const path = freshPath();
+	const fake = fakeWithTwoPanes(path);
+	const notes = new Notes();
+	const first = await connectToUnix(path, 2000);
+	assert first.ok;
+	if (!first.ok) { return; }
+	const got = await attachFrom(first.value, dialUnix(path), (): void => {}, vtBuild(), 80, 24, 5000);
+	assert got.ok;
+	if (!got.ok) { return; }
+	const link = got.value.link;
+	const v = WorkspaceView.open(hostOf(notes), defaults(), "", null, null, null, link, got.value.attached);
+	v.connect();
+	await v.attachTo(link, got.value.attached);
+	assert await until((): boolean => focusedIs(v, 2));
+	const one: HostPane = { host: v.primary().id, pane: 1 as PaneId };
+	const order = (): string => fake.w.tabs[0].root.panes()
+		.map((p: Pane): string => `${p.id as int32}`).join(",");
+	v.run({ kind: AppCommandKind.SplitPane, pane: one, axis: Axis.SideBySide, before: false });
+	assert await until((): boolean => order() == "1,3,2"), order();
+	v.run({ kind: AppCommandKind.ZoomPane, pane: one });
+	assert await until((): boolean => {
+		const zoomed = fake.w.tabs[0].zoomed;
+		return zoomed !== null && zoomed == (1 as PaneId);
+	});
 	assert notes.fatal == "" && link.ended === null;
 	link.detach();
 	fake.close();

@@ -27,6 +27,12 @@ test "the window wire preserves real nullable distinct and nested commands" {
 			session: { host: 3 as HostId, session: 2 as SessionId }, name: "Build" },
 		{ kind: AppCommandKind.ChooseHost, host: 7 as HostId },
 		{ kind: AppCommandKind.ClosePane, pane: null },
+		{ kind: AppCommandKind.SplitPane, pane: null, axis: Axis.Stacked, before: true },
+		{
+			kind: AppCommandKind.SplitPane,
+			pane: { host: 3 as HostId, pane: 2 as PaneId }, axis: Axis.SideBySide, before: false,
+		},
+		{ kind: AppCommandKind.ZoomPane, pane: { host: 3 as HostId, pane: 2 as PaneId } },
 		{
 			kind: AppCommandKind.ClosePane,
 			pane: { host: 3 as HostId, pane: 2 as PaneId },
@@ -69,6 +75,17 @@ test "window requests refuse invalid shapes and identifier domains" {
 		'{"kind":"Run","command":{"kind":"GotoTab","index":-1}}',
 	]) {
 		assert !readWindowRequest(text).ok, text;
+	}
+	for (const pane of [0, 1]) {
+		const split: WindowRequest = { kind: WindowRequestKind.Run, command: {
+			kind: AppCommandKind.SplitPane, pane: { host: 0 as HostId, pane: pane as PaneId },
+			axis: Axis.SideBySide, before: false,
+		} };
+		const zoom: WindowRequest = { kind: WindowRequestKind.Run, command: {
+			kind: AppCommandKind.ZoomPane, pane: { host: 0 as HostId, pane: pane as PaneId },
+		} };
+		assert readWindowRequest(JSON.stringify(split)).ok == (pane == 1);
+		assert readWindowRequest(JSON.stringify(zoom)).ok == (pane == 1);
 	}
 }
 

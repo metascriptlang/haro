@@ -8,7 +8,7 @@ import {
 	ChromeSmallIcon, DividerStyle, CHROME_BORDER, CHROME_MUTED, CHROME_SELECTED, CHROME_STRONG,
 	ICON_CLOSE, ICON_SPLIT_DOWN, ICON_SPLIT_RIGHT, ICON_TERMINAL, ICON_UNZOOM, ICON_ZOOM,
 	ProgramState, SidebarAgent, StateMark,
-	FrameLayoutView, FrameLine, FrameLook, FramePane, HaroSurface,
+	FrameLayoutView, FrameLine, FrameLook, FramePane, FrameView, HaroSurface,
 	HostId, HostPane, PaneId, Segment, SidebarHost, dragStep,
 	lineBox, paneBox, paneHeaderRows,
 } from "../../../../surface/surface";
@@ -44,14 +44,30 @@ function cellBox(s: Segment, cellWidth: float64, rowHeight: float64): Box {
 	};
 }
 
-function segmentBox(s: Segment, f: FrameLayoutView, look: FrameLook, m: CellMetrics): Box {
-	if (look.style == DividerStyle.Cell) { return cellBox(s, m.cellWidth(), m.rowHeight()); }
-	return lineBox(s, f.divider, m.cellWidth(), m.rowHeight(), LINE_GRAB_PIXELS);
+function underHeader(s: Segment, v: FrameView): boolean {
+	return s.axis == Axis.Stacked && paneHeaderRows(v) > 0;
+}
+
+function grabbable(s: Segment, v: FrameView): boolean {
+	return !underHeader(s, v) || s.y == v.layout.lines[s.line].at;
+}
+
+function segmentBox(s: Segment, v: FrameView, m: CellMetrics): Box {
+	if (underHeader(s, v)) {
+		return {
+			left: s.x * m.cellWidth(),
+			top: s.y * m.rowHeight() - v.look.gapPixels / 2,
+			width: s.length * m.cellWidth(),
+			height: v.look.gapPixels + PANE_GAP,
+		};
+	}
+	if (v.look.style == DividerStyle.Cell) { return cellBox(s, m.cellWidth(), m.rowHeight()); }
+	return lineBox(s, v.layout.divider, m.cellWidth(), m.rowHeight(), LINE_GRAB_PIXELS);
 }
 
 function grabbed(this d: Drag, h: HaroSurface, s: Segment, e: NeonEvent): void {
 	const f = h.frame();
-	const box = segmentBox(s, f.layout, f.look, h.metrics);
+	const box = segmentBox(s, f, h.metrics);
 	const vertical = s.axis == Axis.SideBySide;
 	const line = f.layout.lines[s.line];
 	const cell = vertical ? h.metrics.cellWidth() : h.metrics.rowHeight();
@@ -226,7 +242,7 @@ export function PaneFrame(props: PaneFrameProps): NeonNode {
 		</View>;
 	};
 	const segmentView = (item: Accessor<Segment>, index: number): NeonNode => {
-		const box = (): Box => segmentBox(item(), frame(), look(), m);
+		const box = (): Box => segmentBox(item(), h.frame(), m);
 		return <View
 			style={{
 				position: "absolute",
@@ -253,7 +269,8 @@ export function PaneFrame(props: PaneFrameProps): NeonNode {
 			<For each={frame().panes} keyed={(p: FramePane): string => `${h.frame().host as int32}:${p.id as int32}`}>
 				{paneView}
 			</For>
-			<For each={frame().segments} keyed={false}>{segmentView}</For>
+			<For each={frame().segments.filter((s: Segment): boolean => grabbable(s, h.frame()))}
+				keyed={false}>{segmentView}</For>
 		</View>
 	</View>;
 }

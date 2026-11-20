@@ -195,11 +195,11 @@ test "dragging a divider away from the focused pane moves it and keeps the focus
 	settle(r, { kind: CommandKind.FocusPane, pane: 1 as PaneId });
 	settle(r, { kind: CommandKind.Split, pane: 1 as PaneId, axis: Axis.Stacked, before: false });
 	settle(r, { kind: CommandKind.FocusPane, pane: 2 as PaneId });
-	r.vh.pointerDown(100.0, 250.0, 1);
+	r.vh.pointerDown(100.0, 243.0, 1);
 	flush();
-	r.vh.pointerMove(100.0, 290.0, 1, true);
+	r.vh.pointerMove(100.0, 283.0, 1, true);
 	flush();
-	r.vh.pointerUp(100.0, 290.0, 1);
+	r.vh.pointerUp(100.0, 283.0, 1);
 	flush();
 	assert r.log.join("|") == "move 1 2", r.log.join("|");
 	assert laidOut(r.w).focused == (2 as PaneId);
@@ -241,10 +241,19 @@ test "changing host during a drag cancels it and rebuilds pane content with qual
 	assert r.log.join("|") == "focus 1";
 }
 
-test "a two-row stacked divider moves only when the pointer leaves the row it was grabbed in" {
+test "under pane headers a stacked divider is grabbed in the gap between cards and moves by whole rows" {
 	const r = rigWith({ cols: 1, rows: 2 }, DEFAULT_FRAME_LOOK, false, Axis.Stacked);
 	const at = laidOut(r.w).lines[0].at;
-	const lower = ((at + 1) as float64) * ROW + 5.0;
+	const header = ((at + 1) as float64) * ROW + 5.0;
+	r.vh.pointerDown(100.0, header as float32, 1);
+	flush();
+	r.vh.pointerMove(100.0, (header + ROW) as float32, 1, true);
+	flush();
+	r.vh.pointerUp(100.0, (header + ROW) as float32, 1);
+	flush();
+	assert !r.log.some((line: string): boolean => line.startsWith("move")), r.log.join("|");
+	r.log = [];
+	const lower = (at as float64) * ROW + 3.0;
 	r.vh.pointerDown(100.0, lower as float32, 1);
 	flush();
 	r.vh.pointerMove(100.0, (lower + 8.0) as float32, 1, true);

@@ -14,6 +14,9 @@ import {
 } from "../../../../surface/surface";
 import { eventNodes, mockSurface } from "../../../surfaceTestSupport";
 import { PANE_GAP, PaneFrame } from "./paneFrame";
+import { CommandKind, Workspace, activeTab, apply, create } from "../../../../workspace/workspace";
+import { Box } from "../../../../surface/surface";
+import { frameLayoutView, frameOf } from "./frameLayout";
 
 function borders(root: MockNode): Style[] {
 	const out: Style[] = [];
@@ -220,4 +223,73 @@ test "a hovered pane header offers split, zoom and close of that pane" {
 		flush();
 		assert !mockToString(root).includes(ICON_UNZOOM);
 	} finally { dispose(); }
+}
+
+function px(v: number | string | null): float64 {
+	if (typeof v === "number") { return v as float64; }
+	throw new Error(`a pane frame box holds ${v ?? "null"}, not pixels`);
+}
+
+function boxesWhere(root: MockNode, pick: (s: Style) => boolean): Box[] {
+	const out: Box[] = [];
+	const style = root.style;
+	if (style !== null && pick(style)) {
+		out.push({ left: px(style.left), top: px(style.top),
+			width: px(style.width), height: px(style.height) });
+	}
+	for (const child of root.children) {
+		for (const box of boxesWhere(child, pick)) { out.push(box); }
+	}
+	return out;
+}
+
+function overlaps(a: Box, b: Box): boolean {
+	return a.left < b.left + b.width && b.left < a.left + a.width &&
+		a.top < b.top + b.height && b.top < a.top + a.height;
+}
+
+function stripsStayOffCards(splits: Axis[]): void {
+	const created = Workspace.create({ cols: 1, rows: 2 });
+	if (!created.ok) { throw new Error("divider refused"); }
+	const w = created.value;
+	if (!w.apply({ kind: CommandKind.NewTab }, 80, 25).ok) { throw new Error("no tab"); }
+	for (let i: int32 = 0; i < splits.length; i++) {
+		const split = w.apply({ kind: CommandKind.Split, pane: (i % 2 + 1) as PaneId,
+			axis: splits[i], before: false }, 80, 25);
+		if (!split.ok) { throw new Error("split refused"); }
+	}
+	const tab = w.activeTab();
+	if (tab === null) { throw new Error("no tab"); }
+	const h = mockSurface();
+	const [frame, _setFrame] = createSignal<FrameView>({
+		host: 7 as HostId, inset: 4, look: DEFAULT_FRAME_LOOK,
+		layout: frameOf(tab, 80, 25, w.dividerCells, (id: PaneId): string => "").frameLayoutView(),
+	});
+	h.frame = frame;
+	const root = mockNode("root");
+	const dispose = render(element(<PaneFrame haro={h}
+		pane={(at: HostPane): NeonNode => <View style={{ flexGrow: 1 }} />} />),
+		mockHost(), root as unknown as HostNode);
+	try {
+		const cards = boxesWhere(root, (s: Style): boolean =>
+			s.position == "absolute" && s.overflow == "visible");
+		const strips = boxesWhere(root, (s: Style): boolean => s.pointerEvents == "box-only");
+		if (cards.length != splits.length + 1 || strips.length == 0) {
+			throw new Error(`${cards.length} cards, ${strips.length} strips`);
+		}
+		for (const strip of strips) {
+			for (const card of cards) {
+				if (overlaps(card, strip)) {
+					throw new Error(`strip ${strip.left},${strip.top} ${strip.width}x${strip.height} ` +
+						`on card ${card.left},${card.top} ${card.width}x${card.height}`);
+				}
+			}
+		}
+	} finally { dispose(); }
+}
+
+test "divider grab strips lie in the gaps, off every pane card and its header" {
+	stripsStayOffCards([Axis.Stacked]);
+	stripsStayOffCards([Axis.SideBySide, Axis.Stacked]);
+	stripsStayOffCards([Axis.SideBySide, Axis.Stacked, Axis.Stacked]);
 }

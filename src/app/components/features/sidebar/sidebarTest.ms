@@ -18,6 +18,7 @@ import {
 	AppCommandKind,
 	HaroSurface,
 	HostId,
+	ICON_MONITOR,
 	PaneId,
 	SidebarHost,
 	SidebarTab,
@@ -110,7 +111,7 @@ function press(row: MockNode, button: int32): void {
 	flush();
 }
 
-test "each machine heads its Sessions and owns their creation control" {
+test "each machine heads its Sessions, owns their creation control, and marks sessions with the computer icon" {
 	const r = rig();
 	try {
 		let local = host(0, "local");
@@ -122,7 +123,10 @@ test "each machine heads its Sessions and owns their creation control" {
 		assert text.includes("This computer") && text.includes("build"), text;
 		assert text.includes("alpha") && !text.includes("New session"), text;
 		assert rows(r.root).length == 6;
-		assert text.includes(">A<") && text.includes(">S<"), text;
+		const session = rows(r.root).filter((row: MockNode): boolean =>
+			mockToString(row).includes(">alpha<"));
+		assert session.length == 1 && mockToString(session[0]).includes(ICON_MONITOR) &&
+			!mockToString(session[0]).includes(">A<"), text;
 	} finally { r.dispose(); }
 }
 

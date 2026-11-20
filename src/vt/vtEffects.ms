@@ -18,9 +18,14 @@ import {
 	GhosttyTerminalData,
 	GhosttyTerminalDesktopNotification,
 	GhosttyTerminalScreen,
+	GhosttyTerminalOption,
+	GhosttyTerminalProgramStatus,
+	GhosttyProgramStatusState,
+	GhosttyResult,
 	GhosttyTerminalSemanticPrompt,
 	GhosttyTrackedGridRef,
 	ghostty_render_state_update,
+	ghostty_terminal_set,
 	ghostty_tracked_grid_ref_free,
 	ghostty_tracked_grid_ref_has_value,
 	size_t,
@@ -37,8 +42,14 @@ import {
 	terminalGet,
 	vtEffectsWire,
 	vtTrack,
+	unset,
 } from "./vtNative";
 import { VtError } from "./vtTypes";
+import {
+	ProgramNeed, ProgramReports, ProgramState,
+	clear, create, replace,
+} from "./programStatus";
+
 import { wellFormed, wellFormedPrefix } from "./wellFormed";
 
 const HOLD_LIMIT_MS: float64 = 1000;
@@ -59,6 +70,8 @@ export interface Effects {
 	anchors: Vec<TrackedAnchor>;
 	nextAnchor: int32;
 	dark: boolean;
+	programs: ProgramReports;
+	directoryRevision: uint64;
 }
 
 struct Running {
@@ -95,8 +108,13 @@ export function openEffects(
 		anchors: [],
 		nextAnchor: 0,
 		dark: true,
+		programs: ProgramReports.create(),
+		directoryRevision: 0,
 	};
-	if (vtEffectsWire(terminal, Handle.borrow(e).ptr) != 0) {
+	if (vtEffectsWire(terminal, Handle.borrow(e).ptr) != 0 ||
+		!ok(ghostty_terminal_set(terminal,
+			GhosttyTerminalOption.GHOSTTY_TERMINAL_OPT_PROGRAM_STATUS,
+			programStatus as Ptr<void>))) {
 		closeEffects(terminal);
 		return Result.err(VtError.EffectsWireFailed);
 	}
@@ -104,7 +122,10 @@ export function openEffects(
 }
 
 export function closeEffects(terminal: GhosttyTerminal): Result<void, VtError> {
-	if (vtEffectsWire(terminal, null) != 0) { return Result.err(VtError.WriteFailed); }
+	const cleared = unset(terminal,
+		GhosttyTerminalOption.GHOSTTY_TERMINAL_OPT_PROGRAM_STATUS, null);
+	const old = vtEffectsWire(terminal, null);
+	if (!ok(cleared) || old != 0) { return Result.err(VtError.WriteFailed); }
 	return Result.ok(null);
 }
 
@@ -192,7 +213,10 @@ function titleChanged(terminal: GhosttyTerminal, effects: Ptr<void>): void {
 
 @exportName("haroVtPwdChanged")
 function pwdChanged(terminal: GhosttyTerminal, effects: Ptr<void>): void {
-	effectsAt(effects).events.pwdChanged = true;
+	const e = effectsAt(effects);
+	e.events.pwdChanged = true;
+	e.events.metadataChanged = true;
+	e.directoryRevision += 1;
 }
 
 @exportName("haroVtRenderHold")
@@ -319,6 +343,49 @@ function desktopNotification(
 	});
 }
 
+@exportName("haroVtProgramStatus")
+function programStatus(
+	terminal: GhosttyTerminal,
+	effects: Ptr<void>,
+	report: Readonly<Ptr<GhosttyTerminalProgramStatus>>,
+): void {
+	const e = effectsAt(effects);
+	e.events.metadataChanged = true;
+	if (report.size < (sizeof GhosttyTerminalProgramStatus as size_t)) {
+		e.programs.error = "OSC 7501: incomplete native report";
+		e.programs.revision += 1;
+		return;
+	}
+	if (report.id.len > 4096 || report.app.len > 4096 ||
+		report.title.len > 4096 || report.message.len > 4096) {
+		e.programs.error = "OSC 7501: field exceeds 4096 bytes";
+		e.programs.revision += 1;
+		return;
+	}
+	const id = boundedText(report.id, 4096);
+	if (report.state ==
+		GhosttyProgramStatusState.GHOSTTY_PROGRAM_STATUS_STATE_CLEAR) {
+		e.programs.clear(id);
+		return;
+	}
+	const state = report.state as int32;
+	const need = report.kind as int32;
+	if (state < 0 || state > (ProgramState.Error as int32) ||
+		need < 0 || need > (ProgramNeed.Auth as int32)) {
+		e.programs.error = `OSC 7501: unknown native state/kind ${state}/${need}`;
+		e.programs.revision += 1;
+		return;
+	}
+	e.programs.replace({
+		id: id, state: state as ProgramState,
+		need: need as ProgramNeed,
+		progress: report.progress as int32,
+		app: boundedText(report.app, 4096),
+		title: boundedText(report.title, 4096),
+		message: boundedText(report.message, 4096),
+	});
+}
+
 const COMMAND_BYTES = 4096;
 
 @exportName("haroVtSemanticPrompt")
@@ -332,6 +399,9 @@ function semanticPrompt(
 	match (event.kind) {
 		GhosttySemanticPromptKind.GHOSTTY_SEMANTIC_PROMPT_PROMPT_START => {
 			if (event.prompt_kind != primary) { return; }
+			e.programs.clear();
+			e.directoryRevision += 1;
+			e.events.metadataChanged = true;
 			e.running = null;
 			const at = e.anchorCursor(terminal);
 			e.promptAt = at;
@@ -449,10 +519,14 @@ export struct VtEvents {
 	bells: int32;
 	titleChanged: boolean;
 	pwdChanged: boolean;
+	metadataChanged: boolean;
 	notifications: Vec<DesktopNotification>;
 	shell: Vec<ShellMark>;
 }
 
 export function noEvents(): VtEvents {
-	return { bells: 0, titleChanged: false, pwdChanged: false, notifications: [], shell: [] };
+	return {
+		bells: 0, titleChanged: false, pwdChanged: false,
+		metadataChanged: false, notifications: [], shell: [],
+	};
 }

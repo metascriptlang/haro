@@ -22,6 +22,7 @@ import { closed } from "../controller/shell";
 import { predicts } from "../controller/predict";
 import { Axis, DividerCells, Pane, PaneId, panes } from "../workspace/tree";
 import { HostId, HostPane, HostTab } from "../workspace/hosted";
+import { homeDir } from "std/os";
 import { Message, MessageKind, splitsBefore } from "../server/protocol";
 import { Attached, Dial, DialError, Failure, ServerLink, linkTo } from "../client/link";
 import { destinationOf } from "../client/destination";
@@ -950,6 +951,7 @@ export function sidebarHosts(this v: WorkspaceView): SidebarHost[] {
 			metadataError: h.contexts.map((c: PaneContext): string => c.error)
 				.filter((s: string): boolean => s != "").join("\n"),
 			tabs: tabs,
+			home: h.id == (0 as HostId) ? homeDir() : "",
 		};
 	});
 }

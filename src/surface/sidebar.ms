@@ -56,10 +56,25 @@ export struct SidebarHost {
 	agents: SidebarAgent[];
 	metadataError: string;
 	tabs: SidebarTab[];
+	home: string;
 }
 
 export function machineName(h: SidebarHost): string {
 	return h.id == 0 ? "This computer" : h.label;
+}
+
+export function shownPath(path: string, home: string): string {
+	if (home == "" || !path.startsWith(home)) { return path; }
+	const rest = path.slice(home.length);
+	return rest == "" || rest.startsWith("/") || rest.startsWith("\\") ? `~${rest}` : path;
+}
+
+test "a path under its machine's home shows as ~, others in full" {
+	assert shownPath("/Users/le/metascript", "/Users/le") == "~/metascript";
+	assert shownPath("/Users/le", "/Users/le") == "~";
+	assert shownPath("/Users/leo/src", "/Users/le") == "/Users/leo/src";
+	assert shownPath("/home/le/src", "") == "/home/le/src";
+	assert shownPath("C:\\Users\\le\\src", "C:\\Users\\le") == "~\\src";
 }
 
 export function counted(n: int32, one: string, many: string): string {

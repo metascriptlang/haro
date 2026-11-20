@@ -295,7 +295,7 @@ test "divider grab strips lie in the gaps, off every pane card and its header" {
 	stripsStayOffCards([Axis.SideBySide, Axis.Stacked, Axis.Stacked]);
 }
 
-test "a pane title marks a working agent and nothing for an idle one" {
+test "a pane title shows its path from ~, marks a working agent and nothing for an idle one" {
 	const [state, setState] = createSignal<ProgramState>(ProgramState.Idle);
 	const h = mockSurface();
 	const [frame, _setFrame] = createSignal<FrameView>({
@@ -310,9 +310,10 @@ test "a pane title marks a working agent and nothing for an idle one" {
 	h.hosts = accessor((): SidebarHost[] => {
 		const tab: SidebarTab = {
 			id: 1, session: 1, title: "shell", active: true, attention: false,
-			panes: [{ id: 1, title: "shell", cwd: "~", branch: "", focused: true, badge: "" }],
+			panes: [{ id: 1, title: "shell", cwd: "/Users/me/src", branch: "", focused: true, badge: "" }],
 		};
 		return [{
+			home: "/Users/me",
 			id: 7, label: "local", state: "", latency: "", reason: "",
 			header: true, shown: true, live: true, tabs: [tab],
 			sessions: [{ id: 1, name: "Work", named: true, cwd: "", detail: "", active: true, tabs: [tab] }],
@@ -331,6 +332,8 @@ test "a pane title marks a working agent and nothing for an idle one" {
 	try {
 		assert !stylesIn(root).some((s: Style): boolean =>
 			s.width == 16 && s.height == 16 && s.justifyContent == "center");
+		assert mockToString(root).includes("~/src") && !mockToString(root).includes("/Users/me"),
+			mockToString(root);
 		setState(ProgramState.Working);
 		flush();
 		assert mockToString(root).includes(SPINNER_FRAMES[0]);

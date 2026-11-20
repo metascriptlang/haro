@@ -7,7 +7,7 @@ import {
 	AgentIcon, AppCommand, AppCommandKind, Axis, Box, CARD_RADIUS, CellMetrics, ChromeClippedTitle, ChromeIcon,
 	ChromeSmallIcon, DividerStyle, CHROME_BORDER, CHROME_MUTED, CHROME_SELECTED, CHROME_STRONG,
 	ICON_CLOSE, ICON_SPLIT_DOWN, ICON_SPLIT_RIGHT, ICON_TERMINAL, ICON_UNZOOM, ICON_ZOOM,
-	ProgramState, SidebarAgent, StateMark,
+	ProgramState, SidebarAgent, StateMark, shownPath,
 	FrameLayoutView, FrameLine, FrameLook, FramePane, FrameView, HaroSurface,
 	HostId, HostPane, PaneId, Segment, SidebarHost, dragStep,
 	lineBox, paneBox, paneHeaderRows,
@@ -124,7 +124,7 @@ function labelOf(h: HaroSurface, at: HostPane): PaneLabel {
 			return {
 				title: agent !== null && agent.app != "" ? agent.app
 					: pane.title == "" ? "Terminal" : pane.title,
-				path: pane.cwd, reported: agent !== null,
+				path: shownPath(pane.cwd, host.home), reported: agent !== null,
 				state: agent?.state ?? ProgramState.Idle, app: agent?.app ?? "",
 			};
 		}

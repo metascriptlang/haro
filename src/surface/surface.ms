@@ -24,7 +24,7 @@ export {
 export {
 	ICON_AGENT, ICON_BRANCH, ICON_CHEVRON_DOWN, ICON_CHEVRON_RIGHT, ICON_CLOSE,
 	ICON_MONITOR, ICON_PANEL_LEFT, ICON_PLUS, ICON_SETTINGS, ICON_SPLIT_DOWN,
-	ICON_SPLIT_RIGHT, ICON_TERMINAL, ICON_UNZOOM, ICON_ZOOM, SPINNER_FRAMES, StateMark,
+	ICON_SPLIT_RIGHT, ICON_TERMINAL, ICON_UNZOOM, ICON_ZOOM, SPINNER_FRAMES, StateMark, TabMark,
 	AgentIcon,
 } from "../app/components/ui/marks";
 export { Line, Reply, Tone, replyToClose, visible, wrap } from "../input/paste";

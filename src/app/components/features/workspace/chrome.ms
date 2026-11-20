@@ -10,7 +10,7 @@ import {
 	HaroSurface, HostId,
 	HostTab, ICON_BRANCH, ICON_CLOSE, ICON_MONITOR, ICON_PANEL_LEFT, ICON_PLUS,
 	ICON_SETTINGS, ICON_TERMINAL, SidebarAgent, SidebarHost, SidebarPane,
-	SidebarSession, SidebarTab, StateMark, TabId, CHROME_ALERT, CHROME_BORDER,
+	SidebarSession, SidebarTab, TabId, TabMark, CHROME_ALERT, CHROME_BORDER,
 	CHROME_SELECTED, CHROME_FOREGROUND, CHROME_MUTED, ProgramState, counted,
 	machineName, iconSpan,
 } from "../../../../surface/surface";
@@ -182,7 +182,7 @@ export function TabBar(props: { haro: HaroSurface }): NeonNode {
 			</Show>
 			<Show when={item().reported && item().state != ProgramState.Idle}>
 				<View style={{ marginLeft: 6, flexShrink: 0 }}>
-					<StateMark state={item().state} />
+					<TabMark state={item().state} />
 				</View>
 			</Show>
 			<Show when={item().attention && !item().reported}>

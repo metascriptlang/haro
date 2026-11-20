@@ -2,10 +2,12 @@ import { Accessor, createSignal } from "../../../../../neon/src/core/signal";
 import { onCleanup } from "../../../../../neon/src/core/cleanup";
 import { NeonNode } from "../../../../../neon/src/render/node";
 import { Show } from "../../../../../neon/src/macros/ui/flow";
-import { View } from "../../../../../neon/src/components/primitives";
+import { Text, View } from "../../../../../neon/src/components/primitives";
 import { ProgramState } from "../../../vt/programStatus";
 import { ChromeIcon, ChromeSmallIcon } from "./chromeText";
-import { CHROME_ALERT, CHROME_BUSY, CHROME_DONE, CHROME_IDLE, CHROME_MUTED } from "../../theme";
+import {
+	CHROME_ALERT, CHROME_BUSY, CHROME_DONE, CHROME_FONT_FAMILY, CHROME_IDLE, CHROME_MUTED,
+} from "../../theme";
 
 export const ICON_MONITOR = "\ue11d";
 export const ICON_PLUS = "\ue13d";
@@ -22,7 +24,6 @@ export const SPINNER_FRAMES: string[] = [
 	"\uf516", "\uf517", "\uf518", "\uf519", "\uf51a", "\uf51b",
 ];
 const SPIN_MS: int32 = 900;
-export const ICON_ALERT = "\ue077";
 export const ICON_SPLIT_RIGHT = "\ue098";
 export const ICON_SPLIT_DOWN = "\ue439";
 export const ICON_ZOOM = "\ue113";
@@ -66,23 +67,47 @@ export function Spinner(props: { color: Accessor<string> }): NeonNode {
 	return <ChromeSmallIcon icon={SPINNER_FRAMES[frame()]} color={props.color()} />;
 }
 
+function needsYou(state: ProgramState): boolean {
+	return state == ProgramState.Blocked || state == ProgramState.Error;
+}
+
+export function NeedsYou(): NeonNode {
+	return <View style={{ flexDirection: "row", alignItems: "center", flexShrink: 0,
+		height: 18, paddingLeft: 6, paddingRight: 6, borderRadius: 5,
+		backgroundColor: `${CHROME_ALERT}26` }}>
+		<Text numberOfLines={1} style={{ fontFamily: CHROME_FONT_FAMILY, fontSize: 10.5,
+			height: 14 }} spans={[{ text: "Needs you", style: { color: CHROME_ALERT } }]} />
+	</View>;
+}
+
 export function StateMark(props: { state: Accessor<ProgramState> }): NeonNode {
 	const is = (s: ProgramState): boolean => props.state() == s;
-	return <View style={{ width: 16, height: 16, flexShrink: 0,
+	return <Show when={needsYou(props.state())} fallback={
+		<View style={{ width: 16, height: 16, flexShrink: 0,
+			alignItems: "center", justifyContent: "center" }}>
+			<Show when={is(ProgramState.Working)}>
+				<Spinner color={CHROME_BUSY} />
+			</Show>
+			<Show when={is(ProgramState.Done)}>
+				<View style={{ width: 7, height: 7, borderRadius: 4,
+					backgroundColor: CHROME_DONE }} />
+			</Show>
+			<Show when={is(ProgramState.Idle)}>
+				<View style={{ width: 7, height: 7, borderRadius: 4,
+					borderWidth: 1.5, borderColor: CHROME_IDLE }} />
+			</Show>
+		</View>}>
+		<NeedsYou />
+	</Show>;
+}
+
+export function TabMark(props: { state: Accessor<ProgramState> }): NeonNode {
+	return <View style={{ width: 14, height: 14, flexShrink: 0,
 		alignItems: "center", justifyContent: "center" }}>
-		<Show when={is(ProgramState.Blocked) || is(ProgramState.Error)}>
-			<ChromeIcon icon={ICON_ALERT} color={CHROME_ALERT} />
-		</Show>
-		<Show when={is(ProgramState.Working)}>
+		<Show when={props.state() == ProgramState.Working} fallback={
+			<View style={{ width: 6, height: 6, borderRadius: 3,
+				backgroundColor: needsYou(props.state()) ? CHROME_ALERT : CHROME_DONE }} />}>
 			<Spinner color={CHROME_BUSY} />
-		</Show>
-		<Show when={is(ProgramState.Done)}>
-			<View style={{ width: 7, height: 7, borderRadius: 4,
-				backgroundColor: CHROME_DONE }} />
-		</Show>
-		<Show when={is(ProgramState.Idle)}>
-			<View style={{ width: 7, height: 7, borderRadius: 4,
-				borderWidth: 1.5, borderColor: CHROME_IDLE }} />
 		</Show>
 	</View>;
 }

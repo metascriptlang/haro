@@ -33,6 +33,7 @@ function keyOf(this m: PaneModel, e: NeonEvent): KeyEvent | null {
 export function focusChanged(this m: PaneModel, gained: boolean): void {
 	m.cursor.focusCursor(gained);
 	m.io.focus(gained);
+	m.desktop.looking(gained);
 	m.scheduleRefresh();
 }
 

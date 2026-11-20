@@ -23,7 +23,9 @@ import { predicts } from "../controller/predict";
 import { Axis, DividerCells, Pane, PaneId, panes } from "../workspace/tree";
 import { HostId, HostPane, HostTab } from "../workspace/hosted";
 import { homeDir } from "std/os";
-import { Message, MessageKind, splitsBefore } from "../server/protocol";
+import {
+	Message, MessageKind, countsSeenTurns, splitsBefore,
+} from "../server/protocol";
 import { Attached, Dial, DialError, Failure, ServerLink, linkTo } from "../client/link";
 import { destinationOf } from "../client/destination";
 import { Feed, add } from "../client/feeds";
@@ -31,7 +33,9 @@ import { HostBook, readKept, writeKept } from "../client/hostBook";
 import { openViewStore } from "./viewStore";
 import { Layout, screenParts } from "../client/wire";
 import { PaneContext, copied } from "../workspace/paneContext";
-import { ContextWatch, create, refresh } from "../controller/context";
+import {
+	ContextWatch, create, looked, refresh,
+} from "../controller/context";
 import {
 	firstContext, sessionDetail, sessionLabel, sidebarAgents, tabLabel,
 } from "./navigation";
@@ -225,6 +229,7 @@ export interface WorkspaceView {
 	launch: PaneLaunch;
 	hosts: LinkedHost[];
 	issuedHosts: int32;
+	lookingAt: HostPane | null;
 	shown: Accessor<HostId>;
 	setShown: Setter<HostId>;
 	pendingShow: HostId | null;
@@ -368,6 +373,7 @@ export function open(
 		},
 		hosts: [],
 		issuedHosts: 0,
+		lookingAt: null,
 		shown: shown,
 		setShown: setShown,
 		pendingShow: null,
@@ -529,7 +535,42 @@ function desktopFor(this v: WorkspaceView, id: HostPane): Desktop {
 		setHand: h.setHand,
 		exited: (code: int32): void => { v.exited(id, code); },
 		windowAction: (action: Action): void => { v.windowAction(action); },
+		looking: (on: boolean): void => { v.looking(id, on); },
 	};
+}
+
+function looking(this v: WorkspaceView, id: HostPane, on: boolean): void {
+	const at = v.lookingAt;
+	if (on) {
+		v.lookingAt = id;
+	} else if (at !== null && at.host == id.host && at.pane == id.pane) {
+		v.lookingAt = null;
+	}
+	v.markLooked();
+}
+
+function markLooked(this v: WorkspaceView): void {
+	const at = v.lookingAt;
+	if (at === null) { return; }
+	const h = v.hostOf(at.host);
+	if (h === null) { return; }
+	const context = h.contexts.find((c: PaneContext): boolean =>
+		c.pane == at.pane);
+	if (context === null || context.turns <= context.seen) { return; }
+	if (h.inProcess) {
+		const watch = h.watches.find((w: ContextWatch): boolean =>
+			w.value.pane == at.pane);
+		if (watch === null || !watch.looked(context.turns)) { return; }
+		h.contexts = h.contexts.filter((c: PaneContext): boolean =>
+			c.pane != at.pane);
+		h.contexts.push(watch.value.copied());
+		v.setTabs(v.sidebarHosts());
+		return;
+	}
+	const link = h.link;
+	if (link !== null && countsSeenTurns(link.version)) {
+		link.send({ kind: MessageKind.Looked, pane: at.pane, turns: context.turns });
+	}
 }
 
 export function paneAt(this v: WorkspaceView, id: HostPane): RunningPane | null {
@@ -858,6 +899,7 @@ async function learnCwd(this v: WorkspaceView, id: HostPane): Promise<void> {
 		c.pane != id.pane);
 	host.contexts.push(watch.value.copied());
 	v.setTabs(v.sidebarHosts());
+	v.markLooked();
 }
 
 function titled(this v: WorkspaceView, id: HostPane): void {
@@ -1785,7 +1827,10 @@ async function receive(this v: WorkspaceView, h: LinkedHost, m: Message): Promis
 	const parts = screenParts(m);
 	if (parts !== null) {
 		const layout = parts.layout;
-		if (layout !== null) { adopt(h, layout); }
+		if (layout !== null) {
+			adopt(h, layout);
+			v.markLooked();
+		}
 		const remote = h.panes.remote;
 		const reseeded: PaneId[] = [];
 		for (const s of parts.screens) {

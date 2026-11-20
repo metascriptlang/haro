@@ -49,6 +49,7 @@ export interface Desktop {
 	setHand: (on: boolean) => void;
 	exited: (code: int32) => void;
 	windowAction: (action: Action) => void;
+	looking: (on: boolean) => void;
 }
 
 export interface Report {

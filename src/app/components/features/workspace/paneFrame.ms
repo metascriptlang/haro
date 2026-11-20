@@ -5,7 +5,7 @@ import { NeonEvent } from "../../../../../../neon/src/render/event";
 import { Pressable, View } from "../../../../../../neon/src/components/primitives";
 import {
 	AgentIcon, AppCommand, AppCommandKind, Axis, Box, CARD_RADIUS, CellMetrics, ChromeClippedTitle, ChromeIcon,
-	ChromeSmallIcon, DividerStyle, CHROME_BORDER, CHROME_MUTED, CHROME_SELECTED, CHROME_STRONG,
+	ChromeSmallIcon, DividerStyle, CHROME_BORDER, CHROME_FOREGROUND, CHROME_MUTED, CHROME_SELECTED, CHROME_STRONG,
 	ICON_CLOSE, ICON_SPLIT_DOWN, ICON_SPLIT_RIGHT, ICON_TERMINAL, ICON_UNZOOM, ICON_ZOOM,
 	ProgramState, SidebarAgent, StateMark, shownPath,
 	FrameLayoutView, FrameLine, FrameLook, FramePane, FrameView, HaroSurface,
@@ -156,7 +156,7 @@ function PaneHeader(props: { haro: HaroSurface; at: HostPane; hovered: Accessor<
 		flexGrow: 1, minWidth: 0, overflow: "hidden", paddingRight: 8 }}>
 		<View style={{ marginRight: 6, flexShrink: 0 }}>
 			<Show when={label().reported}
-				fallback={<ChromeSmallIcon icon={ICON_TERMINAL} color={CHROME_MUTED} />}>
+				fallback={<ChromeSmallIcon icon={ICON_TERMINAL} color={CHROME_FOREGROUND} />}>
 				<AgentIcon app={label().app} small={true} />
 			</Show>
 		</View>

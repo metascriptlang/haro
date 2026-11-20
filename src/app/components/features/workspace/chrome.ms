@@ -172,8 +172,7 @@ export function TabBar(props: { haro: HaroSurface }): NeonNode {
 			}}>
 			<View style={{ marginRight: 6, flexShrink: 0 }}>
 				<Show when={item().reported} fallback={
-					<ChromeIcon icon={ICON_TERMINAL} color={item().active
-						? CHROME_FOREGROUND : CHROME_MUTED} />}>
+					<ChromeIcon icon={ICON_TERMINAL} color={CHROME_FOREGROUND} />}>
 					<AgentIcon app={item().app} small={false} />
 				</Show>
 			</View>

@@ -30,6 +30,7 @@ export struct FrameLayout {
 	rows: int32;
 	divider: DividerCells;
 	focused: PaneId;
+	zoomed: boolean;
 	panes: Placed[];
 	lines: DividerLine[];
 	segments: Segment[];
@@ -265,6 +266,7 @@ export function frameOf(
 			rows: rows,
 			divider: divider,
 			focused: tab.focused,
+			zoomed: true,
 			panes: only,
 			lines: [],
 			segments: [],
@@ -283,6 +285,7 @@ export function frameOf(
 		rows: rows,
 		divider: divider,
 		focused: tab.focused,
+		zoomed: false,
 		panes: placed,
 		lines: lines,
 		segments: segmentsOf(lines, titles, focus, divider),
@@ -303,7 +306,7 @@ export function dragStep(
 
 export function frameLayoutView(this f: FrameLayout): FrameLayoutView {
 	return {
-		cols: f.cols, rows: f.rows, divider: f.divider, focused: f.focused,
+		cols: f.cols, rows: f.rows, divider: f.divider, focused: f.focused, zoomed: f.zoomed,
 		panes: f.panes.map((p: Placed): FramePane => ({ id: p.pane.id, rect: { ...p.rect } })),
 		lines: f.lines.map((l: DividerLine): FrameLine => ({
 			axis: l.split.axis, rect: { ...l.rect }, at: l.currentAt(f.divider), before: l.before,

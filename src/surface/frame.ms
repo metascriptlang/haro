@@ -59,6 +59,7 @@ export struct FrameLayoutView {
 	rows: int32;
 	divider: DividerCells;
 	focused: PaneId;
+	zoomed: boolean;
 	panes: FramePane[];
 	lines: FrameLine[];
 	segments: Segment[];

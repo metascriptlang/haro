@@ -62,7 +62,7 @@ test "rounded pane cards preserve terminal geometry and pane lifetime" {
 	const initial: FrameView = {
 		host: 7 as HostId, inset: 4, look: DEFAULT_FRAME_LOOK,
 		layout: {
-			cols: 80, rows: 25, divider: { cols: 1, rows: 1 }, focused: 1 as PaneId,
+			cols: 80, rows: 25, divider: { cols: 1, rows: 1 }, focused: 1 as PaneId, zoomed: false,
 			panes: [
 				{ id: 1 as PaneId, rect: { x: 0, y: 0, cols: 39, rows: 25 } },
 				{ id: 2 as PaneId, rect: { x: 40, y: 0, cols: 40, rows: 25 } },

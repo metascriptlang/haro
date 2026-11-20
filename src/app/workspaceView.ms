@@ -314,6 +314,7 @@ function emptyFrame(divider: DividerCells): FrameLayout {
 		rows: START_ROWS,
 		divider: divider,
 		focused: 0 as PaneId,
+		zoomed: false,
 		panes: [],
 		lines: [],
 		segments: [],

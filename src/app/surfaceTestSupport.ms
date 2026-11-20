@@ -22,7 +22,7 @@ export function mockSurface(): HaroSurface {
 		frame: accessor((): FrameView => ({
 			host: 0 as HostId, inset: 0, look: DEFAULT_FRAME_LOOK,
 			layout: {
-				cols: 0, rows: 0, divider: { cols: 1, rows: 1 }, focused: 0 as PaneId,
+				cols: 0, rows: 0, divider: { cols: 1, rows: 1 }, focused: 0 as PaneId, zoomed: false,
 				panes: [], lines: [], segments: [], titles: [],
 			},
 		})),

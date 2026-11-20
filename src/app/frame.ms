@@ -15,6 +15,9 @@ import {
 	planRows,
 } from "../controller/rows";
 
+import { hexOf } from "./colorText";
+export { hexOf } from "./colorText";
+
 export interface RowSlot {
 	line: GridLine;
 	spans: TextSpan[];
@@ -40,20 +43,7 @@ export function empty(this typeof Styles): Styles {
 	};
 }
 
-const HEX = "0123456789abcdef";
 export const STYLE_CACHE_LIMIT = 8192;
-
-function hexBytes(): string[] {
-	let table: string[] = [];
-	for (let n = 0; n < 256; n++) { table.push(HEX[n >> 4] + HEX[n & 15]); }
-	return table;
-}
-
-const HEX_BYTES = hexBytes();
-
-export function hexOf(this c: Rgb): string {
-	return `#${HEX_BYTES[c.r]}${HEX_BYTES[c.g]}${HEX_BYTES[c.b]}`;
-}
 
 function recall<K>(now: Map<K, Style>, older: Map<K, Style>, key: K): Style | null {
 	const known = now.get(key);
@@ -149,7 +139,8 @@ export function spansOf(this styles: Styles, l: GridLine, background: Rgb): Text
 		return [{ text: l.text, style: styles.styleOf(l.runs[0], background) }];
 	}
 	let spans: TextSpan[] = [];
-	const bytes = l.text.asBytes();
+	const text = l.text;
+	const bytes = text.asBytes();
 	let at = 0;
 	for (const run of l.runs) {
 		const from = at;
@@ -160,7 +151,7 @@ export function spansOf(this styles: Styles, l: GridLine, background: Rgb): Text
 			units += width == 4 ? 2 : 1;
 			at += width;
 		}
-		spans.push({ text: l.text.byteSlice(from, at), style: styles.styleOf(run, background) });
+		spans.push({ text: text.byteSlice(from, at), style: styles.styleOf(run, background) });
 	}
 	return spans;
 }

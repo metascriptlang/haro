@@ -4,7 +4,7 @@ import { NeonNode } from "../../../../../../neon/src/render/node";
 import { NeonEvent } from "../../../../../../neon/src/render/event";
 import { Pressable, View } from "../../../../../../neon/src/components/primitives";
 import {
-	AgentIcon, AppCommand, AppCommandKind, Axis, Box, CellMetrics, ChromeClippedTitle, ChromeIcon,
+	AgentIcon, AppCommand, AppCommandKind, Axis, Box, CARD_RADIUS, CellMetrics, ChromeClippedTitle, ChromeIcon,
 	ChromeSmallIcon, DividerStyle, CHROME_BORDER, CHROME_MUTED, CHROME_SELECTED, CHROME_STRONG,
 	ICON_CLOSE, ICON_SPLIT_DOWN, ICON_SPLIT_RIGHT, ICON_TERMINAL, ICON_UNZOOM, ICON_ZOOM,
 	ProgramState, SidebarAgent, StateMark,
@@ -14,7 +14,6 @@ import {
 } from "../../../../surface/surface";
 export { FrameLook, DEFAULT_FRAME_LOOK } from "../../../../surface/surface";
 
-const PANE_RADIUS: float64 = 10;
 export const PANE_GAP: float64 = 6;
 const LINE_PIXELS: float64 = 1;
 const LINE_GRAB_PIXELS: float64 = 7;
@@ -211,7 +210,7 @@ export function PaneFrame(props: PaneFrameProps): NeonNode {
 				if (at.pane != frame().focused) { h.run({ kind: AppCommandKind.FocusPane, pane: at }); }
 			}}>
 			<View style={{ position: "absolute", left: 0, top: 0,
-				right: 0, bottom: 0, borderRadius: PANE_RADIUS,
+				right: 0, bottom: 0, borderRadius: CARD_RADIUS,
 				overflow: "hidden" }}>
 			<Show when={headerHeight() > 0}>
 				<Pressable style={{ position: "absolute", left: 0, right: 0,
@@ -234,7 +233,7 @@ export function PaneFrame(props: PaneFrameProps): NeonNode {
 				<View style={{
 					position: "absolute", left: 0, top: 0,
 					right: 0, bottom: 0, borderWidth: 1,
-					borderRadius: PANE_RADIUS,
+					borderRadius: CARD_RADIUS,
 					borderColor: colourOf(look(), at.pane == frame().focused),
 					pointerEvents: "none",
 				}} />

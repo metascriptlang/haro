@@ -6,7 +6,7 @@ import { NeonEvent, stopPropagation } from "../../../../../../neon/src/render/ev
 import { ForKeyedBy, Show } from "../../../../../../neon/src/macros/ui/flow";
 import { View, TextInput } from "../../../../../../neon/src/components/primitives";
 import {
-	AgentIcon, AppCommandKind, ChromeCaption, ChromeClippedLine, ChromeIcon, ChromeText,
+	AgentIcon, AppCommandKind, CARD_RADIUS, ChromeCaption, ChromeClippedLine, ChromeIcon, ChromeText,
 	HaroSurface, HostId,
 	HostTab, ICON_BRANCH, ICON_CLOSE, ICON_MONITOR, ICON_PANEL_LEFT, ICON_PLUS,
 	ICON_SETTINGS, ICON_TERMINAL, SidebarAgent, SidebarHost, SidebarPane,
@@ -149,7 +149,7 @@ export function TabBar(props: { haro: HaroSurface }): NeonNode {
 		<View style={{
 			flexDirection: "row", alignItems: "center", flexShrink: 0,
 			height: TAB_HEIGHT, maxWidth: 200, marginRight: 2,
-			paddingLeft: 8, paddingRight: item().active ? 2 : 10, borderRadius: 5,
+			paddingLeft: 8, paddingRight: item().active ? 2 : 10, borderRadius: CARD_RADIUS,
 			borderWidth: 1,
 			borderColor: item().active ? CHROME_BORDER : h.theme().background,
 			backgroundColor: item().active ? CHROME_SELECTED : h.theme().background,

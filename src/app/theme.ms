@@ -39,6 +39,7 @@ export const NOTICE_BACKGROUND = "#5c1f24";
 const NOTICE_TEXT = "#ffffff";
 export const NOTICE_PADDING: float64 = 8;
 export const NOTICE_RADIUS: float64 = 4;
+export const CARD_RADIUS: float64 = 10;
 
 export const SCRIM = "#000000";
 export const SCRIM_OPACITY: float64 = 0.62;

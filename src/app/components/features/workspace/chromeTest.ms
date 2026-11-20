@@ -11,7 +11,7 @@ import {
 } from "../../../../../../neon/src/render/host";
 import {
 	AppCommand, AppCommandKind, HaroSurface, HostId, TabRenameView, SidebarHost,
-	SidebarTab, TabId, CHROME_SELECTED, ProgramNeed, ProgramState,
+	SidebarTab, TabId, CARD_RADIUS, CHROME_SELECTED, ProgramNeed, ProgramState,
 } from "../../../../surface/surface";
 import { eventNodes, mockSurface } from "../../../surfaceTestSupport";
 import { StatusBar, TabBar } from "./chrome";
@@ -137,7 +137,7 @@ test "chrome uses compact proportional labels and muted selection" {
 		assert all.some((s: Style): boolean => s.height == 24);
 		assert all.some((s: Style): boolean => s.height == 26);
 		assert all.some((s: Style): boolean =>
-			s.backgroundColor == CHROME_SELECTED);
+			s.backgroundColor == CHROME_SELECTED && s.borderRadius == CARD_RADIUS);
 		const text = mockToString(r.root);
 		assert text.includes('numberOfLines="1" ellipsizeMode="tail"');
 	} finally { r.dispose(); }

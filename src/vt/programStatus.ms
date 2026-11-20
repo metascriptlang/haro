@@ -29,11 +29,21 @@ export interface ProgramReports {
 	records: ProgramReport[];
 	updatedAt: uint64[];
 	revision: uint64;
+	turns: uint64;
 	error: string;
 }
 
 export function create(this typeof ProgramReports): ProgramReports {
-	return { records: [], updatedAt: [], revision: 0, error: "" };
+	return { records: [], updatedAt: [], revision: 0, turns: 0, error: "" };
+}
+
+function rootWorking(this reports: ProgramReports): boolean {
+	return reports.records.some((r: ProgramReport): boolean =>
+		r.id == "" && r.state == ProgramState.Working);
+}
+
+function endTurn(this reports: ProgramReports, wasWorking: boolean): void {
+	if (wasWorking && !reports.rootWorking()) { reports.turns += 1; }
 }
 
 function keepWhere(this reports: ProgramReports, keep: (r: ProgramReport) => boolean): void {
@@ -49,10 +59,12 @@ function keepWhere(this reports: ProgramReports, keep: (r: ProgramReport) => boo
 }
 
 export function clear(this reports: ProgramReports, id: string = ""): void {
+	const wasWorking = reports.rootWorking();
 	reports.keepWhere((r: ProgramReport): boolean =>
 		id != "" && r.id != id && !r.id.startsWith(`${id}/`));
 	reports.error = "";
 	reports.revision += 1;
+	reports.endTurn(wasWorking);
 }
 
 function finished(r: ProgramReport): boolean {
@@ -61,12 +73,20 @@ function finished(r: ProgramReport): boolean {
 
 export function settle(this reports: ProgramReports): void {
 	if (reports.records.every(finished) && reports.error == "") { return; }
+	const wasWorking = reports.rootWorking();
 	reports.keepWhere(finished);
 	reports.error = "";
 	reports.revision += 1;
+	reports.endTurn(wasWorking);
 }
 
 export function replace(this reports: ProgramReports, report: ProgramReport): void {
+	const wasWorking = reports.rootWorking();
+	reports.store(report);
+	reports.endTurn(wasWorking);
+}
+
+function store(this reports: ProgramReports, report: ProgramReport): void {
 	reports.revision += 1;
 	const at = reports.records.findIndex((r: ProgramReport): boolean =>
 		r.id == report.id);
@@ -162,4 +182,28 @@ test "settling at a prompt or exit keeps only done and error records" {
 	const revision = reports.revision;
 	reports.settle();
 	assert reports.revision == revision;
+}
+
+test "a turn ends each time the root record leaves working, for any reason" {
+	const reports = ProgramReports.create();
+	let working = sample("", "claude-code");
+	reports.replace(working);
+	assert reports.turns == 0;
+	let done = sample("", "claude-code");
+	done.state = ProgramState.Done;
+	reports.replace(done);
+	assert reports.turns == 1;
+	reports.replace(done);
+	assert reports.turns == 1;
+	reports.replace(working);
+	reports.replace(sample("child", ""));
+	reports.clear("child");
+	assert reports.turns == 1;
+	reports.settle();
+	assert reports.turns == 2;
+	reports.replace(working);
+	reports.clear();
+	assert reports.turns == 3;
+	reports.clear();
+	assert reports.turns == 3;
 }

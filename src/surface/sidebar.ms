@@ -30,6 +30,7 @@ export struct SidebarTab {
 	title: string;
 	active: boolean;
 	attention: boolean;
+	zoomed: boolean;
 	panes: SidebarPane[];
 }
 

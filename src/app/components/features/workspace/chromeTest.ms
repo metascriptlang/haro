@@ -398,3 +398,18 @@ test "empty and refused machines do not expose fake tabs or live controls" {
 		assert r.commands.length == 0;
 	} finally { r.dispose(); }
 }
+
+test "a tab whose pane is zoomed reads its name followed by Z" {
+	const r = rig();
+	try {
+		assert !mockToString(r.root).includes("shell Z");
+		let zoomed = machine(7, true);
+		zoomed.tabs[0].title = "1";
+		zoomed.tabs[0].zoomed = true;
+		zoomed.sessions[0].tabs = zoomed.tabs;
+		r.setHosts([zoomed]);
+		flush();
+		const text = mockToString(r.root);
+		assert text.includes(">1 Z<") && !text.includes("build Z"), text;
+	} finally { r.dispose(); }
+}

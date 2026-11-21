@@ -1001,6 +1001,7 @@ function sidebarTabs(this v: WorkspaceView, h: LinkedHost): SidebarTab[] {
 			title: tabLabel(tab, h.w.tabs),
 			active: shown && active !== null && active == tab.id,
 			attention: v.belled(h, ids),
+			zoomed: tab.zoomed !== null,
 			panes: rows,
 		});
 	}

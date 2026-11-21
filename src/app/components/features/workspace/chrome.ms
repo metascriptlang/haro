@@ -31,6 +31,7 @@ struct TabItem {
 	title: string;
 	active: boolean;
 	attention: boolean;
+	zoomed: boolean;
 	reported: boolean;
 	state: ProgramState;
 	app: string;
@@ -66,7 +67,7 @@ function tabsOf(hosts: SidebarHost[]): TabItem[] {
 			t.panes.some((p: SidebarPane): boolean => p.id == a.pane));
 		return {
 			at: { host: host.id as HostId, tab: t.id as TabId },
-			title: t.title, active: t.active, attention: t.attention,
+			title: t.title, active: t.active, attention: t.attention, zoomed: t.zoomed,
 			reported: state !== null, state: state ?? ProgramState.Idle,
 			app: agent?.app ?? "",
 		};
@@ -177,7 +178,7 @@ export function TabBar(props: { haro: HaroSurface }): NeonNode {
 				</Show>
 			</View>
 			<Show when={renaming(h, item().at)} fallback={
-				<ChromeText text={item().title}
+				<ChromeText text={item().zoomed ? `${item().title} Z` : item().title}
 					color={item().active ? CHROME_FOREGROUND : CHROME_MUTED} />
 			}>
 				<TabRenameInput haro={h} tab={item()} />

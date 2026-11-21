@@ -264,6 +264,7 @@ test "a split or zoom that names a pane acts on that pane, not the focused one" 
 		const zoomed = fake.w.tabs[0].zoomed;
 		return zoomed !== null && zoomed == (1 as PaneId);
 	});
+	assert await until((): boolean => v.tabs()[0].tabs[0].zoomed);
 	assert notes.fatal == "" && link.ended === null;
 	link.detach();
 	fake.close();

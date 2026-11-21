@@ -80,15 +80,14 @@ export function ChromeSmallIcon(props: {
 }
 
 function clippedLine(spans: Accessor<TextSpan[]>, size: number, height: number): NeonNode {
-	return <View style={{ flexDirection: "row", flexGrow: 1, flexShrink: 1, minWidth: 0,
-		height: height, overflow: "hidden" }}>
-		<Text style={{
-			position: "absolute", left: 0, top: 0,
-			fontFamily: CHROME_FONT_FAMILY,
-			fontSize: size,
-			height: height,
-		}} spans={spans()} />
-	</View>;
+	return <Text numberOfLines={1} ellipsizeMode="tail" style={{
+		fontFamily: CHROME_FONT_FAMILY,
+		fontSize: size,
+		height: height,
+		flexGrow: 1,
+		flexShrink: 1,
+		minWidth: 0,
+	}} spans={spans()} />;
 }
 
 export function ChromeClippedLine(props: { spans: Accessor<TextSpan[]> }): NeonNode {

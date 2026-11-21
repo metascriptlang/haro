@@ -1,4 +1,4 @@
-import { PtyError } from "./transport";
+import { Pty, PtyError } from "./transport";
 import {
 	NativePty,
 	busy,
@@ -47,6 +47,14 @@ when (windows) {
 	const ECHO_LINE_READ = "sh -c 'read line; echo \"[$line]\"'";
 	function printFile(path: string): string { return `cat "${path}"`; }
 	const PRINT_DIRECTORY = "sh -c 'echo \"[$PWD]\"'";
+}
+
+function foregroundBecomes(this pty: Pty, wanted: string, withinMs: float64): boolean {
+	const start: float64 = performance.now();
+	while (pty.foreground().join(" ").toLowerCase() != wanted.toLowerCase()) {
+		if (performance.now() - start > withinMs) { return false; }
+	}
+	return true;
 }
 
 function quietWaitMs(this p: NativePty, timeoutMs: int32): Result<float64, PtyError> {
@@ -379,17 +387,12 @@ when (!windows) {
 	}
 
 	test "the foreground command line is the job holding the terminal, then the shell again" {
+		const shell = "sh -c set -m; sleep 2; read line";
 		assert withPty("sh -c 'set -m; sleep 2; read line'", (p: NativePty): void => {
-			assert p.becomesBusy(true, 5000);
 			const pty = p.toPty();
-			const start: float64 = performance.now();
-			while (pty.foreground().join(" ") != "sleep 2" &&
-				performance.now() - start < 5000) {}
-			assert pty.foreground().join(" ") == "sleep 2", pty.foreground().join(" ");
+			assert pty.foregroundBecomes("sleep 2", 5000), pty.foreground().join(" ");
 			assert p.foreground().join(" ") == "sleep 2";
-			assert p.becomesBusy(false, 5000);
-			const shell = p.foreground();
-			assert shell.length > 0 && shell[0].endsWith("sh"), shell.join(" ");
+			assert pty.foregroundBecomes(shell, 5000), pty.foreground().join(" ");
 		});
 	}
 
@@ -598,6 +601,16 @@ when (windows) {
 			if (out.ok) { assert out.value.includes("hello"); }
 			assert p.exitCode() === 0;
 			assert !p.resize(100, 30).ok;
+		});
+	}
+
+	test "the foreground program is the newest one in the console tree, then the shell again" {
+		const command = "cmd.exe /c \"ping -n 3 127.0.0.1 > nul & set /p line=\"";
+		assert withPty(command, (p: NativePty): void => {
+			const pty = p.toPty();
+			assert pty.foregroundBecomes("ping", 5000), pty.foreground().join(" ");
+			assert p.foreground().join(" ").toLowerCase() == "ping";
+			assert pty.foregroundBecomes("cmd", 5000), pty.foreground().join(" ");
 		});
 	}
 

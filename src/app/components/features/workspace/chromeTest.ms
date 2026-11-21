@@ -16,6 +16,12 @@ import {
 } from "../../../../surface/surface";
 import { eventNodes, mockSurface } from "../../../surfaceTestSupport";
 import { StatusBar, TabBar } from "./chrome";
+import { createVoidHostWith } from "../../../../../../neon/src/platform/void/host";
+import { Scene2D } from "../../../../../../void/src/void2d/node";
+import { create } from "../../../../../../void/src/void2d/scene";
+import { rgba } from "../../../../../../void/src/void2d/types";
+import { DEFAULT_FONT } from "../../../../../../void/src/void2d/font";
+import { registerChromeFont } from "../../ui/chromeText";
 
 function machine(id: int32, shown: boolean): SidebarHost {
 	const tabs: SidebarTab[] = [
@@ -222,6 +228,25 @@ test "the status bar sets machine, branch and agents apart as the reference does
 		const text = mockToString(r.root);
 		assert text.includes(">remote<") && text.includes(">main<") && text.includes(">0 agents<"), text;
 	} finally { r.dispose(); }
+}
+
+test "the bars lay out on a Void host, whose paragraphs hold one font size each" {
+	registerChromeFont();
+	const vh = createVoidHostWith(Scene2D.create(rgba(0.0, 0.0, 0.0, 1.0)), DEFAULT_FONT);
+	const base = mockSurface();
+	let blocked = machine(7, true);
+	blocked.agents = [{
+		id: "", pane: 1, session: 1, sessionName: "Work", repo: "", title: "task",
+		app: "Pi", state: ProgramState.Blocked, need: ProgramNeed.None,
+		progress: -1, message: "", focused: true,
+	}];
+	const haro: HaroSurface = { ...base, hosts: accessor((): SidebarHost[] => [blocked]) };
+	const dispose = render(element(<View>
+		<TabBar haro={haro} /><StatusBar haro={haro} sidebar={true} />
+	</View>), vh.host, vh.root);
+	try {
+		vh.layout(900.0 as float32, 60.0 as float32);
+	} finally { dispose(); }
 }
 
 test "status counts use singular only for one item" {

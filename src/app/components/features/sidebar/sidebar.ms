@@ -274,7 +274,7 @@ export function SidebarEdge(props: { haro: HaroSurface; left: Accessor<boolean>;
 	const h = props.haro;
 	const at = (): float64 => shownPixels(h) - SIDEBAR_GRAB_PIXELS / 2;
 	return <View
-		style={{ position: "absolute", top: 0, bottom: 0, width: SIDEBAR_GRAB_PIXELS,
+		style={{ position: "absolute", top: 0, bottom: 0, width: SIDEBAR_GRAB_PIXELS, cursor: "col-resize",
 			left: props.left() ? at() : null, right: props.left() ? null : at() }}
 		onPointerDown={(e: NeonEvent): void => { props.drag.grabbed(h, e); }} />;
 }

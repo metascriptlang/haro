@@ -250,6 +250,7 @@ export function PaneFrame(props: PaneFrameProps): NeonNode {
 				width: box().width,
 				height: box().height,
 				pointerEvents: "box-only",
+				cursor: item().axis == Axis.SideBySide ? "col-resize" : "row-resize",
 			}}
 			onPointerDown={(e: NeonEvent): void => { drag.grabbed(h, item(), e); }} />;
 	};

@@ -340,7 +340,9 @@ test "dragging the sidebar edge resizes it in whole cells, into the rail and bac
 		const strip = rows(root)[0];
 		const style = strip.style;
 		assert style !== null;
-		if (style !== null) { assert style.left == 156 && style.right === null; }
+		if (style !== null) {
+			assert style.left == 156 && style.right === null && style.cursor == "col-resize";
+		}
 		drag.dragged(haro, true, pointer("pointermove", 300, true));
 		assert commands.length == 0;
 		fireEventWith(strip, "onPointerDown", pointer("pointerdown", 160, true));

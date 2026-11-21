@@ -286,6 +286,13 @@ function stripsStayOffCards(splits: Axis[]): void {
 				}
 			}
 		}
+		const cursors = stylesIn(root).filter((s: Style): boolean => s.pointerEvents == "box-only")
+			.map((s: Style): string => `${s.cursor}`);
+		if (cursors.includes("col-resize") != splits.includes(Axis.SideBySide) ||
+			cursors.includes("row-resize") != splits.includes(Axis.Stacked) ||
+			!cursors.every((c: string): boolean => c == "col-resize" || c == "row-resize")) {
+			throw new Error(`strip cursors ${cursors.join(",")}`);
+		}
 	} finally { dispose(); }
 }
 

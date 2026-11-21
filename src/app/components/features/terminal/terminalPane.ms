@@ -46,6 +46,7 @@ export function TerminalPane(props: {
 			flexBasis: 0,
 			backgroundColor: m.background(),
 			pointerEvents: "box-only",
+			cursor: "text",
 		}}
 		focusable
 		ref={(h: ViewHandle): void => {

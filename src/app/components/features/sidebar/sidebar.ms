@@ -55,6 +55,17 @@ export function lonePane(hosts: SidebarHost[]): boolean {
 	return panes == 1;
 }
 
+const FOLDED_KEY = "machines.folded";
+
+export function machineKey(h: SidebarHost): string {
+	return h.id == 0 ? "@" : `@${h.label}`;
+}
+
+export function readFolded(text: string | null): string[] {
+	if (text === null || text == "") { return []; }
+	return text.split("\n");
+}
+
 export function sidebarRows(hosts: SidebarHost[], collapsed: int32[]): SidebarRow[] {
 	const rows: SidebarRow[] = [];
 	for (const h of hosts) {
@@ -224,7 +235,10 @@ export function Sidebar(props: { haro: HaroSurface }): NeonNode {
 	const h = props.haro;
 	const m = h.metrics;
 	const well = (): string => h.theme().background;
-	const [collapsed, setCollapsed] = createSignal<int32[]>([]);
+	const [folded, setFolded] = createSignal<string[]>(readFolded(h.store.get(FOLDED_KEY)));
+	const collapsed = (): int32[] => h.hosts()
+		.filter((x: SidebarHost): boolean => folded().includes(machineKey(x)))
+		.map((x: SidebarHost): int32 => x.id);
 	const ages = readAges(h.store.get(AGES_KEY));
 	const [now, setNow] = createSignal<float64>(Date.now());
 	const tick = setInterval((): void => { setNow(Date.now()); }, AGE_TICK_MS);
@@ -246,9 +260,14 @@ export function Sidebar(props: { haro: HaroSurface }): NeonNode {
 		}
 	};
 	const fold = (host: int32): void => {
-		const now = collapsed();
-		setCollapsed(now.includes(host)
-			? now.filter((x: int32): boolean => x != host) : [...now, host]);
+		const machine = h.hosts().find((x: SidebarHost): boolean => x.id == host);
+		if (machine === null) { return; }
+		const key = machineKey(machine);
+		const now = folded();
+		const next = now.includes(key)
+			? now.filter((x: string): boolean => x != key) : [...now, key];
+		setFolded(next);
+		h.store.set(FOLDED_KEY, next.join("\n"));
 	};
 	const machineRow = (item: Accessor<SidebarRow>): NeonNode =>
 		<View style={{ flexDirection: "row", alignItems: "center",

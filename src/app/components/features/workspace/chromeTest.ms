@@ -132,11 +132,12 @@ test "chrome uses compact proportional labels and muted selection" {
 		for (const label of labels) {
 			const family = label.fontFamily;
 			assert family == "Haro UI" || family == "Haro Icons";
-			assert family == "Haro Icons" ? label.fontSize == 14 || label.fontSize === null
-				: label.fontSize == 12 || label.fontSize == 11;
+			assert family == "Haro Icons"
+				? label.fontSize == 14 || label.fontSize == 13 || label.fontSize === null
+				: label.fontSize == 12 || label.fontSize == 11 || label.fontSize == 11.8;
 		}
 		assert all.some((s: Style): boolean => s.height == 24);
-		assert all.some((s: Style): boolean => s.height == 26);
+		assert all.some((s: Style): boolean => s.height == 28);
 		assert all.some((s: Style): boolean =>
 			s.backgroundColor == CHROME_SELECTED && s.borderRadius == CARD_RADIUS);
 		const text = mockToString(r.root);
@@ -206,6 +207,20 @@ test "machine changes refresh bars without terminal ownership or implicit comman
 		assert text.includes(">This computer<") && text.includes("editor");
 		assert !text.includes(">remote<");
 		assert r.commands.length == 0;
+	} finally { r.dispose(); }
+}
+
+test "the status bar sets machine, branch and agents apart as the reference does" {
+	const r = rig();
+	try {
+		const all = styles(r.root);
+		assert all.some((s: Style): boolean => s.height == 28 && s.flexDirection == "row");
+		assert all.some((s: Style): boolean => s.width == 6 && s.height == 6 &&
+			s.borderRadius == 3 && s.backgroundColor == CHROME_IDLE);
+		assert all.filter((s: Style): boolean => s.marginRight == 16).length == 2;
+		assert all.some((s: Style): boolean => s.fontFamily == "Haro UI" && s.fontSize == 11.8);
+		const text = mockToString(r.root);
+		assert text.includes(">remote<") && text.includes(">main<") && text.includes(">0 agents<"), text;
 	} finally { r.dispose(); }
 }
 

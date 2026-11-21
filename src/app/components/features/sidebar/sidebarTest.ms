@@ -30,7 +30,7 @@ import {
 	TabId,
 	ViewTheme,
 } from "../../../../surface/surface";
-import { Sidebar, SidebarDrag, SidebarEdge } from "./sidebar";
+import { AVATAR_SIZE, Sidebar, SidebarDrag, SidebarEdge } from "./sidebar";
 import { memoryStore, mockSurface } from "../../../surfaceTestSupport";
 
 interface Rig {
@@ -362,4 +362,20 @@ test "dragging the sidebar edge resizes it in whole cells, into the rail and bac
 		drag.dragged(haro, false, pointer("pointermove", 560, true));
 		assert cols() == 27;
 	} finally { dispose(); }
+}
+
+test "a session avatar is drawn larger than the icon column" {
+	const r = rig();
+	try {
+		const all: string[] = [];
+		const walk = (n: MockNode): void => {
+			const style = n.style;
+			if (style !== null && style.width == AVATAR_SIZE && style.height == AVATAR_SIZE) {
+				all.push(mockToString(n));
+			}
+			for (const child of n.children) { walk(child); }
+		};
+		walk(r.root);
+		assert AVATAR_SIZE > 16 && all.length == 1 && all[0].includes(">S<"), all.join(" ");
+	} finally { r.dispose(); }
 }

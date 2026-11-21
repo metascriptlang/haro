@@ -1,6 +1,7 @@
 """Builds assets/LucideIcons.ttf: the chrome glyphs Haro draws, cut from Lucide's font, the
 working spinner's frames, Lucide's loader turned a step further each, and the agent marks,
-drawn from LobeHub's static SVG icons, and Haro's own terminal mark.
+drawn from LobeHub's static SVG icons, Haro's own terminal mark, and Lucide's server icon
+outlined at its 2-unit stroke, because the Lucide font Haro cuts from has no server glyph.
 
 usage: python3 -I scripts/iconFont.py <lucide-static/font/lucide.ttf> <icons-static-svg/icons> <out.ttf>
 """
@@ -25,6 +26,14 @@ TERMINAL_SVG = ('<path d="M5.5 3H18.5C20.43 3 22 4.57 22 6.5V17.5C22 19.43 20.43
                 'C3.57 21 2 19.43 2 17.5V6.5C2 4.57 3.57 3 5.5 3Z'
                 'M6.3 8.4L7.7 7L12.7 12L7.7 17L6.3 15.6L9.9 12Z'
                 'M13 15.2H18V17.2H13Z"/>')
+SERVER = 0xF504
+SERVER_SVG = ''.join(
+    f'<path d="M4 {y - 1}H20A3 3 0 0 1 23 {y + 2}V{y + 6}A3 3 0 0 1 20 {y + 9}H4'
+    f'A3 3 0 0 1 1 {y + 6}V{y + 2}A3 3 0 0 1 4 {y - 1}Z'
+    f'M4 {y + 1}A1 1 0 0 0 3 {y + 2}V{y + 6}A1 1 0 0 0 4 {y + 7}H20'
+    f'A1 1 0 0 0 21 {y + 6}V{y + 2}A1 1 0 0 0 20 {y + 1}Z'
+    f'M6 {y + 3}A1 1 0 1 1 6 {y + 5}A1 1 0 1 1 6 {y + 3}Z"/>'
+    for y in (2, 14))
 EM = 1000
 GRID = 24
 SPINNER = 0xE10A
@@ -113,6 +122,7 @@ def main(lucide_path, svg_dir, out_path):
         with open(f"{svg_dir}/{name}") as f:
             drawn[code] = agent_glyph(f.read(), font.getGlyphSet())
     drawn[TERMINAL] = agent_glyph(TERMINAL_SVG, font.getGlyphSet())
+    drawn[SERVER] = agent_glyph(SERVER_SVG, font.getGlyphSet())
     spinner = font.getBestCmap()[SPINNER]
     for i in range(SPINNER_FRAMES):
         drawn[FIRST_FRAME + i] = turned(font.getGlyphSet(), spinner, i * 360 / SPINNER_FRAMES)

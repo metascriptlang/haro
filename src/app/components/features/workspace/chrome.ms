@@ -6,15 +6,14 @@ import { NeonEvent, stopPropagation } from "../../../../../../neon/src/render/ev
 import { ForKeyedBy, Show } from "../../../../../../neon/src/macros/ui/flow";
 import { View, TextInput } from "../../../../../../neon/src/components/primitives";
 import {
-	AgentIcon, AppCommandKind, CARD_RADIUS, ChromeCaption, ChromeClippedLine, ChromeIcon, ChromeText,
+	AgentIcon, AppCommandKind, CARD_RADIUS, ChromeCaption, ChromeIcon, ChromeStatusText, ChromeText,
 	HaroSurface, HostId,
 	HostTab, ICON_BRANCH, ICON_CLOSE, ICON_MONITOR, ICON_PANEL_LEFT, ICON_PLUS,
 	ICON_SETTINGS, ICON_TERMINAL, SidebarAgent, SidebarHost, SidebarPane,
-	SidebarSession, SidebarTab, TabId, TabMark, CHROME_ALERT, CHROME_BORDER,
+	SidebarSession, SidebarTab, TabId, TabMark, CHROME_ALERT, CHROME_BORDER, CHROME_IDLE,
 	CHROME_SELECTED, CHROME_FOREGROUND, CHROME_MUTED, ProgramState, counted,
 	machineName, iconSpan,
 } from "../../../../surface/surface";
-import { TextSpan } from "../../../../../../neon/src/render/hostTypes";
 
 const EDGE: float64 = 14;
 export const PANE_MARGIN: float64 = 6;
@@ -260,31 +259,25 @@ export function TopBar(props: { haro: HaroSurface; sidebar: Accessor<boolean> })
 	</View>;
 }
 
-const STATUS_GAP = "      ";
+const STATUS_ICON_SIZE = 13;
+const STATUS_ITEM_GAP: float64 = 16;
 
-function statusSpans(l: StatusLine): TextSpan[] {
-	const spans: TextSpan[] = [];
-	const part = (icon: string, text: string): void => {
-		if (text == "") { return; }
-		if (spans.length > 0) { spans.push({ text: STATUS_GAP }); }
-		if (icon != "") {
-			spans.push(iconSpan(icon, CHROME_MUTED));
-			spans.push({ text: "  " });
-		}
-		spans.push({ text: text, style: { color: CHROME_MUTED } });
-	};
-	part(ICON_MONITOR, l.machine);
-	part(ICON_BRANCH, l.branch);
-	part("", l.agents);
-	if (l.needs != "") { spans.push({ text: ` · ${l.needs}`, style: { color: CHROME_ALERT } }); }
-	return spans;
+function StatusLabel(props: { icon: Accessor<string>; text: Accessor<string> }): NeonNode {
+	return <View style={{ flexDirection: "row", alignItems: "center", flexShrink: 1, minWidth: 0,
+		marginRight: STATUS_ITEM_GAP }}>
+		<ChromeStatusText spans={[
+			iconSpan(props.icon(), CHROME_MUTED, STATUS_ICON_SIZE),
+			{ text: "  " },
+			{ text: props.text(), style: { color: CHROME_MUTED } },
+		]} />
+	</View>;
 }
 
 export function StatusBar(props: { haro: HaroSurface; sidebar: Accessor<boolean> }): NeonNode {
 	const h = props.haro;
 	const line = (): StatusLine => statusOf(h.hosts());
 	return <View style={{
-		height: 26, flexShrink: 0, flexDirection: "row", alignItems: "center",
+		height: 28, flexShrink: 0, flexDirection: "row", alignItems: "center",
 		paddingRight: 12, overflow: "hidden", backgroundColor: h.theme().background,
 	}}>
 		<View style={{ flexDirection: "row", alignItems: "center", flexShrink: 0,
@@ -298,6 +291,24 @@ export function StatusBar(props: { haro: HaroSurface; sidebar: Accessor<boolean>
 				<ChromeIcon icon={ICON_SETTINGS} color={CHROME_MUTED} />
 			</View>
 		</View>
-		<ChromeClippedLine spans={statusSpans(line())} />
+		<View style={{ flexDirection: "row", alignItems: "center",
+			flexGrow: 1, flexShrink: 1, minWidth: 0, overflow: "hidden" }}>
+			<StatusLabel icon={ICON_MONITOR} text={line().machine} />
+			<Show when={line().branch != ""}>
+				<StatusLabel icon={ICON_BRANCH} text={line().branch} />
+			</Show>
+			<Show when={line().agents != ""}>
+				<View style={{ flexDirection: "row", alignItems: "center", flexShrink: 1, minWidth: 0 }}>
+					<View style={{ width: 6, height: 6, borderRadius: 3, marginRight: 6, flexShrink: 0,
+						backgroundColor: CHROME_IDLE }} />
+					<ChromeStatusText spans={line().needs == "" ? [
+						{ text: line().agents, style: { color: CHROME_MUTED } },
+					] : [
+						{ text: line().agents, style: { color: CHROME_MUTED } },
+						{ text: ` · ${line().needs}`, style: { color: CHROME_ALERT } },
+					]} />
+				</View>
+			</Show>
+		</View>
 	</View>;
 }

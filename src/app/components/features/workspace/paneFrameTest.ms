@@ -19,7 +19,8 @@ import {
 	create,
 } from "../../../../workspace/workspace";
 import {
-	AppCommand, AppCommandKind, CellMetrics, FrameView, HostId, HostPane,
+	AppCommand, AppCommandKind, CellMetrics, FrameView, HostId, HostPane, SidebarHost,
+	SidebarPane, SidebarTab,
 } from "../../../../surface/surface";
 import { mockSurface } from "../../../surfaceTestSupport";
 import { registerChromeFont } from "../../ui/chromeText";
@@ -72,6 +73,7 @@ function rigWith(
 	look: FrameLook,
 	deferLayout: boolean = false,
 	axis: Axis = Axis.SideBySide,
+	hosts: SidebarHost[] = [],
 ): Rig {
 	const created = Workspace.create(divider);
 	if (!created.ok) { throw new Error("divider refused"); }
@@ -95,6 +97,7 @@ function rigWith(
 	const r: Rig = { vh: vh, w: w, setLayout: setLayout, setHost: setHost, log: [], built: [] };
 	const h = mockSurface();
 	h.metrics = metrics;
+	h.hosts = accessor((): SidebarHost[] => hosts);
 	h.frame = accessor((): FrameView => ({
 		host: host(), layout: layout().frameLayoutView(), look: look, inset: 0,
 	}));
@@ -138,6 +141,37 @@ test "a press inside an unfocused pane focuses it" {
 	r.vh.pointerUp(100.0, 100.0, 1);
 	flush();
 	assert r.log.join("|") == "focus 1", r.log.join("|");
+}
+
+function longPathHost(): SidebarHost {
+	const pane: SidebarPane = { id: 1, title: "Claude Code", cwd: "/home/dev/projects/haro/src/app/components/features",
+		branch: "", focused: true, badge: "" };
+	const tab: SidebarTab = { id: 1, session: 1, title: "1", active: true, attention: false, panes: [pane] };
+	return {
+		id: 7, label: "remote", state: "", latency: "", reason: "", header: true, shown: true,
+		live: true, sessions: [], agents: [], metadataError: "", tabs: [tab], home: "/home/dev",
+	};
+}
+
+test "a pane header narrowed cell by cell keeps placing its ellipsized title" {
+	const r = rigWith({ cols: 1, rows: 1 }, DEFAULT_FRAME_LOOK, false, Axis.SideBySide,
+		[longPathHost()]);
+	r.vh.pointerDown(405.0, 100.0, 1);
+	flush();
+	for (let x = 395; x >= 5; x -= 10) {
+		r.vh.pointerMove(x as float32, 100.0, 1, true);
+		flush();
+		laidOutView(r.vh);
+	}
+	for (let x = 15; x <= 405; x += 10) {
+		r.vh.pointerMove(x as float32, 100.0, 1, true);
+		flush();
+		laidOutView(r.vh);
+	}
+	r.vh.pointerUp(405.0, 100.0, 1);
+	flush();
+	assert r.log.length > 40, r.log.join("|");
+	assert laidOut(r.w).lines[0].at == 40, `${laidOut(r.w).lines[0].at}`;
 }
 
 test "dragging the divider resizes cell by cell from where the model left it" {

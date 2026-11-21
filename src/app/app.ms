@@ -88,38 +88,41 @@ export function App(v: WorkspaceView): NeonNode {
 		v.sidebarShown() && v.chrome().sidebarLeft == left ? 0 : PANE_MARGIN;
 	return <Void style={{ backgroundColor: h.theme().background,
 		flexDirection: "column" }}>
-		<TopBar haro={h} sidebar={v.sidebarShown()} />
-		<View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0,
-			flexDirection: "row" }}
-			onPointerMove={(e: NeonEvent): void => { drag.dragged(h, v.chrome().sidebarLeft, e); }}
-			onPointerUp={(e: NeonEvent): void => { drag.held = false; }}>
-			<Show when={v.sidebarShown() && v.chrome().sidebarLeft}>
-				<SidebarOf view={v} />
-			</Show>
+		<View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, flexDirection: "column" }}
+			onPointerUp={(e: NeonEvent): void => { v.giveKeyboardToPane(); }}>
+			<TopBar haro={h} sidebar={v.sidebarShown()} />
 			<View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0,
-				flexDirection: "column",
-				marginLeft: besideSidebar(true), marginRight: besideSidebar(false) }}>
-				<View style={{ flexShrink: 0,
-					height: paneHeaderRows(h.frame()) * h.metrics.rowHeight() }} />
-				<View
-					style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}
-					onLayout={(e: NeonEvent): void => { v.laidOut(e); }}>
-					<For each={[v.shown()]}
-						keyed={(h: HostId): number => h as int32}>
-						{(shown: Accessor<HostId>): NeonNode =>
-							<HostFrame view={v} />}
-					</For>
+				flexDirection: "row" }}
+				onPointerMove={(e: NeonEvent): void => { drag.dragged(h, v.chrome().sidebarLeft, e); }}
+				onPointerUp={(e: NeonEvent): void => { drag.held = false; }}>
+				<Show when={v.sidebarShown() && v.chrome().sidebarLeft}>
+					<SidebarOf view={v} />
+				</Show>
+				<View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0,
+					flexDirection: "column",
+					marginLeft: besideSidebar(true), marginRight: besideSidebar(false) }}>
+					<View style={{ flexShrink: 0,
+						height: paneHeaderRows(h.frame()) * h.metrics.rowHeight() }} />
+					<View
+						style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}
+						onLayout={(e: NeonEvent): void => { v.laidOut(e); }}>
+						<For each={[v.shown()]}
+							keyed={(h: HostId): number => h as int32}>
+							{(shown: Accessor<HostId>): NeonNode =>
+								<HostFrame view={v} />}
+						</For>
+					</View>
 				</View>
+				<Show when={v.sidebarShown() && !v.chrome().sidebarLeft}>
+					<SidebarOf view={v} />
+				</Show>
+				<Show when={v.sidebarShown()}>
+					<SidebarEdge haro={h} left={v.chrome().sidebarLeft} drag={drag} />
+				</Show>
 			</View>
-			<Show when={v.sidebarShown() && !v.chrome().sidebarLeft}>
-				<SidebarOf view={v} />
-			</Show>
-			<Show when={v.sidebarShown()}>
-				<SidebarEdge haro={h} left={v.chrome().sidebarLeft} drag={drag} />
-			</Show>
+			<StatusBar haro={h} sidebar={v.sidebarShown()} />
+			<HostDialog haro={v.surface()} />
+			<ConfirmClose haro={v.surface()} />
 		</View>
-		<StatusBar haro={h} sidebar={v.sidebarShown()} />
-		<HostDialog haro={v.surface()} />
-		<ConfirmClose haro={v.surface()} />
 	</Void>;
 }

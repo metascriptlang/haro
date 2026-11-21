@@ -1128,8 +1128,12 @@ export function redraw(this v: WorkspaceView): void {
 	if (focused === null) { return; }
 	const all = h.panes.running.map((r: RunningPane): PaneId => r.id);
 	v.host.setTitle(focused.title, v.belled(h, all));
+	v.giveKeyboardToPane();
+}
+
+export function giveKeyboardToPane(this v: WorkspaceView): void {
 	if (!v.confirm.visible() && !v.hostDialog.visible() &&
-		v.tabRename() === null) { focused.grid?.focus(); }
+		v.tabRename() === null) { v.focusedModel()?.grid?.focus(); }
 }
 
 function exited(this v: WorkspaceView, id: HostPane, code: int32): void {

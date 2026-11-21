@@ -28,6 +28,7 @@ import { Attached, Dial, DialError, Failure, ServerLink, linkTo } from "../clien
 import { destinationOf } from "../client/destination";
 import { Feed, add } from "../client/feeds";
 import { HostBook, readKept, writeKept } from "../client/hostBook";
+import { openViewStore } from "./viewStore";
 import { Layout, screenParts } from "../client/wire";
 import { PaneContext, copied } from "../workspace/paneContext";
 import { ContextWatch, create, refresh } from "../controller/context";
@@ -96,7 +97,7 @@ import {
 import {
 	ClosePrompt,
 	FrameView,
-	HaroSurface,
+	HaroSurface, ViewStore,
 	HostDialogView,
 	TabRenameView,
 	NoticeView,
@@ -159,6 +160,7 @@ export interface WindowHost {
 	stats: Stats;
 	fontFamily: string;
 	hostBook: HostBook;
+	viewStore: string;
 }
 
 export struct Chrome {
@@ -233,6 +235,7 @@ export interface WorkspaceView {
 	tabRename: Accessor<TabRenameView | null>;
 	setTabRename: Setter<TabRenameView | null>;
 	kept: RemoteHost[];
+	store: ViewStore;
 	layout: Accessor<FrameLayout>;
 	setLayout: Setter<FrameLayout>;
 	tabs: Accessor<SidebarHost[]>;
@@ -375,6 +378,9 @@ export function open(
 		tabRename: tabRename,
 		setTabRename: setTabRename,
 		kept: [],
+		store: openViewStore(host.viewStore, (problem: string): void => {
+			host.report.note(problem);
+		}),
 		layout: layout,
 		setLayout: setLayout,
 		tabs: tabs,
@@ -1472,6 +1478,7 @@ export function run(this v: WorkspaceView, c: AppCommand): void {
 
 export function surface(this v: WorkspaceView): HaroSurface {
 	return {
+		store: v.store,
 		hosts: v.tabs,
 		sidebarCols: accessor((): int32 => v.chrome().sidebarCols),
 		metrics: v.font.metrics,

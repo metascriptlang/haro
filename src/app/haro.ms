@@ -101,6 +101,7 @@ import {
 	WindowHost, WorkspaceView, addHosts, closeShells, open, quit, surface,
 } from "./workspaceView";
 import { keptHostsPath } from "../client/hostBook";
+import { viewStorePath } from "./viewStore";
 
 const APP_TITLE = "Haro";
 const NOTIFICATION_ID = "haro";
@@ -428,6 +429,7 @@ async function openWindow(
 		stats: stats,
 		fontFamily: families.join(", "),
 		hostBook: { path: keptHostsPath(), dial: (address: string): Dial => sshDial(address) },
+		viewStore: viewStorePath(),
 	};
 	const view = WorkspaceView.open(
 		host,

@@ -153,6 +153,7 @@ function hostOf(notes: Notes): WindowHost {
 		stats: Stats.empty(),
 		fontFamily: "",
 		hostBook: { path: notes.book, dial: (address: string): Dial => dialUnix(address) },
+		viewStore: "",
 	};
 }
 

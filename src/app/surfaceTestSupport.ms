@@ -3,11 +3,27 @@ import { MockNode, mockToString } from "../../../neon/src/render/host";
 import {
 	AppCommand, ClosePrompt, HaroSurface, HostAsk, HostDialogView,
 	FrameView, HostId, HostPane, NoticeView, PaneId, SidebarHost,
-	TabRenameView, ViewTheme, DEFAULT_FRAME_LOOK,
+	TabRenameView, ViewStore, ViewTheme, DEFAULT_FRAME_LOOK,
 } from "../surface/surface";
+
+export function memoryStore(): ViewStore {
+	const keys: string[] = [];
+	const values: string[] = [];
+	return {
+		get: (key: string): string | null => {
+			const at = keys.indexOf(key);
+			return at < 0 ? null : values[at];
+		},
+		set: (key: string, value: string): void => {
+			const at = keys.indexOf(key);
+			if (at < 0) { keys.push(key); values.push(value); } else { values[at] = value; }
+		},
+	};
+}
 
 export function mockSurface(): HaroSurface {
 	return {
+		store: memoryStore(),
 		hosts: accessor((): SidebarHost[] => []),
 		sidebarCols: accessor((): int32 => 20),
 		metrics: {

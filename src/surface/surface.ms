@@ -47,7 +47,13 @@ export {
 	SECONDARY_BUTTON, TITLE_STYLE,
 } from "../app/theme";
 
+export interface ViewStore {
+	get: (key: string) => string | null;
+	set: (key: string, value: string) => void;
+}
+
 export interface HaroSurface {
+	store: ViewStore;
 	hosts: Accessor<SidebarHost[]>;
 	sidebarCols: Accessor<int32>;
 	metrics: CellMetrics;

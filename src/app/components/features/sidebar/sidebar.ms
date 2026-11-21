@@ -1,4 +1,6 @@
 import { Accessor, createSignal } from "../../../../../../neon/src/core/signal";
+import { createMemo } from "../../../../../../neon/src/core/memo";
+import { onCleanup } from "../../../../../../neon/src/core/cleanup";
 import { ForKeyedBy, Show } from "../../../../../../neon/src/macros/ui/flow";
 import { NeonNode } from "../../../../../../neon/src/render/node";
 import { NeonEvent } from "../../../../../../neon/src/render/event";
@@ -37,6 +39,7 @@ export struct SidebarRow {
 	live: boolean;
 	collapsed: boolean;
 	app: string;
+	since: float64;
 }
 
 const ROW_HEIGHT: float64 = 24;
@@ -59,7 +62,7 @@ export function sidebarRows(hosts: SidebarHost[], collapsed: int32[]): SidebarRo
 			key: `${h.id}:machine`, kind: RowKind.Machine, host: h.id, id: 0,
 			text: machineName(h), detail: h.live ? "" : h.state,
 			role: h.live ? RowRole.Normal : RowRole.Dim,
-			state: ProgramState.Idle, live: h.live, collapsed: folded, app: "",
+			state: ProgramState.Idle, live: h.live, collapsed: folded, app: "", since: 0,
 		});
 		if (folded) { continue; }
 		for (const session of h.sessions) {
@@ -69,14 +72,102 @@ export function sidebarRows(hosts: SidebarHost[], collapsed: int32[]): SidebarRo
 				detail: h.live ? session.detail : "",
 				role: !h.live ? RowRole.Dim : h.shown && session.active
 					? RowRole.Selected : RowRole.Normal,
-				state: ProgramState.Idle, live: h.live, collapsed: false, app: "",
+				state: ProgramState.Idle, live: h.live, collapsed: false, app: "", since: 0,
 			});
 		}
 	}
 	return rows;
 }
 
-export function agentRows(hosts: SidebarHost[]): SidebarRow[] {
+const AGES_KEY = "agents.changed";
+const MINUTE_MS: float64 = 60000;
+const AGE_TICK_MS: int32 = 30000;
+const FORGET_MS: float64 = 30 * 24 * 60 * MINUTE_MS;
+const STATES: ProgramState[] = [ProgramState.Idle, ProgramState.Working, ProgramState.Done,
+	ProgramState.Blocked, ProgramState.Error];
+
+export interface AgentAges {
+	keys: string[];
+	states: ProgramState[];
+	at: float64[];
+}
+
+export function agentKey(h: SidebarHost, a: SidebarAgent): string {
+	return `${h.id == 0 ? "" : h.label}/${a.pane}/${a.id}`;
+}
+
+export function readAges(text: string | null): AgentAges {
+	const ages: AgentAges = { keys: [], states: [], at: [] };
+	if (text === null) { return ages; }
+	for (const line of text.split("\n")) {
+		const field = line.split("\t");
+		if (field.length != 3) { continue; }
+		const state = field[1].parseInt();
+		if (state < 0 || state >= STATES.length) { continue; }
+		ages.keys.push(field[0]);
+		ages.states.push(STATES[state as int32]);
+		ages.at.push(field[2].parseInt() as float64);
+	}
+	return ages;
+}
+
+export function agesText(ages: AgentAges): string {
+	const lines: string[] = [];
+	for (let i = 0; i < ages.keys.length; i++) {
+		lines.push(`${ages.keys[i]}\t${STATES.indexOf(ages.states[i])}\t${Math.floor(ages.at[i])}`);
+	}
+	return lines.join("\n");
+}
+
+function settled(state: ProgramState): ProgramState {
+	return state == ProgramState.Done ? ProgramState.Idle : state;
+}
+
+export function trackAges(ages: AgentAges, hosts: SidebarHost[], now: float64): boolean {
+	let dirty = false;
+	const listed: string[] = [];
+	for (const h of hosts) {
+		for (const agent of h.agents) {
+			const key = agentKey(h, agent);
+			listed.push(key);
+			const state = settled(agent.state);
+			const at = ages.keys.indexOf(key);
+			if (at >= 0 && ages.states[at] == state) { continue; }
+			if (at < 0) {
+				ages.keys.push(key);
+				ages.states.push(state);
+				ages.at.push(now);
+			} else {
+				ages.states[at] = state;
+				ages.at[at] = now;
+			}
+			dirty = true;
+		}
+	}
+	if (!dirty) { return false; }
+	for (let i = ages.keys.length - 1; i >= 0; i--) {
+		if (listed.includes(ages.keys[i]) || now - ages.at[i] <= FORGET_MS) { continue; }
+		ages.keys.splice(i, 1);
+		ages.states.splice(i, 1);
+		ages.at.splice(i, 1);
+	}
+	return true;
+}
+
+function sinceOf(ages: AgentAges, key: string): float64 {
+	const at = ages.keys.indexOf(key);
+	return at < 0 ? 0 : ages.at[at];
+}
+
+export function duration(ms: float64): string {
+	const minutes = Math.floor(ms / MINUTE_MS);
+	if (minutes < 1) { return "<1m"; }
+	if (minutes < 60) { return `${minutes}m`; }
+	const hours = Math.floor(minutes / 60);
+	return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
+}
+
+export function agentRows(hosts: SidebarHost[], ages: AgentAges): SidebarRow[] {
 	const repos: string[] = [];
 	for (const h of hosts) {
 		for (const agent of h.agents) {
@@ -89,7 +180,7 @@ export function agentRows(hosts: SidebarHost[]): SidebarRow[] {
 		rows.push({
 			key: `repo:${repo}`, kind: RowKind.Group, host: 0, id: 0,
 			text: repo, detail: "", role: RowRole.Dim,
-			state: ProgramState.Idle, live: true, collapsed: false, app: "",
+			state: ProgramState.Idle, live: true, collapsed: false, app: "", since: 0,
 		});
 		for (const h of hosts) {
 			for (const agent of h.agents) {
@@ -102,6 +193,7 @@ export function agentRows(hosts: SidebarHost[]): SidebarRow[] {
 					role: !h.live ? RowRole.Dim :
 						h.shown && agent.focused ? RowRole.Selected : RowRole.Normal,
 					state: agent.state, live: h.live, collapsed: false, app: agent.app,
+						since: sinceOf(ages, agentKey(h, agent)),
 				});
 			}
 		}
@@ -132,6 +224,15 @@ export function Sidebar(props: { haro: HaroSurface }): NeonNode {
 	const m = h.metrics;
 	const well = (): string => h.theme().background;
 	const [collapsed, setCollapsed] = createSignal<int32[]>([]);
+	const ages = readAges(h.store.get(AGES_KEY));
+	const [now, setNow] = createSignal<float64>(Date.now());
+	const tick = setInterval((): void => { setNow(Date.now()); }, AGE_TICK_MS);
+	onCleanup((): void => { clearInterval(tick); });
+	const agents = createMemo((prev: SidebarRow[] | null): SidebarRow[] => {
+		const hosts = h.hosts();
+		if (trackAges(ages, hosts, Date.now())) { h.store.set(AGES_KEY, agesText(ages)); }
+		return agentRows(hosts, ages);
+	});
 	const pressed = (r: SidebarRow, e: NeonEvent): void => {
 		if (e.button != 1) { return; }
 		const host = r.host as HostId;
@@ -227,6 +328,11 @@ export function Sidebar(props: { haro: HaroSurface }): NeonNode {
 					<ChromeCaption text={item().detail} color={CHROME_MUTED} />
 				</View>
 			</Show>
+			<Show when={item().since > 0}>
+				<View style={{ flexShrink: 0, marginLeft: 6 }}>
+					<ChromeCaption text={duration(now() - item().since)} color={CHROME_MUTED} />
+				</View>
+			</Show>
 			<View style={{ marginLeft: 6 }}>
 				<StateMark state={item().state} />
 			</View>
@@ -256,13 +362,13 @@ export function Sidebar(props: { haro: HaroSurface }): NeonNode {
 		<View style={{ height: 14, flexShrink: 0 }} />
 		<SectionLabel text="Agents" />
 		<ScrollView style={{ flexGrow: 1, flexShrink: 1, minHeight: 0 }}>
-			<ForKeyedBy each={agentRows(h.hosts())}
+			<ForKeyedBy each={agents()}
 				keyed={(r: SidebarRow): string => r.key} usesIndex={false}>
 				{agentEntry}
 			</ForKeyedBy>
 			<View style={{ paddingLeft: INSET, flexShrink: 0 }}>
 				<ChromeCaption color={CHROME_MUTED} text={
-					agentRows(h.hosts()).length == 0 ? "No reported agents" : ""} />
+					agents().length == 0 ? "No reported agents" : ""} />
 				<ChromeCaption color={CHROME_ALERT} text={h.hosts()
 					.map((host: SidebarHost): string => host.metadataError)
 					.filter((s: string): boolean => s != "").join(" · ")} />
@@ -328,7 +434,7 @@ test "an offline machine dims its Sessions and names its state" {
 	const rows = sidebarRows([down], []);
 	assert rows.length == 2 && !rows[0].live && rows[0].detail == "offline";
 	assert rows[1].role == RowRole.Dim && rows[1].detail == "";
-	assert agentRows([down]).length == 0;
+	assert agentRows([down], readAges(null)).length == 0;
 }
 
 test "Agents group by repository in order of first report" {
@@ -338,10 +444,49 @@ test "Agents group by repository in order of first report" {
 		agent(4, ProgramState.Idle, "")];
 	let remote = host(1, "build", [tab(1, false, [])]);
 	remote.agents = [agent(5, ProgramState.Working, "neon")];
-	const rows = agentRows([local, remote]);
+	const rows = agentRows([local, remote], readAges(null));
 	const text = rows.map((r: SidebarRow): string => `${r.text}|${r.detail}`);
 	assert text.join(",") == "haro|,s1|,s3|,neon|,s2|,s5|build,other|,s4|", text.join(",");
 	assert rows[0].kind == RowKind.Group && rows[1].kind == RowKind.Agent;
 	assert rows[4].state == ProgramState.Blocked;
-	assert agentRows([host(0, "local", [])]).length == 0;
+	assert agentRows([host(0, "local", [])], readAges(null)).length == 0;
+}
+
+test "an agent's age counts since its last change of state, with done the same as idle" {
+	let local = host(0, "local", [tab(1, true, [pane(1, "zsh", true)])]);
+	local.agents = [agent(1, ProgramState.Working, "haro")];
+	let remote = host(1, "build", [tab(1, false, [])]);
+	remote.agents = [agent(1, ProgramState.Idle, "haro")];
+	const ages = readAges(null);
+	assert trackAges(ages, [local, remote], 1000);
+	assert ages.keys.join(",") == "/1/,build/1/", ages.keys.join(",");
+	assert !trackAges(ages, [local, remote], 5000);
+	local.agents = [agent(1, ProgramState.Blocked, "haro")];
+	remote.agents = [agent(1, ProgramState.Done, "haro")];
+	assert trackAges(ages, [local, remote], 9000);
+	const rows = agentRows([local, remote], ages);
+	assert rows[1].since == 9000 && rows[2].since == 1000;
+	const back = readAges(agesText(ages));
+	assert back.keys.join(",") == ages.keys.join(",") && back.at[0] == 9000 &&
+		back.states[0] == ProgramState.Blocked && back.states[1] == ProgramState.Idle;
+}
+
+test "a gone agent's age is forgotten after thirty days, a listed one never" {
+	let local = host(0, "local", [tab(1, true, [pane(1, "zsh", true)])]);
+	local.agents = [agent(1, ProgramState.Working, ""), agent(2, ProgramState.Working, "")];
+	const ages = readAges(null);
+	assert trackAges(ages, [local], 0);
+	local.agents = [agent(2, ProgramState.Idle, "")];
+	assert trackAges(ages, [local], FORGET_MS);
+	assert ages.keys.length == 2;
+	local.agents = [agent(2, ProgramState.Working, "")];
+	assert trackAges(ages, [local], FORGET_MS + 1);
+	assert ages.keys.join(",") == "/2/", ages.keys.join(",");
+}
+
+test "an age reads in minutes, hours and days as the reference rounds them" {
+	assert duration(59999) == "<1m";
+	assert duration(MINUTE_MS * 5) == "5m";
+	assert duration(MINUTE_MS * 60 * 7 + 1) == "7h";
+	assert duration(MINUTE_MS * 60 * 49) == "2d";
 }

@@ -111,6 +111,28 @@ function press(row: MockNode, button: int32): void {
 	flush();
 }
 
+function glyphSizes(root: MockNode, glyph: string): number[] {
+	const out: number[] = [];
+	const style = root.style;
+	if (style !== null && style.fontFamily == "Haro Icons" && mockToString(root).includes(glyph)) {
+		out.push(style.fontSize ?? 0);
+	}
+	for (const child of root.children) {
+		for (const size of glyphSizes(child, glyph)) { out.push(size); }
+	}
+	return out;
+}
+
+test "a machine's computer icon is drawn a size smaller than a session's" {
+	const r = rig();
+	try {
+		r.setHosts([host(0, "local"), host(7, "build")]);
+		flush();
+		const sizes = glyphSizes(r.root, ICON_MONITOR).map((n: number): string => `${n}`);
+		assert sizes.join(",") == "12,14,12,14", sizes.join(",");
+	} finally { r.dispose(); }
+}
+
 test "each machine heads its Sessions, owns their creation control, and marks sessions with the computer icon" {
 	const r = rig();
 	try {

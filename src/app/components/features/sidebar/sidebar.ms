@@ -6,7 +6,8 @@ import { NeonNode } from "../../../../../../neon/src/render/node";
 import { NeonEvent } from "../../../../../../neon/src/render/event";
 import { View, ScrollView } from "../../../../../../neon/src/components/primitives";
 import {
-	AgentIcon, AppCommandKind, ChromeCaption, ChromeIcon, ChromeText, ChromeTitle, CHROME_ALERT,
+	AgentIcon, AppCommandKind, ChromeCaption, ChromeIcon, ChromeSmallIcon, ChromeText, ChromeTitle,
+	CHROME_ALERT,
 	CHROME_BORDER, CHROME_LIVE, CHROME_SELECTED, CHROME_FOREGROUND, CHROME_MUTED,
 	CHROME_STRONG, HaroSurface, HostId, ICON_BRANCH, ICON_CHEVRON_DOWN,
 	ICON_CHEVRON_RIGHT, ICON_MONITOR, ICON_PLUS, PaneId, ProgramNeed, ProgramState,
@@ -252,7 +253,7 @@ export function Sidebar(props: { haro: HaroSurface }): NeonNode {
 	const machineRow = (item: Accessor<SidebarRow>): NeonNode =>
 		<View style={{ flexDirection: "row", alignItems: "center",
 			height: ROW_HEIGHT, marginTop: 2, paddingLeft: INSET, flexShrink: 0 }}>
-			<IconColumn><ChromeIcon icon={ICON_MONITOR} color={CHROME_MUTED} /></IconColumn>
+			<IconColumn><ChromeSmallIcon icon={ICON_MONITOR} color={CHROME_MUTED} /></IconColumn>
 			<View style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
 				<ChromeCaption text={item().detail == "" ? item().text
 					: `${item().text} · ${item().detail}`} color={CHROME_MUTED} />

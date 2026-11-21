@@ -1,5 +1,7 @@
 import { Accessor, Setter, accessor, createSignal } from "../../../neon/src/core/signal";
 import { flush } from "../../../neon/src/core/runtime";
+import { createEffect } from "../../../neon/src/core/effect";
+import { Cleanup } from "../../../neon/src/core/types";
 import { NeonEvent } from "../../../neon/src/render/event";
 import { PixelRatio } from "../../../neon/src/api/pixelRatio";
 import {
@@ -42,7 +44,7 @@ import {
 } from "./navigation";
 import { Alert, alertsOf, visibleText } from "../workspace/attention";
 import { paneLabel, programOf } from "./programs";
-import { appOf } from "../vt/programStatus";
+import { ProgramState, appOf } from "../vt/programStatus";
 import {
 	CommandKind,
 	Direction,
@@ -155,6 +157,7 @@ export interface WindowHost {
 	notify: (title: string, body: string) => void;
 	openLink: (uri: string) => void;
 	attention: () => void;
+	setBadge: (count: int32) => void;
 	setHand: (on: boolean) => void;
 	openConfig: () => void;
 	reloadConfig: () => void;
@@ -631,7 +634,25 @@ function focusedHooks(this v: WorkspaceView): PaneHooks | null {
 	return v.hooksOf(id);
 }
 
+export function badgeOf(hosts: SidebarHost[]): int32 {
+	let count: int32 = 0;
+	for (const h of hosts) {
+		for (const a of h.agents) {
+			if (a.state == ProgramState.Blocked || a.state == ProgramState.Error ||
+				a.state == ProgramState.Done) { count++; }
+		}
+	}
+	return count;
+}
+
 export function connect(this v: WorkspaceView): void {
+	createEffect(
+		(): int32 => badgeOf(v.tabs()),
+		(count: int32, was: int32 | null): Cleanup | null => {
+			if (count != (was ?? 0)) { v.host.setBadge(count); }
+			return null;
+		},
+	);
 	const events = v.host.events;
 	events.onWake((): void => {
 		for (const h of v.hooks) {

@@ -22,7 +22,8 @@ import { Closing, ask } from "./components/features/confirm/confirmClose";
 import { vtBuild } from "../vt/snapshot";
 import { Axis, Pane, PaneId, TabId, panes } from "../workspace/tree";
 import { HostId, HostPane } from "../workspace/hosted";
-import { SidebarTab } from "../surface/sidebar";
+import { SidebarAgent, SidebarHost, SidebarTab } from "../surface/sidebar";
+import { ProgramNeed, ProgramState } from "../vt/programStatus";
 import { CommandKind, activeSession, focusedPane, sessionWith } from "../workspace/workspace";
 import { Dial, DialError, Failure, ServerLink, attach, attachFrom } from "../client/link";
 import { readKept } from "../client/hostBook";
@@ -113,6 +114,7 @@ class Notes {
 	opened: int32 = 0;
 	reloaded: int32 = 0;
 	quits: int32 = 0;
+	badges: int32[] = [];
 	configured: (change: ConfigChange) => void = (change: ConfigChange): void => {};
 }
 
@@ -122,6 +124,7 @@ function hostOf(notes: Notes): WindowHost {
 		notify: (title: string, body: string): void => {},
 		openLink: (uri: string): void => {},
 		attention: (): void => {},
+		setBadge: (count: int32): void => { notes.badges.push(count); },
 		setHand: (on: boolean): void => {},
 		openConfig: (): void => { notes.opened += 1; },
 		reloadConfig: (): void => { notes.reloaded += 1; },
@@ -947,6 +950,32 @@ test "a dragged sidebar width stays through a config reload until the config cha
 		wider.sidebarWidth = 40;
 		notes.configured({ outcome: ConfigOutcome.Loaded, config: wider, family: family, error: "" });
 		assert h.sidebarCols() == 40, `${h.sidebarCols()}`;
+	} finally { await v.quit(); }
+}
+
+test "the Dock badge counts agents that need the person and clears when none do" {
+	const notes = new Notes();
+	const v = WorkspaceView.open(hostOf(notes), defaults(), "", null, null, null);
+	try {
+		v.connect();
+		const agent = (pane: int32, state: ProgramState): SidebarAgent => ({
+			id: "", pane: pane, session: 1, sessionName: "Work", repo: "", title: "",
+			app: "Pi", state: state, need: ProgramNeed.None, progress: -1, message: "",
+			focused: false,
+		});
+		const machine = (agents: SidebarAgent[]): SidebarHost => ({
+			id: 0, label: "local", state: "", latency: "", reason: "", header: true,
+			shown: true, live: true, tabs: [], sessions: [], agents: agents, metadataError: "",
+		});
+		v.setTabs([machine([agent(1, ProgramState.Blocked), agent(2, ProgramState.Done),
+			agent(3, ProgramState.Working), agent(4, ProgramState.Idle), agent(5, ProgramState.Error)])]);
+		flush();
+		v.setTabs([machine([agent(1, ProgramState.Blocked), agent(2, ProgramState.Idle),
+			agent(3, ProgramState.Working), agent(4, ProgramState.Idle), agent(5, ProgramState.Error)])]);
+		flush();
+		v.setTabs([machine([agent(3, ProgramState.Working)])]);
+		flush();
+		assert notes.badges.join(",") == "3,2,0", notes.badges.join(",");
 	} finally { await v.quit(); }
 }
 

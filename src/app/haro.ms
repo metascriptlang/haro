@@ -27,6 +27,7 @@ import {
 	preventClose,
 	preventExit,
 	requestUserAttention,
+	setBadgeCount,
 	setCursor,
 } from "../../../ion/src/index";
 import { ionWakeLoop } from "../../../ion/src/platform/bridge.h";
@@ -344,6 +345,7 @@ async function openWindow(
 			const win = getWindow("main");
 			if (win !== null) { requestUserAttention(win, AttentionInformational); }
 		},
+		setBadge: (count: int32): void => { const _shown = setBadgeCount(count); },
 		setHand: (on: boolean): void => {
 			const win = getWindow("main");
 			if (win !== null) { setCursor(win, on ? CursorHand : CursorIbeam); }

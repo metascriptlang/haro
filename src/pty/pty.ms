@@ -430,13 +430,13 @@ export function readsUnseen(this p: NativePty): boolean {
 	}
 }
 
-const WINDOWS_FOREGROUND_MS: float64 = 500;
+const FOREGROUND_RETRY_MS: float64 = 500;
 
 export function toPty(this p: NativePty): Pty {
 	let group: int32 = 0;
 	let name = "";
 	let argv: string[] = [];
-	let readAt: float64 = -WINDOWS_FOREGROUND_MS;
+	let readAt: float64 = -FOREGROUND_RETRY_MS;
 	return {
 		wait: (timeoutMs: int32): Result<boolean, PtyError> => { return p.wait(timeoutMs); },
 		read: (buf: Span<uint8>): Result<int32, PtyError> => { return p.read(buf); },
@@ -456,8 +456,8 @@ export function toPty(this p: NativePty): Pty {
 		foreground: (): string[] => {
 			const now = p.foregroundGroup();
 			const named = p.foregroundName(now);
-			const stale = now < 0 &&
-				performance.now() - readAt >= WINDOWS_FOREGROUND_MS;
+			const stale = (now < 0 || argv.length == 0) &&
+				performance.now() - readAt >= FOREGROUND_RETRY_MS;
 			if (now != group || named != name || stale) {
 				group = now;
 				name = named;

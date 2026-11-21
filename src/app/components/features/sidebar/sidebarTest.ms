@@ -18,6 +18,8 @@ import {
 	AppCommandKind,
 	HaroSurface,
 	HostId,
+	ICON_CHEVRON_DOWN,
+	ICON_CHEVRON_RIGHT,
 	ICON_MONITOR,
 	PaneId,
 	SidebarHost,
@@ -29,7 +31,7 @@ import {
 	ViewTheme,
 } from "../../../../surface/surface";
 import { Sidebar } from "./sidebar";
-import { mockSurface } from "../../../surfaceTestSupport";
+import { memoryStore, mockSurface } from "../../../surfaceTestSupport";
 
 interface Rig {
 	root: MockNode;
@@ -121,6 +123,36 @@ function glyphSizes(root: MockNode, glyph: string): number[] {
 		for (const size of glyphSizes(child, glyph)) { out.push(size); }
 	}
 	return out;
+}
+
+test "a folded machine stays folded in the next sidebar that reads the same store" {
+	const store = memoryStore();
+	const hosts = [host(0, "local"), host(7, "build")];
+	const open = (): Rig => {
+		const r = rig();
+		r.dispose();
+		const root = mockNode("root");
+		const haro: HaroSurface = { ...mockSurface(), store: store,
+			hosts: accessor((): SidebarHost[] => hosts),
+			run: (command: AppCommand): void => {} };
+		const dispose = render(element(<Sidebar haro={haro} />), mockHost(),
+			root as unknown as HostNode);
+		return { ...r, root: root, dispose: dispose };
+	};
+	const first = open();
+	try {
+		const chevrons = rows(first.root).filter((row: MockNode): boolean =>
+			mockToString(row).includes(ICON_CHEVRON_DOWN) && !mockToString(row).includes("Session 1"));
+		assert chevrons.length == 2, `${chevrons.length}`;
+		press(chevrons[1], 1);
+		assert mockToString(first.root).includes(ICON_CHEVRON_RIGHT);
+	} finally { first.dispose(); }
+	assert store.get("machines.folded") == "@build", store.get("machines.folded") ?? "null";
+	const second = open();
+	try {
+		const text = mockToString(second.root);
+		assert text.includes(ICON_CHEVRON_RIGHT) && (text.split(">Session 1<").length - 1) == 1, text;
+	} finally { second.dispose(); }
 }
 
 test "a machine's computer icon is drawn a size smaller than a session's" {

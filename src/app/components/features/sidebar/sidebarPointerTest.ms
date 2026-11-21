@@ -3,7 +3,8 @@ import { flush } from "../../../../../../neon/src/core/runtime";
 import { element } from "../../../../../../neon/src/macros/ui/element";
 import { render } from "../../../../../../neon/src/render/host";
 import { createVoidHostWith } from "../../../../../../neon/src/platform/void/host";
-import { View } from "../../../../../../neon/src/components/primitives";
+import { View, ViewHandle } from "../../../../../../neon/src/components/primitives";
+import { NeonEvent, neonEvent } from "../../../../../../neon/src/render/event";
 import { DevNode } from "../../../../../../neon/src/devtools/driver";
 import { Scene2D } from "../../../../../../void/src/void2d/node";
 import { create } from "../../../../../../void/src/void2d/scene";
@@ -77,4 +78,37 @@ function pressedNames(names: string[]): string {
 test "a click on a session's name selects that session through the void host's hit test" {
 	const pressed = pressedNames(["beta", "alpha", "beta"]);
 	assert pressed == "select 7:2, select 7:1, select 7:2", pressed;
+}
+
+test "after a click on a session's name the window's pointer-up gives the keyboard back to the terminal" {
+	registerChromeFont();
+	const log: string[] = [];
+	const haro: HaroSurface = {
+		...mockSurface(),
+		hosts: accessor((): SidebarHost[] => [machine()]),
+		run: (c: AppCommand): void => { log.push("run"); },
+	};
+	const vh = createVoidHostWith(Scene2D.create(rgba(0.0, 0.0, 0.0, 1.0)), DEFAULT_FONT);
+	const held: { grid: ViewHandle | null } = { grid: null };
+	render(element(<View style={{ flexDirection: "row", flexGrow: 1 }}
+		onPointerUp={(e: NeonEvent): void => { log.push("up"); held.grid?.focus(); }}>
+		<Sidebar haro={haro} />
+		<View style={{ flexGrow: 1 }} focusable
+			ref={(h: ViewHandle): void => { held.grid = h; }}
+			onBlur={(e: NeonEvent): void => { log.push("blur"); }}
+			onKeyDown={(e: NeonEvent): void => { log.push("key"); }} />
+	</View>), vh.host, vh.root);
+	flush();
+	vh.layout(600.0, 400.0);
+	held.grid?.focus();
+	flush();
+	const label = textNode(vh.snapshot(), "beta");
+	assert label !== null;
+	if (label === null) { return; }
+	vh.pointerDown(label.x + 4.0, label.y + label.h / 2.0, 1);
+	vh.pointerUp(label.x + 4.0, label.y + label.h / 2.0, 1);
+	flush();
+	vh.keyDown(neonEvent("keydown"));
+	flush();
+	assert log.join(" ") == "run blur up key", log.join(" ");
 }

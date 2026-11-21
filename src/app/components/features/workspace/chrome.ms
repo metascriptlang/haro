@@ -6,13 +6,14 @@ import { NeonEvent, stopPropagation } from "../../../../../../neon/src/render/ev
 import { ForKeyedBy, Show } from "../../../../../../neon/src/macros/ui/flow";
 import { View, TextInput } from "../../../../../../neon/src/components/primitives";
 import {
-	AgentIcon, AppCommandKind, CARD_RADIUS, ChromeCaption, ChromeIcon, ChromeStatusText, ChromeText,
+	AgentIcon, AppCommandKind, CARD_RADIUS, ChromeCaption, ChromeIcon, ChromeStatusIcon, ChromeStatusText,
+	ChromeText,
 	HaroSurface, HostId,
 	HostTab, ICON_BRANCH, ICON_CLOSE, ICON_MONITOR, ICON_PANEL_LEFT, ICON_PLUS,
 	ICON_SETTINGS, ICON_TERMINAL, SidebarAgent, SidebarHost, SidebarPane,
 	SidebarSession, SidebarTab, TabId, TabMark, CHROME_ALERT, CHROME_BORDER, CHROME_IDLE,
 	CHROME_SELECTED, CHROME_FOREGROUND, CHROME_MUTED, ProgramState, counted,
-	machineName, iconSpan,
+	machineName,
 } from "../../../../surface/surface";
 
 const EDGE: float64 = 14;
@@ -259,17 +260,15 @@ export function TopBar(props: { haro: HaroSurface; sidebar: Accessor<boolean> })
 	</View>;
 }
 
-const STATUS_ICON_SIZE = 13;
 const STATUS_ITEM_GAP: float64 = 16;
 
 function StatusLabel(props: { icon: Accessor<string>; text: Accessor<string> }): NeonNode {
 	return <View style={{ flexDirection: "row", alignItems: "center", flexShrink: 1, minWidth: 0,
 		marginRight: STATUS_ITEM_GAP }}>
-		<ChromeStatusText spans={[
-			iconSpan(props.icon(), CHROME_MUTED, STATUS_ICON_SIZE),
-			{ text: "  " },
-			{ text: props.text(), style: { color: CHROME_MUTED } },
-		]} />
+		<View style={{ marginRight: 6, flexShrink: 0 }}>
+			<ChromeStatusIcon icon={props.icon()} color={CHROME_MUTED} />
+		</View>
+		<ChromeStatusText spans={[{ text: props.text(), style: { color: CHROME_MUTED } }]} />
 	</View>;
 }
 

@@ -98,8 +98,21 @@ export function ChromeClippedTitle(props: { spans: Accessor<TextSpan[]> }): Neon
 	return clippedLine(props.spans, 13, 18);
 }
 
-export function iconSpan(glyph: string, color: string, size: number | null = null): TextSpan {
-	return { text: glyph, style: { fontFamily: ICON_FONT_FAMILY, color: color, fontSize: size } };
+export function iconSpan(glyph: string, color: string): TextSpan {
+	return { text: glyph, style: { fontFamily: ICON_FONT_FAMILY, color: color } };
+}
+
+export function ChromeStatusIcon(props: {
+	icon: Accessor<string>;
+	color: Accessor<string>;
+}): NeonNode {
+	return <Text numberOfLines={1} style={{
+		fontFamily: ICON_FONT_FAMILY,
+		fontSize: 13,
+		width: 14,
+		height: 14,
+		flexShrink: 0,
+	}} spans={[{ text: props.icon(), style: { color: props.color() } }]} />;
 }
 
 export function ChromeStatusText(props: { spans: Accessor<TextSpan[]> }): NeonNode {

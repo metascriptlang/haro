@@ -19,7 +19,7 @@ export { Direction } from "../workspace/workspace";
 export { CellMetrics, CellText } from "../app/components/ui/cellText";
 export {
 	ChromeCaption, ChromeClippedLine, ChromeClippedTitle, ChromeIcon, ChromeSmallIcon, ChromeText, ChromeTitle,
-	ChromeStatusText, iconSpan,
+	ChromeStatusIcon, ChromeStatusText, iconSpan,
 } from "../app/components/ui/chromeText";
 export {
 	ICON_AGENT, ICON_BRANCH, ICON_CHEVRON_DOWN, ICON_CHEVRON_RIGHT, ICON_CLOSE,

@@ -24,6 +24,7 @@ import { Axis, Pane, PaneId, TabId, panes } from "../workspace/tree";
 import { HostId, HostPane } from "../workspace/hosted";
 import { SidebarAgent, SidebarHost, SidebarTab } from "../surface/sidebar";
 import { ProgramNeed, ProgramState } from "../vt/programStatus";
+import { TitleStrip } from "../surface/surface";
 import { CommandKind, activeSession, focusedPane, sessionWith } from "../workspace/workspace";
 import { Dial, DialError, Failure, ServerLink, attach, attachFrom } from "../client/link";
 import { readKept } from "../client/hostBook";
@@ -118,10 +119,16 @@ class Notes {
 	quits: int32 = 0;
 	badges: int32[] = [];
 	configured: (change: ConfigChange) => void = (change: ConfigChange): void => {};
+	drags: int32 = 0;
+	zooms: int32 = 0;
+	strip: TitleStrip = { height: 0, leading: 0 };
 }
 
 function hostOf(notes: Notes): WindowHost {
 	return {
+		titleBar: (): TitleStrip => notes.strip,
+		startWindowDrag: (): void => { notes.drags += 1; },
+		titleBarDoubleClick: (): void => { notes.zooms += 1; },
 		setTitle: (title: string, belled: boolean): void => {},
 		notify: (title: string, body: string): void => {},
 		openLink: (uri: string): void => {},
@@ -1074,6 +1081,20 @@ test "the Dock badge counts agents that need the person and clears when none do"
 		v.setTabs([machine([agent(3, ProgramState.Working)])]);
 		flush();
 		assert notes.badges.join(",") == "3,2,0", notes.badges.join(",");
+	} finally { await v.quit(); }
+}
+
+test "the surface reads the title strip from the window and a drag reaches the host" {
+	const notes = new Notes();
+	notes.strip = { height: 32, leading: 69 };
+	const v = WorkspaceView.open(hostOf(notes), defaults(), "", null, null, null);
+	try {
+		const h = v.surface();
+		assert h.titleBar().height == 32 && h.titleBar().leading == 69;
+		h.run({ kind: AppCommandKind.StartWindowDrag });
+		assert notes.drags == 1;
+		h.run({ kind: AppCommandKind.TitleBarDoubleClick });
+		assert notes.zooms == 1 && notes.drags == 1;
 	} finally { await v.quit(); }
 }
 

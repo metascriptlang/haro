@@ -8,6 +8,8 @@ import {
 	desktopOptions,
 	setOptionAsAlt,
 	setWindowTitle,
+	startWindowDrag,
+	windowTitleBarInset,
 	OptionAsAlt as OptionSides,
 } from "../../../neon/src/platform/ion/window";
 import {
@@ -18,6 +20,7 @@ import {
 	WindowEventCloseRequested,
 	getWindow,
 	listen,
+	titleBarDoubleClick,
 	messageBox,
 	notify,
 	onExitRequested,
@@ -101,6 +104,7 @@ import { RunningPane } from "./panes";
 import {
 	WindowHost, WorkspaceView, addHosts, closeShells, open, quit, surface,
 } from "./workspaceView";
+import { TitleStrip } from "../surface/surface";
 import { keptHostsPath } from "../client/hostBook";
 import { viewStorePath } from "./viewStore";
 
@@ -334,6 +338,15 @@ async function openWindow(
 	const families = familyList(config.loaded.faces);
 	let control: WindowControl | null = null;
 	const host: WindowHost = {
+		titleBar: (): TitleStrip => {
+			const strip = windowTitleBarInset();
+			return { height: strip.height, leading: strip.leading };
+		},
+		startWindowDrag: (): void => { startWindowDrag(); },
+		titleBarDoubleClick: (): void => {
+			const win = getWindow("main");
+			if (win !== null) { titleBarDoubleClick(win); }
+		},
 		setTitle: (title: string, belled: boolean): void => {
 			setWindowTitle(`${belled ? "🔔 " : ""}${titleOr(title)}`);
 		},
@@ -455,6 +468,7 @@ async function openWindow(
 	setOptionAsAlt(sidesOf(config.loaded.config.optionAsAlt));
 	const opts: DesktopOptions = {
 		...desktopOptions(APP_TITLE, 960, 600),
+		titleBar: "overlay",
 		font: families[0],
 		fontFamily: families.join(", "),
 	};

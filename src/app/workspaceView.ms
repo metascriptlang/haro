@@ -108,7 +108,7 @@ import {
 import {
 	ClosePrompt,
 	FrameView,
-	HaroSurface, ViewStore,
+	HaroSurface, TitleStrip, ViewStore,
 	HostDialogView,
 	TabRenameView,
 	NoticeView,
@@ -154,6 +154,9 @@ const LAST_RETRY_MS: int32 = 30000;
 const LOCAL_LABEL = "local";
 
 export interface WindowHost {
+	titleBar: () => TitleStrip;
+	startWindowDrag: () => void;
+	titleBarDoubleClick: () => void;
 	setTitle: (title: string, belled: boolean) => void;
 	notify: (title: string, body: string) => void;
 	openLink: (uri: string) => void;
@@ -1489,6 +1492,8 @@ export async function removeHost(this v: WorkspaceView, id: HostId): Promise<voi
 export function run(this v: WorkspaceView, c: AppCommand): void {
 	match (c.kind) {
 		AppCommandKind.CloseWindow => { v.closeWindow(); },
+		AppCommandKind.StartWindowDrag => { v.host.startWindowDrag(); },
+		AppCommandKind.TitleBarDoubleClick => { v.host.titleBarDoubleClick(); },
 		AppCommandKind.OpenConfig => { v.host.openConfig(); },
 		AppCommandKind.ReloadConfig => { v.host.reloadConfig(); },
 		AppCommandKind.FontSize => {
@@ -1621,6 +1626,10 @@ export function run(this v: WorkspaceView, c: AppCommand): void {
 export function surface(this v: WorkspaceView): HaroSurface {
 	return {
 		store: v.store,
+		titleBar: accessor((): TitleStrip => {
+			const _sized = v.layout();
+			return v.host.titleBar();
+		}),
 		hosts: v.tabs,
 		sidebarCols: accessor((): int32 => v.chrome().sidebarCols),
 		metrics: v.font.metrics,

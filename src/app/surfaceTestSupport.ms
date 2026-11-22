@@ -3,7 +3,7 @@ import { MockNode, mockToString } from "../../../neon/src/render/host";
 import {
 	AppCommand, ClosePrompt, HaroSurface, HostAsk, HostDialogView,
 	FrameView, HostId, HostPane, NoticeView, PaneId, SidebarHost,
-	TabRenameView, ViewStore, ViewTheme, DEFAULT_FRAME_LOOK,
+	TabRenameView, TitleStrip, ViewStore, ViewTheme, DEFAULT_FRAME_LOOK,
 } from "../surface/surface";
 
 export function memoryStore(): ViewStore {
@@ -24,6 +24,7 @@ export function memoryStore(): ViewStore {
 export function mockSurface(): HaroSurface {
 	return {
 		store: memoryStore(),
+		titleBar: accessor((): TitleStrip => ({ height: 0, leading: 0 })),
 		hosts: accessor((): SidebarHost[] => []),
 		sidebarCols: accessor((): int32 => 20),
 		metrics: {

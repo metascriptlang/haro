@@ -48,6 +48,11 @@ export {
 	SECONDARY_BUTTON, TITLE_STYLE,
 } from "../app/theme";
 
+export struct TitleStrip {
+	height: float64;
+	leading: float64;
+}
+
 export interface ViewStore {
 	get: (key: string) => string | null;
 	set: (key: string, value: string) => void;
@@ -55,6 +60,7 @@ export interface ViewStore {
 
 export interface HaroSurface {
 	store: ViewStore;
+	titleBar: Accessor<TitleStrip>;
 	hosts: Accessor<SidebarHost[]>;
 	sidebarCols: Accessor<int32>;
 	metrics: CellMetrics;

@@ -10,7 +10,7 @@ import {
 	CHROME_ALERT,
 	CHROME_BORDER, CHROME_LIVE, CHROME_SELECTED, CHROME_FOREGROUND, CHROME_MUTED,
 	CHROME_STRONG, HaroSurface, HostId, ICON_BRANCH, ICON_CHEVRON_DOWN,
-	ICON_CHEVRON_RIGHT, ICON_MONITOR, ICON_PLUS, PaneId, ProgramNeed, ProgramState,
+	ICON_CHEVRON_RIGHT, ICON_MONITOR, ICON_PLUS, ICON_SERVER, PaneId, ProgramNeed, ProgramState,
 	SidebarAgent, SidebarHost, SidebarPane, SidebarTab, SessionId, StateMark,
 	draggedSidebarCols, machineName, sidebarPixels, sidebarRailed,
 } from "../../../../surface/surface";
@@ -321,7 +321,8 @@ export function Sidebar(props: { haro: HaroSurface }): NeonNode {
 	const machineRow = (item: Accessor<SidebarRow>): NeonNode =>
 		<View style={{ flexDirection: "row", alignItems: "center",
 			height: ROW_HEIGHT, marginTop: 2, paddingLeft: INSET, flexShrink: 0 }}>
-			<IconColumn><ChromeSmallIcon icon={ICON_MONITOR} color={CHROME_MUTED} /></IconColumn>
+			<IconColumn><ChromeSmallIcon icon={item().host == 0 ? ICON_MONITOR : ICON_SERVER}
+				color={CHROME_MUTED} /></IconColumn>
 			<View style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
 				<ChromeCaption text={item().detail == "" ? item().text
 					: `${item().text} · ${item().detail}`} color={CHROME_MUTED} />

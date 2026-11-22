@@ -21,6 +21,7 @@ import {
 	ICON_CHEVRON_DOWN,
 	ICON_CHEVRON_RIGHT,
 	ICON_MONITOR,
+	ICON_SERVER,
 	PaneId,
 	SidebarHost,
 	SidebarTab,
@@ -155,13 +156,15 @@ test "a folded machine stays folded in the next sidebar that reads the same stor
 	} finally { second.dispose(); }
 }
 
-test "a machine's computer icon is drawn smaller than a session's avatar" {
+test "this computer shows a monitor, a remote machine a server, both smaller than a session's avatar" {
 	const r = rig();
 	try {
 		r.setHosts([host(0, "local"), host(7, "build")]);
 		flush();
-		const sizes = glyphSizes(r.root, ICON_MONITOR).map((n: number): string => `${n}`);
-		assert sizes.join(",") == "12,12" && AVATAR_SIZE > 12, sizes.join(",");
+		const monitors = glyphSizes(r.root, ICON_MONITOR).map((n: number): string => `${n}`);
+		const servers = glyphSizes(r.root, ICON_SERVER).map((n: number): string => `${n}`);
+		assert monitors.join(",") == "12" && servers.join(",") == "12" && AVATAR_SIZE > 12,
+			`${monitors.join(",")} / ${servers.join(",")}`;
 	} finally { r.dispose(); }
 }
 

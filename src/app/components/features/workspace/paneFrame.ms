@@ -14,7 +14,8 @@ import {
 } from "../../../../surface/surface";
 export { FrameLook, DEFAULT_FRAME_LOOK } from "../../../../surface/surface";
 
-export const PANE_GAP: float64 = 6;
+export const PANE_GAP: float64 = 2;
+const STACKED_GRAB_PIXELS: float64 = 6;
 const LINE_PIXELS: float64 = 1;
 const LINE_GRAB_PIXELS: float64 = 7;
 
@@ -53,11 +54,13 @@ function grabbable(s: Segment, v: FrameView): boolean {
 
 function segmentBox(s: Segment, v: FrameView, m: CellMetrics): Box {
 	if (underHeader(s, v)) {
+		const grab = v.look.gapPixels + STACKED_GRAB_PIXELS;
+		const gapMiddle = s.y * m.rowHeight() + PANE_GAP / 2;
 		return {
 			left: s.x * m.cellWidth(),
-			top: s.y * m.rowHeight() - v.look.gapPixels / 2,
+			top: gapMiddle - grab / 2,
 			width: s.length * m.cellWidth(),
-			height: v.look.gapPixels + PANE_GAP,
+			height: grab,
 		};
 	}
 	if (v.look.style == DividerStyle.Cell) { return cellBox(s, m.cellWidth(), m.rowHeight()); }

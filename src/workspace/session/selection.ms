@@ -1,7 +1,7 @@
 import { SessionId } from "../tree";
 import {
-	Session, Tab, Workspace, WorkspaceCommand, WorkspaceError, WorkspaceEvent,
-	activeSession, apply, sessionWith, tabWith,
+	CommandKind, Session, Tab, Workspace, WorkspaceCommand, WorkspaceError, WorkspaceEvent,
+	activeSession, apply, sessionWith, tabOf, tabWith,
 } from "../workspace";
 
 export interface SessionSelection {
@@ -21,6 +21,13 @@ export function selectedTab(this selection: SessionSelection, w: Workspace): Tab
 	const session = selection.selectedSession(w);
 	const id = session?.active ?? null;
 	return id === null ? null : w.tabWith(id);
+}
+
+export function followPane(this selection: SessionSelection, w: Workspace, command: WorkspaceCommand): void {
+	if (command.kind != CommandKind.FocusDirection) { return; }
+	const from = command.from;
+	const tab = from === null ? null : w.tabOf(from);
+	if (tab !== null) { selection.session = tab.session; }
 }
 
 export function applySelected(

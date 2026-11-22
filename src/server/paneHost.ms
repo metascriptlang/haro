@@ -97,6 +97,7 @@ async function start(
 		cwd: await h.cwdFor(origin ?? h.focused),
 		recording: null,
 		shellScripts: h.launch.shellScripts,
+		paneId: id as int32,
 	}, true);
 	const refused = await opened(shell);
 	if (refused !== null) { return refused; }

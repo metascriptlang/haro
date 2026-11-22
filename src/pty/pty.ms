@@ -172,9 +172,11 @@ export function open(
 	cellWidth: int32 = 0,
 	cellHeight: int32 = 0,
 	shellScripts: string | null = null,
+	given: string[] = [],
 ): Result<NativePty, PtyError> {
 	const dir = cwd !== null && isDir(cwd) ? cwd : "";
 	let launch = launchIn(commandLine, shellScripts);
+	for (const entry of given) { launch.env.push(entry); }
 	const lang = langEntry();
 	if (lang != "") { launch.env.push(lang); }
 	const entries = childEnv(launch.env, dir);

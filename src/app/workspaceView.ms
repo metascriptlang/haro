@@ -1498,7 +1498,7 @@ export function run(this v: WorkspaceView, c: AppCommand): void {
 		},
 		AppCommandKind.FocusPane => { v.focusPane(c.pane); },
 		AppCommandKind.FocusDirection => {
-			v.send({ kind: CommandKind.FocusDirection, direction: c.direction });
+			v.send({ kind: CommandKind.FocusDirection, direction: c.direction, from: null });
 		},
 		AppCommandKind.CyclePane => { v.send({ kind: CommandKind.CyclePane, by: c.by }); },
 		AppCommandKind.ResizePane => { v.resized(c.direction); },

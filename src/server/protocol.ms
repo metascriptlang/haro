@@ -27,10 +27,11 @@ import {
 import { deflateRaw } from "std/compress/deflate";
 import { CompressFormat, InflateStream, createInflate, inflateFeed, inflateFinish } from "std/compress/inflate";
 
-export const PROTOCOL_VERSION: uint32 = 6;
+export const PROTOCOL_VERSION: uint32 = 7;
 export const OLDEST_PROTOCOL: uint32 = 4;
 const SPLIT_SIDE_PROTOCOL: uint32 = 5;
 const SEEN_TURNS_PROTOCOL: uint32 = 6;
+const FOCUS_FROM_PROTOCOL: uint32 = 7;
 export const HEADER_BYTES: int32 = 5;
 export const MAX_PAYLOAD_BYTES: int32 = 64 * 1024 * 1024;
 export const MAX_TREE_DEPTH: int32 = 128;
@@ -230,6 +231,10 @@ export function countsSeenTurns(version: uint32): boolean {
 	return version >= SEEN_TURNS_PROTOCOL;
 }
 
+export function focusesFrom(version: uint32): boolean {
+	return version >= FOCUS_FROM_PROTOCOL;
+}
+
 export function greet(
 	version: uint32,
 	serverPid: int32,
@@ -398,6 +403,11 @@ function command(this w: Writer, c: WorkspaceCommand): void {
 		w.pane(c.pane);
 	} else if (c.kind == CommandKind.FocusDirection) {
 		w.u8(c.direction as uint8);
+		if (focusesFrom(w.version)) {
+			w.optionalPane(c.from);
+		} else if (c.from !== null) {
+			w.newerThanPeer = true;
+		}
 	} else if (c.kind == CommandKind.Resize) {
 		w.u8(c.direction as uint8);
 		w.i32(c.cells);
@@ -863,7 +873,8 @@ function command(this r: Reader): Result<WorkspaceCommand, ProtocolError> {
 		},
 		CommandKind.FocusDirection => {
 			const d = try r.direction();
-			Result.ok({ kind: CommandKind.FocusDirection, direction: d })
+			const from = focusesFrom(r.version) ? try r.optionalPane() : null;
+			Result.ok({ kind: CommandKind.FocusDirection, direction: d, from: from })
 		},
 		CommandKind.CyclePane => {
 			const by = try r.i32();

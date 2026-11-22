@@ -1,11 +1,13 @@
 import { ensureDir, exists, fileSize, isDir, readFile, rename } from "std/fs";
 import { dirname, join } from "std/fs/path";
 import { homeDir } from "std/os";
-import { ChildStream, argv, cwd, execPath, exit, spawn as spawnProcess } from "std/process";
+import { ChildStream, argv, cwd, env, execPath, exit, spawn as spawnProcess } from "std/process";
 import { defaults, dividerCellsOf } from "../config/config";
 import { configPath, load } from "../config/source";
-import { Invocation, USAGE, Verb, parseArgs, runArgs, stateDir, tailnetChoice } from "./cli";
-import { answeringPid, askStatus, askStop, nobody } from "./control";
+import { Invocation, USAGE, Verb, paneIdOf, parseArgs, runArgs, stateDir, tailnetChoice } from "./cli";
+import { answeringPid, askFocus, askStatus, askStop, nobody } from "./control";
+import { PANE_ID_ENV } from "../controller/shell";
+import { PaneId } from "../workspace/tree";
 import { PROTOCOL_VERSION } from "./protocol";
 import { proxy } from "./proxy";
 import { serveOn } from "./serve";
@@ -128,6 +130,32 @@ async function start(inv: Invocation, say: (line: string) => void): Promise<int3
 	return 1;
 }
 
+function paneFromEnv(): Result<PaneId, string> {
+	const given = env.get(PANE_ID_ENV);
+	if (given == "") {
+		return Result.err(`no --pane and no ${PANE_ID_ENV}: run it in a Haro pane or name the pane`);
+	}
+	const parsed = paneIdOf(given);
+	return parsed.ok ? parsed : Result.err(`${PANE_ID_ENV}: ${parsed.error}`);
+}
+
+async function focus(inv: Invocation): Promise<int32> {
+	const direction = inv.direction;
+	if (direction === null) { throw new Error("focus parsed without a direction"); }
+	const named = inv.pane;
+	const pane: Result<PaneId, string> = named !== null ? Result.ok(named) : paneFromEnv();
+	if (!pane.ok) {
+		logged(`haro-server focus: ${pane.error}`);
+		return 2;
+	}
+	const moved = await askFocus(socketPath(), pane.value, direction);
+	if (!moved.ok) {
+		logged(`haro-server focus: ${moved.error}`);
+		return 1;
+	}
+	return 0;
+}
+
 async function status(): Promise<int32> {
 	const got = await askStatus(socketPath());
 	if (!got.ok) {
@@ -193,6 +221,7 @@ async function main(args: string[]): Promise<int32> {
 		Verb.Run => await run(inv),
 		Verb.Start => await start(inv, say),
 		Verb.Proxy => await bridged(inv),
+		Verb.Focus => await focus(inv),
 		Verb.Version => version(),
 		Verb.Status => await status(),
 		Verb.Stop => await stop(),

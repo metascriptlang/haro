@@ -15,7 +15,7 @@ import { nativeSnapshot, pwd, snapshot, title } from "../vt/vt";
 import { fileUri, isLocalHost } from "../term/pwd";
 import { isDir } from "std/fs";
 import { hostname } from "std/os";
-import { cwd } from "std/process";
+import { cwd, execPath } from "std/process";
 import { ProgramReport, clear } from "../vt/programStatus";
 import {
 	Drained,
@@ -80,6 +80,15 @@ export struct PtySpec {
 	cwd: string | null;
 	recording: string | null;
 	shellScripts: string | null;
+	paneId: int32 | null;
+}
+
+export const PANE_ID_ENV = "HARO_PANE_ID";
+export const SERVER_BIN_ENV = "HARO_SERVER_BIN";
+
+function paneEnv(paneId: int32 | null): string[] {
+	if (paneId === null) { return []; }
+	return [`${PANE_ID_ENV}=${paneId}`, `${SERVER_BIN_ENV}=${execPath}`];
 }
 
 class Spawned { id: int32 = -1; }
@@ -95,13 +104,14 @@ function openerOf(this spec: PtySpec, spawned: Spawned): OpenPty {
 	const command = spec.command;
 	const cwd = spec.cwd;
 	const scripts = spec.shellScripts;
+	const given = paneEnv(spec.paneId);
 	return (
 		cols: int32,
 		rows: int32,
 		cellWidth: int32,
 		cellHeight: int32,
 	): Result<Pty, PtyError> => {
-		const opened = try NativePty.open(command, cols, rows, cwd, cellWidth, cellHeight, scripts);
+		const opened = try NativePty.open(command, cols, rows, cwd, cellWidth, cellHeight, scripts, given);
 		spawned.id = opened.id;
 		return Result.ok(opened.asNativePty());
 	};

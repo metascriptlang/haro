@@ -3,6 +3,8 @@ import { env } from "std/process";
 import { Config, defaults } from "../config/config";
 import { TailnetAllow } from "./tailnet";
 import { TailnetChoice } from "./serve";
+import { Direction } from "../workspace/workspace";
+import { PaneId } from "../workspace/tree";
 
 export function stateDir(): string {
 	when (macos) {
@@ -20,6 +22,7 @@ export enum Verb {
 	Stop,
 	Logs,
 	Proxy,
+	Focus,
 	Version,
 	Help,
 }
@@ -31,6 +34,8 @@ export struct Invocation {
 	allow: TailnetAllow;
 	stateDir: string | null;
 	detach: boolean;
+	direction: Direction | null;
+	pane: PaneId | null;
 }
 
 export const USAGE: string = `usage: haro-server <command> [options]
@@ -42,6 +47,8 @@ commands:
   stop     ask the server to close its shells and exit
   logs     print the log of a server started with start
   proxy    bridge stdin and stdout to the server, starting it when none answers (the window runs this over ssh)
+  focus    focus the pane left, right, up or down of a pane: focus <direction> [--pane ID], the pane given by HARO_PANE_ID,
+           which the server sets in every shell it starts (an editor runs this when its own window is at that edge)
   version  this binary's version, protocol version and libghostty-vt build
 
 options:
@@ -51,10 +58,11 @@ options:
 
 HARO_SOCKET names the unix socket; the config file is read as the window reads it.`;
 
-const VERBS: string[] = ["run", "start", "status", "stop", "logs", "proxy", "version", "help"];
+const VERBS: string[] = ["run", "start", "status", "stop", "logs", "proxy", "focus", "version", "help"];
 const LISTEN_TAILNET = "--listen-tailnet";
 const ALLOW_IDENTIFIED = "--tailnet-allow-identified";
 const STATE_DIR = "--state-dir";
+const PANE = "--pane";
 const DETACH = "--detach";
 const MAX_PORT: int32 = 65535;
 
@@ -66,6 +74,7 @@ function verbOf(word: string): Verb | null {
 		"stop" => Verb.Stop,
 		"logs" => Verb.Logs,
 		"proxy" => Verb.Proxy,
+		"focus" => Verb.Focus,
 		"version" => Verb.Version,
 		"--version" => Verb.Version,
 		"help" => Verb.Help,
@@ -83,6 +92,24 @@ function portOf(text: string): Result<int32, string> {
 	return Result.ok(port as int32);
 }
 
+function directionOf(word: string): Result<Direction, string> {
+	return match (word) {
+		"left" => Result.ok(Direction.Left),
+		"right" => Result.ok(Direction.Right),
+		"up" => Result.ok(Direction.Up),
+		"down" => Result.ok(Direction.Down),
+		_ => Result.err(`focus ${word}: the direction is left, right, up or down`),
+	};
+}
+
+export function paneIdOf(text: string): Result<PaneId, string> {
+	const id = parseInt(text);
+	if (`${id}` != text || id < 1 || id > 2147483647) {
+		return Result.err(`pane id ${text}: a pane id is a whole number from 1`);
+	}
+	return Result.ok((id as int32) as PaneId);
+}
+
 function serving(verb: Verb): boolean {
 	return verb == Verb.Run || verb == Verb.Start;
 }
@@ -98,6 +125,8 @@ export function parseArgs(args: string[]): Result<Invocation, string> {
 		allow: TailnetAllow.Owner,
 		stateDir: null,
 		detach: false,
+		direction: null,
+		pane: null,
 	};
 	let i = 1;
 	while (i < args.length) {
@@ -110,6 +139,13 @@ export function parseArgs(args: string[]): Result<Invocation, string> {
 		} else if (arg == ALLOW_IDENTIFIED) {
 			if (!serving(verb)) { return Result.err(`${arg} belongs to run or start, not ${args[0]}`); }
 			got.allow = TailnetAllow.Identified;
+		} else if (verb == Verb.Focus && got.direction === null && !arg.startsWith("-")) {
+			got.direction = try directionOf(arg);
+		} else if (arg == PANE) {
+			if (verb != Verb.Focus) { return Result.err(`${PANE} belongs to focus, not ${args[0]}`); }
+			if (i >= args.length) { return Result.err(`${PANE} needs a pane id`); }
+			got.pane = try paneIdOf(args[i]);
+			i += 1;
 		} else if (arg == DETACH && verb == Verb.Run) {
 			got.detach = true;
 		} else if (arg == STATE_DIR || arg.startsWith(`${STATE_DIR}=`)) {
@@ -127,6 +163,9 @@ export function parseArgs(args: string[]): Result<Invocation, string> {
 		} else {
 			return Result.err(`unknown option ${arg} for ${args[0]}`);
 		}
+	}
+	if (verb == Verb.Focus && got.direction === null) {
+		return Result.err("focus needs a direction: left, right, up or down");
 	}
 	return Result.ok(got);
 }
@@ -183,8 +222,8 @@ test "a serving option on a command that does not serve is refused naming both" 
 }
 
 test "no command, an unknown command and an unknown option are refused" {
-	assert refusal([]) == "no command: one of run, start, status, stop, logs, proxy, version, help";
-	assert refusal(["serve"]) == "unknown command serve: one of run, start, status, stop, logs, proxy, version, help";
+	assert refusal([]) == "no command: one of run, start, status, stop, logs, proxy, focus, version, help";
+	assert refusal(["serve"]) == "unknown command serve: one of run, start, status, stop, logs, proxy, focus, version, help";
 	assert refusal(["proxy", "--listen-tailnet"]) == "--listen-tailnet belongs to run or start, not proxy";
 	assert refusal(["run", "--listen"]) == "unknown option --listen for run";
 }
@@ -221,4 +260,18 @@ test "the flag or the config turns the tailnet on, and the flag's port wins" {
 	const ported = parseArgs(["run", "--listen-tailnet=9001"]);
 	const wins = ported.ok ? tailnetChoice(ported.value, configured) : null;
 	assert wins !== null && wins.port == 9001;
+}
+
+test "focus takes a direction and an optional pane id, and refuses anything else naming it" {
+	const bare = parseArgs(["focus", "left"]);
+	assert bare.ok && bare.value.verb == Verb.Focus && bare.value.direction == Direction.Left && bare.value.pane === null;
+	const named = parseArgs(["focus", "--pane", "7", "down"]);
+	const pane = named.ok ? named.value.pane : null;
+	assert named.ok && named.value.direction == Direction.Down && pane !== null && pane == (7 as PaneId);
+	assert refusal(["focus"]) == "focus needs a direction: left, right, up or down";
+	assert refusal(["focus", "west"]) == "focus west: the direction is left, right, up or down";
+	assert refusal(["focus", "left", "--pane", "0"]) == "pane id 0: a pane id is a whole number from 1";
+	assert refusal(["focus", "left", "--pane"]) == "--pane needs a pane id";
+	assert refusal(["focus", "left", "right"]) == "unknown option right for focus";
+	assert refusal(["status", "--pane", "2"]) == "--pane belongs to focus, not status";
 }

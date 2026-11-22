@@ -23,6 +23,8 @@ import { Server, ServerSetup, TailnetListen, enqueue, start, stop, tailnetListen
 import { PeerInfo, TailnetAllow, TailnetError, TailnetFault, TailnetSelf } from "./tailnet";
 import { CloseReason, Connection, connectToTcp, connectToUnix } from "./transport";
 import { ServerLink } from "../client/link";
+import { askFocus } from "./control";
+import { Direction } from "../workspace/workspace";
 import { PaneContext } from "../workspace/paneContext";
 import { ProgramNeed, ProgramState } from "../vt/programStatus";
 
@@ -351,6 +353,41 @@ when (!windows) {
 		typed(a, "printf 'second%sline\\n' -\r");
 		assert await until((): boolean => printed(a, FIRST).includes("second-line"));
 		assert seqsRise(a, FIRST);
+		await stopped(s, ended);
+		cleanUp(socket);
+	}
+
+	function focusedTo(p: Peer, pane: PaneId): boolean {
+		let last: PaneId | null = null;
+		for (const m of p.got) {
+			if (m.kind == MessageKind.Event && m.event.kind == EventKind.FocusChanged) { last = m.event.pane; }
+		}
+		return last !== null && last == pane;
+	}
+
+	test "a shell knows its pane id, and a focus asked from that pane moves every attached client's focus" {
+		const socket = socketIn();
+		const logged = new Logged();
+		const s = await serving(setupAt(socket, logged));
+		const ended = ending(s);
+		const a = await attached(socket, vtBuild());
+		typed(a, "printf 'pane=%s;\\n' \"$HARO_PANE_ID\"\r");
+		assert await until((): boolean => printed(a, FIRST).includes("pane=1;")), printed(a, FIRST);
+		say(a, {
+			kind: MessageKind.Command,
+			command: { kind: CommandKind.Split, pane: FIRST, axis: Axis.SideBySide, before: false },
+		});
+		const second = 2 as PaneId;
+		assert await until((): boolean => opened(a, second) && focusedTo(a, second)), kinds(a);
+		const moved = await askFocus(socket, second, Direction.Left);
+		assert moved.ok, moved.ok ? "" : moved.error;
+		assert await until((): boolean => focusedTo(a, FIRST)), kinds(a);
+		const edge = await askFocus(socket, FIRST, Direction.Left);
+		assert edge.ok;
+		const back = await askFocus(socket, FIRST, Direction.Right);
+		assert back.ok;
+		assert await until((): boolean => focusedTo(a, second)), kinds(a);
+		assert !logged.text.includes("refused"), logged.text;
 		await stopped(s, ended);
 		cleanUp(socket);
 	}

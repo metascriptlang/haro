@@ -108,7 +108,7 @@ export struct WorkspaceCommand = match (kind: CommandKind) {
 	CommandKind.Split => { pane: PaneId, axis: Axis, before: boolean },
 	CommandKind.ClosePane => { pane: PaneId },
 	CommandKind.FocusPane => { pane: PaneId },
-	CommandKind.FocusDirection => { direction: Direction },
+	CommandKind.FocusDirection => { direction: Direction, from: PaneId | null },
 	CommandKind.CyclePane => { by: int32 },
 	CommandKind.Resize => { direction: Direction, cells: int32 },
 	CommandKind.MoveDivider => { pane: PaneId, axis: Axis, by: int32 },
@@ -238,7 +238,7 @@ function tabIndex(this w: Workspace, id: TabId): int32 {
 	return -1;
 }
 
-function tabOf(this w: Workspace, id: PaneId): Tab | null {
+export function tabOf(this w: Workspace, id: PaneId): Tab | null {
 	for (const tab of w.tabs) {
 		if (tab.root.paneWith(id) !== null) { return tab; }
 	}
@@ -506,6 +506,20 @@ function focusDirection(
 	w.focusIn(tab, target.id);
 }
 
+function focusFrom(this w: Workspace, from: PaneId, d: Direction): Result<void, WorkspaceError> {
+	const tab = w.tabOf(from);
+	if (tab === null) { return Result.err(WorkspaceError.UnknownPane); }
+	const session = w.sessionWith(tab.session);
+	if (session === null) { throw new Error("tab has no session"); }
+	w.active = tab.id;
+	const placed = tab.root.place(cellRect(0, 0, session.cols, session.rows), w.dividerCells);
+	const target = neighbour(placed, from, d, w.dividerCells);
+	if (target === null) { return Result.ok(null); }
+	tab.zoomed = null;
+	w.focusIn(tab, target.id);
+	return Result.ok(null);
+}
+
 export function openSides(
 	this w: Workspace,
 	tab: Tab,
@@ -659,6 +673,10 @@ function run(
 		}
 		w.active = tabs[c.index].id;
 		return Result.ok(null);
+	}
+	if (c.kind == CommandKind.FocusDirection) {
+		const from = c.from;
+		if (from !== null) { return w.focusFrom(from, c.direction); }
 	}
 	const tab = w.activeTab();
 	if (tab === null) { return Result.err(WorkspaceError.EmptyWorkspace); }

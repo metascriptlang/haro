@@ -10,6 +10,8 @@ import {
 	push,
 } from "./protocol";
 import { CloseReason, Connection, PeerProgram, connectToUnix, peerProgram } from "./transport";
+import { CommandKind, Direction } from "../workspace/workspace";
+import { PaneId } from "../workspace/tree";
 
 const CONNECT_MS: int32 = 1000;
 const ANSWER_MS: int32 = 5000;
@@ -29,6 +31,7 @@ class Asker {
 	got: Message[] = [];
 	closed: boolean = false;
 	broken: string = "";
+	version: uint32 = PROTOCOL_VERSION;
 
 	constructor(conn: Connection) {
 		this.conn = conn;
@@ -37,7 +40,7 @@ class Asker {
 }
 
 function say(this a: Asker, m: Message): void {
-	const bytes = encode(m);
+	const bytes = encode(m, a.version);
 	if (bytes.ok) { const _sent = a.conn.send(bytes.value); }
 }
 
@@ -77,6 +80,7 @@ async function dialedSpeaking(socket: string, version: uint32): Promise<Asker | 
 	const got = await connectToUnix(socket, CONNECT_MS);
 	if (!got.ok) { return null; }
 	const a = new Asker(got.value);
+	a.version = version;
 	a.conn.start((chunk: uint8[]): void => {
 		const got = a.decoder.push(chunk);
 		if (!got.ok) {
@@ -141,6 +145,22 @@ export async function askStop(socket: string): Promise<Result<int32, string>> {
 		return Result.err(`the server ${pid} at ${socket} was asked to stop and still runs after ${STOP_MS / 1000} s`);
 	}
 	return Result.ok(pid);
+}
+
+export async function askFocus(socket: string, from: PaneId, direction: Direction): Promise<Result<void, string>> {
+	const a = try await greeted(socket);
+	const bytes = encode({
+		kind: MessageKind.Command,
+		command: { kind: CommandKind.FocusDirection, direction: direction, from: from },
+	}, a.version);
+	if (!bytes.ok) {
+		a.conn.close();
+		return Result.err(`the server at ${socket} speaks protocol ${a.version}, too old to move the focus from a pane; stop it and let Haro start this version`);
+	}
+	const _sent = a.conn.send(bytes.value);
+	a.say({ kind: MessageKind.Bye });
+	a.conn.finish();
+	return Result.ok(null);
 }
 
 export function otherVersionAdvice(socket: string, reason: string, peer: PeerProgram | null): string {

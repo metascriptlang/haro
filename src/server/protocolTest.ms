@@ -243,7 +243,8 @@ function commands(): WorkspaceCommand[] {
 		{ kind: CommandKind.Split, pane: pane(5), axis: Axis.SideBySide, before: true },
 		{ kind: CommandKind.ClosePane, pane: pane(6) },
 		{ kind: CommandKind.FocusPane, pane: pane(7) },
-		{ kind: CommandKind.FocusDirection, direction: Direction.Down },
+		{ kind: CommandKind.FocusDirection, direction: Direction.Down, from: null },
+		{ kind: CommandKind.FocusDirection, direction: Direction.Left, from: pane(9) },
 		{ kind: CommandKind.CyclePane, by: -1 },
 		{ kind: CommandKind.Resize, direction: Direction.Left, cells: 3 },
 		{
@@ -708,7 +709,31 @@ test "a server reads an older window's split as one made after its pane, and a w
 	assert !before.ok && before.error == ProtocolError.NewerThanPeer;
 }
 
-test "every message but a split and a look encodes alike in each protocol a server speaks" {
+test "a focus move from a named pane reaches a current server, and a window cannot ask an older server for one" {
+	const plain: Message = { kind: MessageKind.Command,
+		command: { kind: CommandKind.FocusDirection, direction: Direction.Up, from: null } };
+	const older = encode(plain, OLDEST_PROTOCOL);
+	assert older.ok;
+	if (older.ok) {
+		const d = Decoder.create();
+		d.version = OLDEST_PROTOCOL;
+		const back = d.push(older.value);
+		assert back.ok;
+		if (back.ok) {
+			const m = back.value[0];
+			assert m.kind == MessageKind.Command && m.command.kind == CommandKind.FocusDirection;
+			if (m.kind == MessageKind.Command && m.command.kind == CommandKind.FocusDirection) {
+				assert m.command.direction == Direction.Up && m.command.from === null;
+			}
+		}
+	}
+	const named = encode({ kind: MessageKind.Command,
+		command: { kind: CommandKind.FocusDirection, direction: Direction.Up, from: pane(3) } },
+		OLDEST_PROTOCOL);
+	assert !named.ok && named.error == ProtocolError.NewerThanPeer;
+}
+
+test "every message but a split, a look and a focus move encodes alike in each protocol a server speaks" {
 	for (const m of messages()) {
 		if (m.kind == MessageKind.Looked) { continue; }
 		const older = encode(m, OLDEST_PROTOCOL);
@@ -719,7 +744,7 @@ test "every message but a split and a look encodes alike in each protocol a serv
 		}
 	}
 	for (const c of commands()) {
-		if (c.kind == CommandKind.Split) { continue; }
+		if (c.kind == CommandKind.Split || c.kind == CommandKind.FocusDirection) { continue; }
 		const older = encode({ kind: MessageKind.Command, command: c }, OLDEST_PROTOCOL);
 		const newer = encode({ kind: MessageKind.Command, command: c }, PROTOCOL_VERSION);
 		assert older.ok && newer.ok;

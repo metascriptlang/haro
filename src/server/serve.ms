@@ -15,7 +15,7 @@ import {
 	apply,
 	create,
 } from "../workspace/workspace";
-import { SessionSelection, applySelected, selectedSession, selectedTab } from "../workspace/session/selection";
+import { SessionSelection, applySelected, followPane, selectedSession, selectedTab } from "../workspace/session/selection";
 import { PaneContext } from "../workspace/paneContext";
 import {
 	HostLaunch,
@@ -564,6 +564,7 @@ async function closeExited(this s: Server): Promise<void> {
 
 async function run(this s: Server, c: WorkspaceCommand, client: Client | null = null): Promise<void> {
 	if (s.stopping) { return; }
+	client?.selection.followPane(s.workspace, c);
 	const selected = client === null ? s.workspace.activeSession() : client.selection.selectedSession(s.workspace);
 	const cols = client !== null && client.cols > 0 ? client.cols : (selected?.cols ?? s.cols);
 	const rows = client !== null && client.rows > 0 ? client.rows : (selected?.rows ?? s.rows);

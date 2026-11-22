@@ -73,7 +73,7 @@ function focus(w: Workspace, n: int32): void {
 }
 
 function toward(w: Workspace, d: Direction): WorkspaceEvent[] {
-	return must(w, { kind: CommandKind.FocusDirection, direction: d });
+	return must(w, { kind: CommandKind.FocusDirection, direction: d, from: null });
 }
 
 function resize(w: Workspace, d: Direction, cells: int32): WorkspaceEvent[] {
@@ -225,6 +225,20 @@ test "focus by direction in an L-shaped layout picks the touching pane, ties by 
 	assert sides(1) == ((0 as BitSet<Direction>) | Direction.Right);
 	assert sides(2) == (Direction.Left | Direction.Down);
 	assert sides(3) == (Direction.Left | Direction.Up);
+}
+
+test "a focus move from a named pane moves within that pane's tab, even when another tab is active" {
+	const w = opened();
+	split(w, 1, Axis.SideBySide);
+	must(w, { kind: CommandKind.NewTab });
+	assert focused(w) == 3;
+	const moved = must(w, { kind: CommandKind.FocusDirection, direction: Direction.Left, from: pane(2) });
+	assert focused(w) == 1;
+	assert moved.some((e: WorkspaceEvent): boolean => e.kind == EventKind.FocusChanged);
+	assert must(w, { kind: CommandKind.FocusDirection, direction: Direction.Left, from: pane(1) }).length == 0;
+	assert focused(w) == 1;
+	assert refusal(w, { kind: CommandKind.FocusDirection, direction: Direction.Left, from: pane(9) }) ==
+		WorkspaceError.UnknownPane;
 }
 
 test "focus by direction prefers the pane overlapping most along the other axis" {
@@ -507,6 +521,7 @@ test "commands that need a focused pane are refused on an empty workspace" {
 		const up: WorkspaceCommand = {
 			kind: CommandKind.FocusDirection,
 			direction: Direction.Up,
+			from: null,
 		};
 		assert refusal(w, up) == WorkspaceError.EmptyWorkspace;
 	}

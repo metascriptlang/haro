@@ -200,8 +200,16 @@ export function PaneFrame(props: PaneFrameProps): NeonNode {
 			const f = frame();
 			return paneBox(item().rect, f.cols, f.rows, m.cellWidth(), m.rowHeight(), look().gapPixels);
 		};
+		const lastRow = (): boolean => item().rect.y + item().rect.rows == frame().rows;
 		return <View
-			style={{
+			style={lastRow() ? {
+				position: "absolute",
+				left: box().left,
+				top: box().top - headerHeight(),
+				width: box().width,
+				bottom: 0,
+				overflow: "visible",
+			} : {
 				position: "absolute",
 				left: box().left,
 				top: box().top - headerHeight(),

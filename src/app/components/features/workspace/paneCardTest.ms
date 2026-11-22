@@ -231,15 +231,16 @@ function px(v: number | string | null): float64 {
 	throw new Error(`a pane frame box holds ${v ?? "null"}, not pixels`);
 }
 
-function boxesWhere(root: MockNode, pick: (s: Style) => boolean): Box[] {
+function boxesWhere(root: MockNode, pick: (s: Style) => boolean, floor: float64 = 0): Box[] {
 	const out: Box[] = [];
 	const style = root.style;
 	if (style !== null && pick(style)) {
-		out.push({ left: px(style.left), top: px(style.top),
-			width: px(style.width), height: px(style.height) });
+		const top = px(style.top);
+		out.push({ left: px(style.left), top: top, width: px(style.width),
+			height: style.height === null && style.bottom == 0 ? floor - top : px(style.height) });
 	}
 	for (const child of root.children) {
-		for (const box of boxesWhere(child, pick)) { out.push(box); }
+		for (const box of boxesWhere(child, pick, floor)) { out.push(box); }
 	}
 	return out;
 }
@@ -333,7 +334,7 @@ function stripsSitInGaps(splits: Axis[], gapPixels: float64): void {
 		mockHost(), root as unknown as HostNode);
 	try {
 		const cards = boxesWhere(root, (s: Style): boolean =>
-			s.position == "absolute" && s.overflow == "visible");
+			s.position == "absolute" && s.overflow == "visible", 25 * h.metrics.rowHeight());
 		const headers = terminalBodies(root).map((s: Style): float64 => px(s.top));
 		const across = boxesWhere(root, (s: Style): boolean =>
 			s.pointerEvents == "box-only" && s.cursor == "col-resize");
@@ -361,6 +362,28 @@ function stripsSitInGaps(splits: Axis[], gapPixels: float64): void {
 		for (const strip of stacked) {
 			stackedStripSits(strip, cards, headers, titleLine, gapPixels);
 		}
+	} finally { dispose(); }
+}
+
+test "a pane card on the last row reaches the bottom of the pane area, so the pixels left under the grid stay inside it" {
+	const h = mockSurface();
+	const frame: FrameView = { ...h.frame(), look: DEFAULT_FRAME_LOOK,
+		layout: { ...h.frame().layout, cols: 80, rows: 25, divider: { cols: 1, rows: 2 },
+			panes: [
+				{ id: 1 as PaneId, rect: { x: 0, y: 0, cols: 80, rows: 12 } },
+				{ id: 2 as PaneId, rect: { x: 0, y: 14, cols: 80, rows: 11 } },
+			] } };
+	h.frame = accessor((): FrameView => frame);
+	const root = mockNode("root");
+	const dispose = render(element(<PaneFrame haro={h}
+		pane={(at: HostPane): NeonNode => <View style={{ flexGrow: 1 }} />} />),
+		mockHost(), root as unknown as HostNode);
+	try {
+		const cards = stylesIn(root).filter((s: Style): boolean =>
+			s.position == "absolute" && s.overflow == "visible");
+		assert cards.length == 2;
+		assert cards[0].height !== null && cards[0].bottom === null;
+		assert cards[1].height === null && cards[1].bottom == 0;
 	} finally { dispose(); }
 }
 

@@ -1513,7 +1513,10 @@ export function run(this v: WorkspaceView, c: AppCommand): void {
 		AppCommandKind.SelectSession => {
 			const h = v.hostOf(c.session.host);
 			if (h !== null) {
-				v.show(h.id);
+				if (!(h.id == v.shown())) {
+					v.show(h.id);
+					v.redraw();
+				}
 				v.sendTo(h, {
 					kind: CommandKind.SelectSession, session: c.session.session,
 				});

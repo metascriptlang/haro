@@ -586,6 +586,22 @@ async function closeAll(t: TwoHosts): Promise<void> {
 	for (const p of t.paths) { cleanUp(p); }
 }
 
+test "choosing another machine's session in the sidebar draws that machine's panes" {
+	const t = await twoHosts();
+	const v = t.v;
+	const b = t.build;
+	assert await until((): boolean => b.state == LinkState.Connected && b.panes.running.length == 2);
+	v.selectTab({ host: b.id, tab: b.w.tabs[0].id });
+	v.windowAction(Action.SplitRight);
+	assert await until((): boolean => v.layout().panes.length == 3);
+	v.run({ kind: AppCommandKind.SelectSession,
+		session: { host: v.primary().id, session: v.primary().w.sessions[0].id } });
+	assert v.shownHost().id == v.primary().id;
+	assert await until((): boolean => v.layout().panes.length == 2);
+	assert t.notes.fatal == "";
+	await closeAll(t);
+}
+
 test "two servers' tabs list grouped by host, typing reaches its own server, and equal pane ids stay apart" {
 	const t = await twoHosts();
 	const v = t.v;

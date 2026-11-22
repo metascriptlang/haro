@@ -155,17 +155,17 @@ test "a folded machine stays folded in the next sidebar that reads the same stor
 	} finally { second.dispose(); }
 }
 
-test "a machine's computer icon is drawn a size smaller than a session's" {
+test "a machine's computer icon is drawn smaller than a session's avatar" {
 	const r = rig();
 	try {
 		r.setHosts([host(0, "local"), host(7, "build")]);
 		flush();
 		const sizes = glyphSizes(r.root, ICON_MONITOR).map((n: number): string => `${n}`);
-		assert sizes.join(",") == "12,14,12,14", sizes.join(",");
+		assert sizes.join(",") == "12,12" && AVATAR_SIZE > 12, sizes.join(",");
 	} finally { r.dispose(); }
 }
 
-test "each machine heads its Sessions, owns their creation control, and marks sessions with the computer icon" {
+test "each machine heads its Sessions, owns their creation control, and marks sessions with their avatar" {
 	const r = rig();
 	try {
 		let local = host(0, "local");
@@ -179,8 +179,8 @@ test "each machine heads its Sessions, owns their creation control, and marks se
 		assert rows(r.root).length == 6;
 		const session = rows(r.root).filter((row: MockNode): boolean =>
 			mockToString(row).includes(">alpha<"));
-		assert session.length == 1 && mockToString(session[0]).includes(ICON_MONITOR) &&
-			!mockToString(session[0]).includes(">A<"), text;
+		assert session.length == 1 && mockToString(session[0]).includes(">A<") &&
+			!mockToString(session[0]).includes(ICON_MONITOR), text;
 	} finally { r.dispose(); }
 }
 

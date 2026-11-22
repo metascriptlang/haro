@@ -33,6 +33,7 @@ import { Stats, empty } from "./stats";
 import { registerChromeFont } from "./components/ui/chromeText";
 import { CHROME_FONT_FAMILY } from "./theme";
 import { ConfigChange, ConfigOutcome } from "./components/features/terminal/paneModel";
+import { PaneContext, empty } from "../workspace/paneContext";
 import { paneOf } from "./panes";
 import { keyed } from "./components/features/terminal/paneEvents";
 import {
@@ -472,6 +473,42 @@ test "ctrl h and l move between side-by-side panes, and at the window's edge rea
 	one.keyed(ctrlKey("KeyL"));
 	assert await settled(notes);
 	assert await until((): boolean => focusedIs(v, 2));
+	assert notes.fatal == "";
+	await v.detachPanes();
+	fake.close();
+	cleanUp(path);
+}
+
+test "ctrl h reaches Neovim in a pane that runs it, and moves the focus again once it quits" {
+	const path = freshPath();
+	const fake = fakeWithTwoPanes(path);
+	fake.contexts = [{ ...PaneContext.empty(2 as PaneId), foreground: ["/opt/homebrew/bin/nvim", "notes.md"] }];
+	const notes = new Notes();
+	const link = await linked(path);
+	const got = await attach(link, vtBuild(), 80, 24, 5000);
+	assert got.ok;
+	if (!got.ok) { return; }
+	const v = WorkspaceView.open(hostOf(notes), defaults(), "", null, null, null, link, got.value);
+	v.connect();
+	await v.attachTo(link, got.value);
+	assert await until((): boolean => focusedIs(v, 2));
+	const two = v.primary().panes.paneOf(2 as PaneId)?.model ?? null;
+	assert two !== null;
+	if (two === null) { return; }
+	two.keyed(ctrlKey("KeyH"));
+	assert await settled(notes);
+	assert await until((): boolean => seqOf(fake, 2) == 1), `${seqOf(fake, 2)} inputs`;
+	assert focusedIs(v, 2);
+	fake.contexts = [];
+	const c = fake.latest;
+	assert c !== null;
+	if (c === null) { return; }
+	fake.layoutTo(c, []);
+	assert await until((): boolean => v.primary().contexts.length == 0);
+	two.keyed(ctrlKey("KeyH"));
+	assert await settled(notes);
+	assert await until((): boolean => focusedIs(v, 1));
+	assert seqOf(fake, 2) == 1;
 	assert notes.fatal == "";
 	await v.detachPanes();
 	fake.close();

@@ -43,7 +43,7 @@ import {
 	appLabel, firstContext, sessionDetail, sessionLabel, sidebarAgents, tabLabel,
 } from "./navigation";
 import { Alert, alertsOf, visibleText } from "../workspace/attention";
-import { paneLabel, programOf } from "./programs";
+import { paneLabel, programOf, takesPaneKeys } from "./programs";
 import { ProgramState, appOf } from "../vt/programStatus";
 import {
 	CommandKind,
@@ -844,7 +844,10 @@ function markSides(h: LinkedHost): void {
 		const session = h.w.sessionWith(tab.session);
 		if (session === null) { throw new Error("tab has no session"); }
 		for (const pane of tab.root.panes()) {
-			const open = h.w.openSides(tab, pane.id, session.cols, session.rows);
+			const context = h.contexts.find((c: PaneContext): boolean => c.pane == pane.id);
+			const open = context !== null && takesPaneKeys(context.foreground)
+				? 0 as BitSet<Direction>
+				: h.w.openSides(tab, pane.id, session.cols, session.rows);
 			h.panes.paneOf(pane.id)?.model.io.openSides(open);
 		}
 	}
@@ -969,6 +972,7 @@ async function learnCwd(this v: WorkspaceView, id: HostPane): Promise<void> {
 	host.contexts = host.contexts.filter((c: PaneContext): boolean =>
 		c.pane != id.pane);
 	host.contexts.push(watch.value.copied());
+	markSides(host);
 	v.alertAgents(host, before);
 	v.setTabs(v.sidebarHosts());
 	v.redraw();

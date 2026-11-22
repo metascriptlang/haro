@@ -30,6 +30,8 @@ const SHELLS: string[] = [
 	"elvish", "xonsh", "tcsh", "csh", "ksh",
 ];
 
+const PANE_KEY_EDITORS: string[] = ["vi", "vim", "nvim", "view", "vimdiff"];
+
 const INTERPRETERS: string[] = [
 	"node", "bun", "bunx", "deno", "python", "python3", "npx", "pnpm", "yarn",
 	"uv", "uvx", "ruby", "bundle", "env", "sudo", "nice", "time", "nodemon",
@@ -91,6 +93,10 @@ export function programOf(app: string, argv: string[]): Program {
 	return { name: first, shell: false, agent: false };
 }
 
+export function takesPaneKeys(argv: string[]): boolean {
+	return argv.length > 0 && PANE_KEY_EDITORS.includes(base(argv[0]).toLowerCase());
+}
+
 export function paneLabel(program: Program, title: string): string {
 	if (program.agent || program.shell) { return program.name; }
 	if (title.trim() != "") { return title.trim(); }
@@ -122,4 +128,11 @@ test "another program shows its title, else its name, else shell" {
 	assert paneLabel(vim, "  ") == "vim";
 	assert paneLabel(programOf("", []), "") == "shell";
 	assert paneLabel(programOf("", []), "user@host") == "user@host";
+}
+
+test "an editor with windows of its own takes the pane keys by name or path, a shell or another program does not" {
+	assert takesPaneKeys(["nvim"]);
+	assert takesPaneKeys(["/opt/homebrew/bin/nvim", "notes.md"]);
+	assert takesPaneKeys(["vim"]) && takesPaneKeys(["NVIM"]);
+	assert !takesPaneKeys(["-zsh"]) && !takesPaneKeys(["less", "nvim"]) && !takesPaneKeys([]);
 }

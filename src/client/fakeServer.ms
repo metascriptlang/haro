@@ -18,6 +18,7 @@ import {
 import { nativeSnapshot, snapshot, vtBuild } from "../vt/snapshot";
 import { Vt, create, dropReplies, free, resize, write } from "../vt/vt";
 import { PaneId } from "../workspace/tree";
+import { PaneContext } from "../workspace/paneContext";
 import {
 	CommandKind,
 	EventKind,
@@ -52,6 +53,7 @@ export class FakeServer {
 	latest: Connection | null = null;
 	onlySpeaks: uint32 | null = null;
 	busyPanes: PaneId[] = [];
+	contexts: PaneContext[] = [];
 
 	constructor(format: ScreenFormat, w: Workspace) {
 		this.format = format;
@@ -109,7 +111,7 @@ export class FakeServer {
 	layoutTo(c: Connection, screens: Screen[]): void {
 		const layout: Layout = {
 			sessions: this.w.sessions, tabs: this.w.tabs, active: this.w.active,
-			contexts: [],
+			contexts: this.contexts,
 		};
 		for (const m of screenMessages(layout, screens)) { this.send(c, m); }
 	}

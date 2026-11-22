@@ -15,7 +15,11 @@ import {
 	ProgramState,
 } from "../../../../surface/surface";
 import { eventNodes, mockSurface } from "../../../surfaceTestSupport";
-import { StatusBar, TAB_RADIUS, TabBar } from "./chrome";
+import {
+	PANE_MARGIN, StatusBar, TAB_HEIGHT, TAB_PADDING_BOTTOM, TAB_PADDING_TOP, TAB_RADIUS, TABS_TO_PANES,
+	TabBar, TopBar,
+} from "./chrome";
+import { PANE_GAP } from "./paneFrame";
 import { createVoidHostWith } from "../../../../../../neon/src/platform/void/host";
 import { Scene2D } from "../../../../../../void/src/void2d/node";
 import { create } from "../../../../../../void/src/void2d/scene";
@@ -147,7 +151,9 @@ test "chrome uses compact proportional labels and muted selection" {
 		assert all.some((s: Style): boolean =>
 			s.backgroundColor == CHROME_SELECTED && s.borderRadius == TAB_RADIUS &&
 			s.borderWidth == 1 && s.borderColor == CHROME_HAIRLINE &&
-			s.paddingTop == 4 && s.paddingBottom == 4);
+			s.height == TAB_HEIGHT && s.paddingTop == TAB_PADDING_TOP &&
+			s.paddingBottom == TAB_PADDING_BOTTOM);
+		assert TAB_PADDING_BOTTOM < TAB_PADDING_TOP;
 		const text = mockToString(r.root);
 		assert text.includes('numberOfLines="1" ellipsizeMode="tail"');
 	} finally { r.dispose(); }
@@ -216,6 +222,18 @@ test "machine changes refresh bars without terminal ownership or implicit comman
 		assert !text.includes(">remote<");
 		assert r.commands.length == 0;
 	} finally { r.dispose(); }
+}
+
+test "the top bar leaves the pane gap's worth of room below its tabs" {
+	const root = mockNode("root");
+	const dispose = render(element(<TopBar haro={mockSurface()} sidebar={accessor(() => true)} />),
+		mockHost(), root as unknown as HostNode);
+	try {
+		assert TABS_TO_PANES + PANE_GAP == PANE_MARGIN;
+		assert styles(root).some((s: Style): boolean =>
+			s.height == PANE_MARGIN + TAB_HEIGHT + TABS_TO_PANES &&
+			s.paddingTop == PANE_MARGIN && s.paddingBottom == TABS_TO_PANES);
+	} finally { dispose(); }
 }
 
 test "the status bar sets machine, branch and agents apart as the reference does" {

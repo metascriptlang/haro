@@ -82,6 +82,7 @@ function desktopFor(calls: Calls): Desktop {
 				_ => {},
 			}
 		},
+		looking: (on: boolean): void => {},
 	};
 }
 

@@ -2,7 +2,7 @@ import { removeAll } from "std/fs";
 import { join } from "std/fs/path";
 import { tmpDir } from "std/os";
 import { flush } from "../../../neon/src/core/runtime";
-import { neonEvent } from "../../../neon/src/render/event";
+import { NeonEvent, neonEvent } from "../../../neon/src/render/event";
 import {
 	ViewHandle, MeasureRect, MeasureError,
 } from "../../../neon/src/components/primitives";
@@ -34,6 +34,7 @@ import { registerChromeFont } from "./components/ui/chromeText";
 import { CHROME_FONT_FAMILY } from "./theme";
 import { ConfigChange, ConfigOutcome } from "./components/features/terminal/paneModel";
 import { paneOf } from "./panes";
+import { keyed } from "./components/features/terminal/paneEvents";
 import {
 	WindowHost,
 	WorkspaceView,
@@ -427,6 +428,50 @@ test "typing in quick succession reaches the server in the order it was typed" {
 	}
 	assert await until((): boolean => seqOf(fake, 1) == 30), `${seqOf(fake, 1)} inputs`;
 	assert await shows(v, 1, wanted), await screenOf(v, 1);
+	assert notes.fatal == "";
+	await v.detachPanes();
+	fake.close();
+	cleanUp(path);
+}
+
+function ctrlKey(code: string): NeonEvent {
+	const e = neonEvent("keydown");
+	e.code = code;
+	e.mods = 2;
+	return e;
+}
+
+test "ctrl h and l move between side-by-side panes, and at the window's edge reach the program" {
+	const path = freshPath();
+	const fake = fakeWithTwoPanes(path);
+	const notes = new Notes();
+	const link = await linked(path);
+	const got = await attach(link, vtBuild(), 80, 24, 5000);
+	assert got.ok;
+	if (!got.ok) { return; }
+	const v = WorkspaceView.open(hostOf(notes), defaults(), "", null, null, null, link, got.value);
+	v.connect();
+	await v.attachTo(link, got.value);
+	assert await until((): boolean => focusedIs(v, 2));
+	const two = v.primary().panes.paneOf(2 as PaneId)?.model ?? null;
+	assert two !== null;
+	if (two === null) { return; }
+	two.keyed(ctrlKey("KeyL"));
+	assert await settled(notes);
+	assert await until((): boolean => seqOf(fake, 2) == 1), `${seqOf(fake, 2)} inputs`;
+	assert focusedIs(v, 2);
+	two.keyed(ctrlKey("KeyH"));
+	assert await settled(notes);
+	assert await until((): boolean => focusedIs(v, 1));
+	assert seqOf(fake, 2) == 1;
+	const one = v.primary().panes.paneOf(1 as PaneId)?.model ?? null;
+	assert one !== null;
+	if (one === null) { return; }
+	one.keyed(ctrlKey("KeyH"));
+	assert await until((): boolean => seqOf(fake, 1) == 1), `${seqOf(fake, 1)} inputs`;
+	one.keyed(ctrlKey("KeyL"));
+	assert await settled(notes);
+	assert await until((): boolean => focusedIs(v, 2));
 	assert notes.fatal == "";
 	await v.detachPanes();
 	fake.close();

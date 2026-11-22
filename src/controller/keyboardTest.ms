@@ -9,6 +9,7 @@ import { Term, releaseHeldKey, sendKey } from "./term";
 import { Controls, holding } from "./controls";
 import { act, closeKey, closeWindow, keyDown, keyUp } from "./keyboard";
 import { commandOf } from "../command/command";
+import { Direction } from "../workspace/workspace";
 import { Warning } from "../input/paste";
 import {
 	APP_MODS, Action, CLIPBOARD_MODS, Keybind, Screen, actionNamed, actionNames,
@@ -529,5 +530,19 @@ test "the font size and config chords are handed to the window as asks, and a fu
 		assert asks.actions[3] == Action.OpenConfig;
 		assert asks.actions[4] == Action.ReloadConfig;
 		assert sink.sent == "";
+	}).ok;
+}
+
+test "a focus move toward a side with no pane reaches the program, and its release follows it" {
+	assert onTerm("ready", (t: Term, sink: Sink): void => {
+		const c = Controls.open();
+		const clip = boardOf("");
+		c.openSides = (0 as BitSet<Direction>) | Direction.Right;
+		assert !handled(settled(clip, c, t, c.keyDown(t, key("KeyH", CTRL))));
+		assert !c.keyUp(key("KeyH", CTRL));
+		assert clip.actions == "";
+		assert handled(settled(clip, c, t, c.keyDown(t, key("KeyL", CTRL))));
+		assert c.keyUp(key("KeyL", CTRL));
+		assert clip.actions == "FocusPaneRight ", clip.actions;
 	}).ok;
 }

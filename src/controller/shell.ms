@@ -9,6 +9,7 @@ import { reseeded } from "../session/session";
 import { nativeSnapshot, snapshot } from "../vt/snapshot";
 import { Annotation, Decoration, FrameRows, none } from "./rows";
 import { Action } from "../input/bindings";
+import { Direction } from "../workspace/workspace";
 import { Hit, vtOf } from "./controls";
 import { nativeSnapshot, pwd, snapshot, title } from "../vt/vt";
 import { fileUri, isLocalHost } from "../term/pwd";
@@ -157,6 +158,10 @@ export actor Shell {
 	wheel(notches: float64, h: Hit): void { this.io?.wheel(notches, h); }
 	autoscroll(): void { this.io?.autoscroll(); }
 	act(action: Action): void { this.io?.act(action); }
+	openSides(open: BitSet<Direction>): void {
+		const io = this.io;
+		if (io !== null) { io.controls.openSides = open; }
+	}
 	closeKey(): void { this.io?.closeKey(); }
 	closeWindow(): void { this.io?.closeWindow(); }
 	confirmDialog(): void { this.io?.confirmDialog(); }
@@ -380,6 +385,7 @@ export function portOf(shell: Shell): IoPort {
 		wheel: (notches: float64, h: Hit): void => { shell.wheel(notches, h); },
 		autoscroll: (): void => { shell.autoscroll(); },
 		act: (action: Action): void => { shell.act(action); },
+		openSides: (open: BitSet<Direction>): void => { shell.openSides(open); },
 		closeKey: (): void => { shell.closeKey(); },
 		closeWindow: (): void => { shell.closeWindow(); },
 		confirmDialog: (): void => { shell.confirmDialog(); },

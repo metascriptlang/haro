@@ -20,6 +20,7 @@ import {
 	create,
 	focusedPane,
 	layout,
+	openSides,
 	tabWith,
 } from "./workspace";
 
@@ -219,6 +220,11 @@ test "focus by direction in an L-shaped layout picks the touching pane, ties by 
 	assert toward(w, Direction.Right).length == 0;
 	focus(w, 1);
 	assert toward(w, Direction.Up).length == 0;
+	const tab = w.tabs[0];
+	const sides = (n: int32): BitSet<Direction> => w.openSides(tab, pane(n), COLS, ROWS);
+	assert sides(1) == ((0 as BitSet<Direction>) | Direction.Right);
+	assert sides(2) == (Direction.Left | Direction.Down);
+	assert sides(3) == (Direction.Left | Direction.Up);
 }
 
 test "focus by direction prefers the pane overlapping most along the other axis" {

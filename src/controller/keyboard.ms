@@ -1,6 +1,6 @@
 import { KeyEvent, KeyMod } from "../keys/keys";
 import { Action, Keybind, bindFor, resolve } from "../input/bindings";
-import { commandOf } from "../command/command";
+import { AppCommandKind, commandOf } from "../command/command";
 import { clear } from "../input/pointer";
 import { ROWS_PER_NOTCH } from "../input/wheel";
 import {
@@ -40,7 +40,11 @@ export function act(
 	}
 	const vt = t.vtOf();
 	if (vt === null) { return Result.ok(false); }
-	if (commandOf(action) !== null) {
+	const command = commandOf(action);
+	if (command !== null) {
+		if (command.kind == AppCommandKind.FocusDirection && !c.openSides.has(command.direction)) {
+			return Result.ok(false);
+		}
 		c.asks.actions.push(action);
 		return Result.ok(true);
 	}

@@ -9,6 +9,7 @@ import {
 	setScrollback,
 } from "../vt/vt";
 import { Action, Keybind } from "../input/bindings";
+import { Direction } from "../workspace/workspace";
 import { Pending, pendingOf } from "./pending";
 import { KeyEvent, OptionAsAlt, modifierKey } from "../keys/keys";
 import { Link } from "../screen/linksGrid";
@@ -189,6 +190,7 @@ export interface IoPort {
 	wheel: (notches: float64, h: Hit) => void;
 	autoscroll: () => void;
 	act: (action: Action) => void;
+	openSides: (open: BitSet<Direction>) => void;
 	closeKey: () => void;
 	closeWindow: () => void;
 	confirmDialog: () => void;
@@ -527,6 +529,7 @@ export function port(this io: Io): IoPort {
 		wheel: (notches: float64, h: Hit): void => { io.wheel(notches, h); },
 		autoscroll: (): void => { io.autoscroll(); },
 		act: (action: Action): void => { io.act(action); },
+		openSides: (open: BitSet<Direction>): void => { io.controls.openSides = open; },
 		closeKey: (): void => { io.closeKey(); },
 		closeWindow: (): void => { io.closeWindow(); },
 		confirmDialog: (): void => { io.confirmDialog(); },

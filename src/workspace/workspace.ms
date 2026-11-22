@@ -506,6 +506,21 @@ function focusDirection(
 	w.focusIn(tab, target.id);
 }
 
+export function openSides(
+	this w: Workspace,
+	tab: Tab,
+	pane: PaneId,
+	cols: int32,
+	rows: int32,
+): BitSet<Direction> {
+	const placed = tab.root.place(cellRect(0, 0, cols, rows), w.dividerCells);
+	let open = 0 as BitSet<Direction>;
+	for (const d of [Direction.Left, Direction.Right, Direction.Up, Direction.Down]) {
+		if (neighbour(placed, pane, d, w.dividerCells) !== null) { open = open.incl(d); }
+	}
+	return open;
+}
+
 function cyclePane(this w: Workspace, tab: Tab, by: int32): void {
 	const order = tab.root.panes();
 	if (order.length < 2) { return; }

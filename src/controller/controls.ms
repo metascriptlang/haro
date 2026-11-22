@@ -14,6 +14,7 @@ import {
 } from "../vt/vt";
 import { MouseButton } from "./mouseButton";
 import { Term, TermError, fit, vtFailed } from "./term";
+import { Direction } from "../workspace/workspace";
 
 export enum ClipRead {
 	Paste,
@@ -53,6 +54,7 @@ export interface Controls {
 	ended: boolean;
 	asks: Asks;
 	waiting: Vec<ClipRead>;
+	openSides: BitSet<Direction>;
 }
 
 export function open(this typeof Controls): Controls {
@@ -68,6 +70,7 @@ export function open(this typeof Controls): Controls {
 		ended: false,
 		asks: Asks.none(),
 		waiting: [],
+		openSides: Direction.Left | Direction.Right | Direction.Up | Direction.Down,
 	};
 }
 

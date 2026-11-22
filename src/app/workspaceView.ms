@@ -61,6 +61,7 @@ import {
 	create,
 	focusedPane,
 	layout,
+	openSides,
 	sessionWith,
 	sessionTabs,
 	tabWith,
@@ -838,6 +839,17 @@ async function run(this v: WorkspaceView, h: LinkedHost, c: WorkspaceCommand): P
 	await v.applyEvents(h, applied.value);
 }
 
+function markSides(h: LinkedHost): void {
+	for (const tab of h.w.tabs) {
+		const session = h.w.sessionWith(tab.session);
+		if (session === null) { throw new Error("tab has no session"); }
+		for (const pane of tab.root.panes()) {
+			const open = h.w.openSides(tab, pane.id, session.cols, session.rows);
+			h.panes.paneOf(pane.id)?.model.io.openSides(open);
+		}
+	}
+}
+
 function refitPanes(this v: WorkspaceView): void {
 	v.refitAll = false;
 	for (const h of v.hosts) {
@@ -873,6 +885,7 @@ async function applyEvents(
 		}
 	}
 	if (v.refitAll) { v.refitPanes(); }
+	markSides(h);
 	v.follow(h);
 	v.redraw();
 	const first = h.panes.running.length > 0 ? h.panes.running[0] : null;
@@ -1913,6 +1926,7 @@ async function receive(this v: WorkspaceView, h: LinkedHost, m: Message): Promis
 		if (layout !== null) {
 			const before = h.contexts;
 			adopt(h, layout);
+			markSides(h);
 			v.alertAgents(h, before);
 			v.markLooked();
 		}

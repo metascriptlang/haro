@@ -16,7 +16,7 @@ import {
 } from "../../../../surface/surface";
 import { eventNodes, mockSurface } from "../../../surfaceTestSupport";
 import {
-	EDGE, PANE_MARGIN, StatusBar, TAB_HEIGHT, TAB_PADDING_BOTTOM, TAB_PADDING_TOP, TAB_RADIUS, TABS_TO_PANES,
+	EDGE, ICON_GLYPH_RISE, PANE_MARGIN, StatusBar, TAB_HEIGHT, TAB_PADDING_BOTTOM, TAB_PADDING_TOP, TAB_RADIUS, TABS_TO_PANES,
 	TabBar, TopBar,
 } from "./chrome";
 import { PANE_GAP } from "./paneFrame";
@@ -153,7 +153,7 @@ test "chrome uses compact proportional labels and muted selection" {
 			s.borderWidth == 1 && s.borderColor == CHROME_HAIRLINE &&
 			s.height == TAB_HEIGHT && s.paddingTop == TAB_PADDING_TOP &&
 			s.paddingBottom == TAB_PADDING_BOTTOM);
-		assert TAB_PADDING_BOTTOM < TAB_PADDING_TOP;
+		assert TAB_PADDING_TOP - TAB_PADDING_BOTTOM == 2 * ICON_GLYPH_RISE && TAB_HEIGHT == 28;
 		const text = mockToString(r.root);
 		assert text.includes('numberOfLines="1" ellipsizeMode="tail"');
 	} finally { r.dispose(); }
@@ -226,12 +226,12 @@ test "machine changes refresh bars without terminal ownership or implicit comman
 	} finally { r.dispose(); }
 }
 
-test "the top bar leaves the pane gap's worth of room below its tabs" {
+test "the top bar leaves more room below its tabs than above them" {
 	const root = mockNode("root");
 	const dispose = render(element(<TopBar haro={mockSurface()} sidebar={accessor(() => true)} />),
 		mockHost(), root as unknown as HostNode);
 	try {
-		assert TABS_TO_PANES + PANE_GAP == PANE_MARGIN;
+		assert TABS_TO_PANES + PANE_GAP > PANE_MARGIN;
 		assert styles(root).some((s: Style): boolean =>
 			s.height == PANE_MARGIN + TAB_HEIGHT + TABS_TO_PANES &&
 			s.paddingTop == PANE_MARGIN && s.paddingBottom == TABS_TO_PANES);

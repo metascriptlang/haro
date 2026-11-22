@@ -19,11 +19,13 @@ import {
 
 export const EDGE: float64 = 14;
 export const PANE_MARGIN: float64 = 6;
-export const TAB_PADDING_TOP: float64 = 4;
-export const TAB_PADDING_BOTTOM: float64 = 3;
-export const TAB_HEIGHT: float64 = 20 + TAB_PADDING_TOP + TAB_PADDING_BOTTOM;
+const TAB_PADDING: float64 = 4;
+export const ICON_GLYPH_RISE: float64 = 1;
+export const TAB_PADDING_TOP: float64 = TAB_PADDING + ICON_GLYPH_RISE;
+export const TAB_PADDING_BOTTOM: float64 = TAB_PADDING - ICON_GLYPH_RISE;
+export const TAB_HEIGHT: float64 = 20 + 2 * TAB_PADDING;
 export const TAB_RADIUS: float64 = 7;
-export const TABS_TO_PANES: float64 = 4;
+export const TABS_TO_PANES: float64 = 8;
 const TOP_BAR_HEIGHT: float64 = PANE_MARGIN + TAB_HEIGHT + TABS_TO_PANES;
 const ICON_COLUMN: float64 = 16;
 const ICON_GAP: float64 = 8;
@@ -194,7 +196,7 @@ export function TabBar(props: { haro: HaroSurface }): NeonNode {
 			flexDirection: "row", alignItems: "center", flexShrink: 0,
 			height: TAB_HEIGHT, maxWidth: 200, marginRight: 2,
 			paddingTop: TAB_PADDING_TOP, paddingBottom: TAB_PADDING_BOTTOM,
-			paddingLeft: 8 + TAB_PADDING_TOP, paddingRight: (item().active ? 2 : 10) + TAB_PADDING_TOP,
+			paddingLeft: 8 + TAB_PADDING, paddingRight: (item().active ? 2 : 10) + TAB_PADDING,
 			borderRadius: TAB_RADIUS, borderWidth: 1, borderColor: CHROME_HAIRLINE,
 			backgroundColor: item().active ? CHROME_SELECTED : h.theme().background,
 		}}

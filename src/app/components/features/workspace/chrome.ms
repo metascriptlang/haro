@@ -19,7 +19,7 @@ import {
 
 export const EDGE: float64 = 14;
 export const PANE_MARGIN: float64 = 6;
-const TAB_PADDING: float64 = 4;
+const TAB_PADDING: float64 = 3;
 export const ICON_GLYPH_RISE: float64 = 1;
 export const TAB_PADDING_TOP: float64 = TAB_PADDING + ICON_GLYPH_RISE;
 export const TAB_PADDING_BOTTOM: float64 = TAB_PADDING - ICON_GLYPH_RISE;
@@ -196,7 +196,7 @@ export function TabBar(props: { haro: HaroSurface }): NeonNode {
 			flexDirection: "row", alignItems: "center", flexShrink: 0,
 			height: TAB_HEIGHT, maxWidth: 200, marginRight: 2,
 			paddingTop: TAB_PADDING_TOP, paddingBottom: TAB_PADDING_BOTTOM,
-			paddingLeft: 8 + TAB_PADDING, paddingRight: (item().active ? 2 : 10) + TAB_PADDING,
+			paddingLeft: 12, paddingRight: item().active ? 6 : 14,
 			borderRadius: TAB_RADIUS, borderWidth: 1, borderColor: CHROME_HAIRLINE,
 			backgroundColor: item().active ? CHROME_SELECTED : h.theme().background,
 		}}
@@ -333,7 +333,8 @@ export function StatusBar(props: { haro: HaroSurface; sidebar: Accessor<boolean>
 	const line = (): StatusLine => statusOf(h.hosts());
 	return <View style={{
 		height: 28, flexShrink: 0, flexDirection: "row", alignItems: "center",
-		paddingRight: 12, overflow: "hidden", backgroundColor: h.theme().background,
+		paddingTop: ICON_GLYPH_RISE, paddingRight: 12, overflow: "hidden",
+		backgroundColor: h.theme().background,
 	}}>
 		<View style={{ flexDirection: "row", alignItems: "center", flexShrink: 0,
 			paddingLeft: EDGE,

@@ -153,7 +153,7 @@ test "chrome uses compact proportional labels and muted selection" {
 			s.borderWidth == 1 && s.borderColor == CHROME_HAIRLINE &&
 			s.height == TAB_HEIGHT && s.paddingTop == TAB_PADDING_TOP &&
 			s.paddingBottom == TAB_PADDING_BOTTOM);
-		assert TAB_PADDING_TOP - TAB_PADDING_BOTTOM == 2 * ICON_GLYPH_RISE && TAB_HEIGHT == 28;
+		assert TAB_PADDING_TOP - TAB_PADDING_BOTTOM == 2 * ICON_GLYPH_RISE && TAB_HEIGHT == 26;
 		const text = mockToString(r.root);
 		assert text.includes('numberOfLines="1" ellipsizeMode="tail"');
 	} finally { r.dispose(); }
@@ -242,7 +242,8 @@ test "the status bar sets machine, branch and agents apart as the reference does
 	const r = rig();
 	try {
 		const all = styles(r.root);
-		assert all.some((s: Style): boolean => s.height == 28 && s.flexDirection == "row");
+		assert all.some((s: Style): boolean => s.height == 28 && s.flexDirection == "row" &&
+			s.paddingTop == ICON_GLYPH_RISE);
 		assert all.some((s: Style): boolean => s.width == 6 && s.height == 6 &&
 			s.borderRadius == 3 && s.backgroundColor == CHROME_IDLE);
 		assert all.filter((s: Style): boolean => s.marginRight == 16).length == 2;

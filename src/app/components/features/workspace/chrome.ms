@@ -17,7 +17,7 @@ import {
 	SIDEBAR_RAIL_WIDTH, sidebarPixels, sidebarRailed,
 } from "../../../../surface/surface";
 
-const EDGE: float64 = 14;
+export const EDGE: float64 = 14;
 export const PANE_MARGIN: float64 = 6;
 export const TAB_PADDING_TOP: float64 = 4;
 export const TAB_PADDING_BOTTOM: float64 = 3;
@@ -144,8 +144,46 @@ function renaming(h: HaroSurface, at: HostTab): boolean {
 	return editing !== null && editing.host == at.host && editing.tab == at.tab;
 }
 
+const DOUBLE_CLICK_MS: float64 = 400;
+const DOUBLE_CLICK_SLOP: float64 = 4;
+
+interface StripPress {
+	down: (e: NeonEvent) => void;
+	up: (e: NeonEvent) => void;
+}
+
+function stripPress(h: HaroSurface): StripPress {
+	let lastAt: float64 = -DOUBLE_CLICK_MS - 1;
+	let lastX: float64 = 0;
+	let lastY: float64 = 0;
+	let second = false;
+	return {
+		down: (e: NeonEvent): void => {
+			if (e.button != 1) { return; }
+			const now = Date.now();
+			second = now - lastAt >= 0 && now - lastAt <= DOUBLE_CLICK_MS &&
+				Math.abs(e.x - lastX) <= DOUBLE_CLICK_SLOP && Math.abs(e.y - lastY) <= DOUBLE_CLICK_SLOP;
+			lastX = e.x;
+			lastY = e.y;
+			if (second) {
+				lastAt = -DOUBLE_CLICK_MS - 1;
+				return;
+			}
+			lastAt = now;
+			h.run({ kind: AppCommandKind.StartWindowDrag });
+		},
+		up: (e: NeonEvent): void => {
+			if (!second) { return; }
+			second = false;
+			if (Math.abs(e.x - lastX) > DOUBLE_CLICK_SLOP || Math.abs(e.y - lastY) > DOUBLE_CLICK_SLOP) { return; }
+			h.run({ kind: AppCommandKind.TitleBarDoubleClick });
+		},
+	};
+}
+
 export function TabBar(props: { haro: HaroSurface }): NeonNode {
 	const h = props.haro;
+	const strip = stripPress(h);
 	let previous: HostTab | null = null;
 	let clickedAt: float64 = 0;
 	const close = (t: TabItem): void => {
@@ -167,7 +205,7 @@ export function TabBar(props: { haro: HaroSurface }): NeonNode {
 					const now = Date.now();
 					const last = previous;
 					if (last !== null && last.host == at.host && last.tab == at.tab &&
-						now - clickedAt >= 0 && now - clickedAt <= 400) {
+						now - clickedAt >= 0 && now - clickedAt <= DOUBLE_CLICK_MS) {
 						previous = null;
 						h.run({ kind: AppCommandKind.BeginTabRename, tab: at });
 					} else { previous = at; clickedAt = now; }
@@ -219,7 +257,8 @@ export function TabBar(props: { haro: HaroSurface }): NeonNode {
 				{tab}
 			</ForKeyedBy>
 		</View>
-		<View style={{ flexGrow: 1 }} />
+		<View style={{ flexGrow: 1, alignSelf: "stretch" }}
+			onPointerDown={strip.down} onPointerUp={strip.up} />
 		<Show when={h.hosts().some((host: SidebarHost): boolean =>
 			host.shown && host.live)}>
 			<View style={{ width: 24, height: 24, flexShrink: 0,
@@ -236,25 +275,34 @@ export function TabBar(props: { haro: HaroSurface }): NeonNode {
 	</View>;
 }
 
+const TOGGLE_WIDTH: float64 = 24;
+
 export function TopBar(props: { haro: HaroSurface; sidebar: Accessor<boolean> }): NeonNode {
 	const h = props.haro;
+	const lead = (): float64 => h.titleBar().leading + EDGE;
+	const strip = stripPress(h);
 	return <View style={{ flexDirection: "row", alignItems: "center",
-		height: TOP_BAR_HEIGHT, paddingTop: PANE_MARGIN, paddingBottom: TABS_TO_PANES,
-		flexShrink: 0, backgroundColor: h.theme().background }}>
+		height: Math.max(TOP_BAR_HEIGHT, h.titleBar().height), paddingTop: PANE_MARGIN,
+		paddingBottom: TABS_TO_PANES, flexShrink: 0, backgroundColor: h.theme().background }}>
 		<View style={{ flexDirection: "row", alignItems: "center", flexShrink: 0,
-			paddingLeft: EDGE, paddingRight: 8,
-			width: props.sidebar() ? sidebarPixels(h.sidebarCols(), h.metrics.cellWidth())
-				: SIDEBAR_RAIL_WIDTH }}>
-			<Show when={props.sidebar() && !sidebarRailed(h.sidebarCols(), h.metrics.cellWidth())}>
-				<View style={{ width: ICON_COLUMN, marginRight: ICON_GAP, flexShrink: 0,
-					alignItems: "center" }}>
-					<ChromeText text="◈" color={CHROME_FOREGROUND} />
-				</View>
-				<View style={{ flexGrow: 1, minWidth: 0 }}>
-					<ChromeText text="Haro" color={CHROME_FOREGROUND} />
-				</View>
-			</Show>
-			<View style={{ width: 24, height: 24, alignItems: "center",
+			alignSelf: "stretch", paddingLeft: lead(), paddingRight: 8,
+			width: Math.max(
+				props.sidebar() ? sidebarPixels(h.sidebarCols(), h.metrics.cellWidth()) : SIDEBAR_RAIL_WIDTH,
+				lead() + TOGGLE_WIDTH + 8,
+			) }}>
+			<View style={{ flexDirection: "row", alignItems: "center", alignSelf: "stretch",
+				flexGrow: 1, minWidth: 0 }} onPointerDown={strip.down} onPointerUp={strip.up}>
+				<Show when={props.sidebar() && !sidebarRailed(h.sidebarCols(), h.metrics.cellWidth())}>
+					<View style={{ width: ICON_COLUMN, marginRight: ICON_GAP, flexShrink: 0,
+						alignItems: "center" }}>
+						<ChromeText text="◈" color={CHROME_FOREGROUND} />
+					</View>
+					<View style={{ flexGrow: 1, minWidth: 0 }}>
+						<ChromeText text="Haro" color={CHROME_FOREGROUND} />
+					</View>
+				</Show>
+			</View>
+			<View style={{ width: TOGGLE_WIDTH, height: 24, alignItems: "center",
 				justifyContent: "center", flexShrink: 0 }}
 				onPointerDown={(e: NeonEvent): void => {
 					if (e.button == 1) { h.run({ kind: AppCommandKind.ToggleSidebar }); }

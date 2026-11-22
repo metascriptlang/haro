@@ -12,11 +12,11 @@ import {
 import {
 	AppCommand, AppCommandKind, HaroSurface, HostId, TabRenameView, SidebarAgent, SidebarHost,
 	SidebarTab, TabId, CARD_RADIUS, CHROME_ALERT, CHROME_DONE, CHROME_IDLE, CHROME_HAIRLINE, CHROME_SELECTED, ProgramNeed, SPINNER_FRAMES, StateMark,
-	ProgramState,
+	ProgramState, TitleStrip,
 } from "../../../../surface/surface";
 import { eventNodes, mockSurface } from "../../../surfaceTestSupport";
 import {
-	PANE_MARGIN, StatusBar, TAB_HEIGHT, TAB_PADDING_BOTTOM, TAB_PADDING_TOP, TAB_RADIUS, TABS_TO_PANES,
+	EDGE, PANE_MARGIN, StatusBar, TAB_HEIGHT, TAB_PADDING_BOTTOM, TAB_PADDING_TOP, TAB_RADIUS, TABS_TO_PANES,
 	TabBar, TopBar,
 } from "./chrome";
 import { PANE_GAP } from "./paneFrame";
@@ -175,11 +175,11 @@ test "tab bar runs typed select, close and create commands on its machine" {
 	const r = rig();
 	try {
 		const buttons = eventNodes(r.root, "onPointerDown");
-		assert buttons.length == 5;
+		assert buttons.length == 6;
 		press(buttons[2], 1);
 		press(buttons[0], 3);
 		press(buttons[2], 3);
-		press(buttons[3], 1);
+		press(buttons[4], 1);
 		assert r.commands.length == 4;
 		const selected = r.commands[0];
 		assert selected.kind == AppCommandKind.SelectTab;
@@ -204,8 +204,10 @@ test "tab bar runs typed select, close and create commands on its machine" {
 		}
 		for (const button of buttons) { press(button, 2); }
 		assert r.commands.length == 4;
-		press(buttons[4], 1);
+		press(buttons[5], 1);
 		assert r.commands[4].kind == AppCommandKind.OpenConfig;
+		press(buttons[3], 1);
+		assert r.commands[5].kind == AppCommandKind.StartWindowDrag;
 	} finally { r.dispose(); }
 }
 
@@ -267,6 +269,63 @@ test "the bars lay out on a Void host, whose paragraphs hold one font size each"
 	try {
 		vh.layout(900.0 as float32, 60.0 as float32);
 	} finally { dispose(); }
+}
+
+test "the top bar keeps the traffic lights clear and drags the window only from its bare strip" {
+	const base = mockSurface();
+	const commands: AppCommand[] = [];
+	const haro: HaroSurface = { ...base,
+		hosts: accessor((): SidebarHost[] => [machine(7, true)]),
+		titleBar: accessor((): TitleStrip => ({ height: 60, leading: 69 })),
+		run: (c: AppCommand): void => { commands.push(c); } };
+	const root = mockNode("root");
+	const dispose = render(element(<TopBar haro={haro} sidebar={accessor((): boolean => true)} />),
+		mockHost(), root as unknown as HostNode);
+	try {
+		const all = styles(root);
+		assert all.some((s: Style): boolean => s.height == 60 && s.flexDirection == "row");
+		assert all.some((s: Style): boolean => s.paddingLeft == 69 + EDGE);
+		const pressable = eventNodes(root, "onPointerDown");
+		const drags = pressable.filter((n: MockNode): boolean => {
+			const before = commands.length;
+			const e = neonEvent("pointerdown");
+			e.button = 1;
+			fireEventWith(n, "onPointerDown", e);
+			const dragged = commands.length > before &&
+				commands[commands.length - 1].kind == AppCommandKind.StartWindowDrag;
+			return dragged;
+		});
+		assert drags.length == 2, `${drags.length} of ${pressable.length}`;
+		assert commands.some((c: AppCommand): boolean => c.kind == AppCommandKind.ToggleSidebar);
+		assert commands.some((c: AppCommand): boolean => c.kind == AppCommandKind.SelectTab);
+		assert commands.filter((c: AppCommand): boolean =>
+			c.kind == AppCommandKind.StartWindowDrag).length == 2;
+	} finally { dispose(); }
+}
+
+test "a double-click on the bare strip asks the window for its title bar action on the release" {
+	const r = rig();
+	try {
+		const spacer = eventNodes(r.root, "onPointerUp");
+		assert spacer.length == 1, `${spacer.length}`;
+		const fire = (name: string, x: number): void => {
+			const e = neonEvent(name == "onPointerDown" ? "pointerdown" : "pointerup");
+			e.button = 1;
+			e.x = x;
+			fireEventWith(spacer[0], name, e);
+		};
+		fire("onPointerDown", 10);
+		fire("onPointerUp", 10);
+		fire("onPointerDown", 11);
+		assert r.commands.map((c: AppCommand): string => c.kind.toString()).join(",") == "StartWindowDrag";
+		fire("onPointerUp", 11);
+		assert r.commands.length == 2 && r.commands[1].kind == AppCommandKind.TitleBarDoubleClick;
+		fire("onPointerDown", 10);
+		fire("onPointerDown", 10);
+		fire("onPointerUp", 40);
+		assert r.commands.length == 3 && r.commands[2].kind == AppCommandKind.StartWindowDrag,
+			r.commands.map((c: AppCommand): string => c.kind.toString()).join(",");
+	} finally { r.dispose(); }
 }
 
 test "status counts use singular only for one item" {
@@ -386,7 +445,7 @@ test "close and new tab controls have full height hit targets" {
 	const r = rig();
 	try {
 		const buttons = eventNodes(r.root, "onPointerDown");
-		for (const at of [1, 3]) {
+		for (const at of [1, 4]) {
 			const style = buttons[at].style;
 			assert style !== null;
 			if (style === null) { continue; }
@@ -404,16 +463,19 @@ test "empty and refused machines do not expose fake tabs or live controls" {
 	try {
 		r.setHosts([]);
 		flush();
-		assert eventNodes(r.root, "onPointerDown").length == 1;
+		assert eventNodes(r.root, "onPointerDown").length == 2;
 		let refused = machine(7, true);
 		refused.live = false;
 		refused.state = "refused";
 		refused.reason = "authentication failed";
 		r.setHosts([refused]);
 		flush();
-		assert eventNodes(r.root, "onPointerDown").length == 1;
+		const pressable = eventNodes(r.root, "onPointerDown");
+		assert pressable.length == 2;
 		assert mockToString(r.root).includes("authentication failed");
 		assert r.commands.length == 0;
+		press(pressable[0], 1);
+		assert r.commands.length == 1 && r.commands[0].kind == AppCommandKind.StartWindowDrag;
 	} finally { r.dispose(); }
 }
 

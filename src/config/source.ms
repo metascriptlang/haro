@@ -14,10 +14,10 @@ import {
 	realpath,
 	remove,
 	removeAll,
-	rename,
 	writeFile,
 } from "std/fs";
 import { dirname, isAbsolute, relative, resolve } from "std/fs/path";
+import { packagesBeside, writeAtomically } from "./packages";
 import { Config, DividerStyle, PaneCwd, SidebarSide, defaults, parse } from "./config";
 import { Predicting } from "../controller/predict";
 import { Action } from "../input/bindings";
@@ -73,11 +73,6 @@ export function cacheDir(): string {
 	}
 }
 
-function packagesOf(api: string): string {
-	return `const config = { deps: { "haro": ${JSON.stringify(`file:${api}`)} } };\n` +
-		"export default config;\n";
-}
-
 interface Evaluated {
 	json: string;
 	hooks: Hooks | null;
@@ -109,28 +104,12 @@ function runnerOf(importPath: string): string {
 		"}\n";
 }
 
-function writeAtomically(path: string, content: string): Result<void, string> {
-	const temp = `${path}.${Date.now()}.${performance.now()}.tmp`;
-	if (!writeFile(temp, content).ok) { return Result.err(`cannot write ${path}`); }
-	if (!rename(temp, path).ok) {
-		const _abandoned = remove(temp);
-		return Result.err(`cannot write ${path}`);
-	}
-	return Result.ok(null);
-}
-
-function buildBeside(path: string, api: string): Result<void, string> {
-	const beside = `${dirname(path)}/build.ms`;
-	if (!exists(beside)) { try writeAtomically(beside, packagesOf(api)); }
-	return Result.ok(null);
-}
-
 function evaluate(path: string, dir: string, api: string, metascript: string): Result<Evaluated, string> {
 	const target = relative(dir, path);
 	const importPath = target.startsWith(".") || isAbsolute(target) ? target : `./${target}`;
 	const runner = runnerOf(importPath);
 	try writeAtomically(`${dir}/evaluate.ms`, runner);
-	try buildBeside(path, api);
+	try packagesBeside(path, api);
 	const made = createInterpreter(metascript, [dirname(api)]);
 	if (!made.ok) {
 		return Result.err(`running config.ms needs MetaScript's std: ${made.error}`);
@@ -270,7 +249,7 @@ export function checkConfig(
 }
 
 export function load(path: string, api: string, metascript: string): Result<Loaded, string> {
-	if (exists(path)) { try buildBeside(path, api); }
+	if (exists(path)) { try packagesBeside(path, api); }
 	const stamp = try configStamp(path, api);
 	if (stamp == "") { return Result.ok(Loaded.empty()); }
 	const dir = cacheDir();

@@ -7,7 +7,7 @@ const GIT_OUTPUT_BYTES: int32 = 32768;
 
 struct GitOutput {
 	text: string;
-	code: int32;
+	code: int64;
 	error: string;
 }
 

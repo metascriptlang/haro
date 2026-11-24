@@ -39,7 +39,7 @@ import {
 	evalModule,
 	selectRoutine,
 	unboxBool,
-} from "../../../../.metascript/src/embed/index";
+} from "../../../recompiler/src/embed/index";
 
 export interface Loaded {
 	config: Config;

@@ -20,7 +20,7 @@ import {
 	unboxBool,
 	unboxString,
 	unboxValue,
-} from "../../../../.metascript/src/embed/index";
+} from "../../../recompiler/src/embed/index";
 
 export interface Hooks {
 	interp: Interpreter;

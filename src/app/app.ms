@@ -13,7 +13,8 @@ import { PasteDialog } from "./components/features/paste/pasteDialog";
 import { cancelDialog, confirmDialog } from "./components/features/terminal/paneEvents";
 import { TerminalPane } from "./components/features/terminal/terminalPane";
 import { PaneFrame } from "./components/features/workspace/paneFrame";
-import { PANE_MARGIN, StatusBar, TopBar } from "./components/features/workspace/chrome";
+import { Brand, PANE_MARGIN, StatusBar, TopBar } from "./components/features/workspace/chrome";
+import { Overridable, UserViews } from "./userViews";
 import { paneHeaderRows } from "../surface/frame";
 import { Sidebar, SidebarDrag, SidebarEdge } from "./components/features/sidebar/sidebar";
 import { ConfirmClose } from "./components/features/confirm/confirmClose";
@@ -72,7 +73,7 @@ function HostFrame(props: { view: WorkspaceView }): NeonNode {
 	/>;
 }
 
-export function App(v: WorkspaceView): NeonNode {
+export function App(v: WorkspaceView, views: UserViews | null = null): NeonNode {
 	const h = v.surface();
 	v.connect();
 	createEffect(
@@ -90,7 +91,8 @@ export function App(v: WorkspaceView): NeonNode {
 		flexDirection: "column" }}>
 		<View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, flexDirection: "column" }}
 			onPointerUp={(e: NeonEvent): void => { v.giveKeyboardToPane(); }}>
-			<TopBar haro={h} sidebar={v.sidebarShown()} />
+			<TopBar haro={h} sidebar={v.sidebarShown()} brand={(): NeonNode =>
+				<Overridable views={views} name="brand" fallback={(): NeonNode => <Brand />} />} />
 			<View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0,
 				flexDirection: "row" }}
 				onPointerMove={(e: NeonEvent): void => { drag.dragged(h, v.chrome().sidebarLeft, e); }}

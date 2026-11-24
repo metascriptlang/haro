@@ -279,8 +279,25 @@ export function TabBar(props: { haro: HaroSurface }): NeonNode {
 
 const TOGGLE_WIDTH: float64 = 24;
 
-export function TopBar(props: { haro: HaroSurface; sidebar: Accessor<boolean> }): NeonNode {
+export function Brand(): NeonNode {
+	return <View style={{ flexDirection: "row", alignItems: "center", flexGrow: 1, minWidth: 0 }}>
+		<View style={{ width: ICON_COLUMN, marginRight: ICON_GAP, flexShrink: 0,
+			alignItems: "center" }}>
+			<ChromeText text="◈" color={CHROME_FOREGROUND} />
+		</View>
+		<View style={{ flexGrow: 1, minWidth: 0 }}>
+			<ChromeText text="Haro" color={CHROME_FOREGROUND} />
+		</View>
+	</View>;
+}
+
+export function TopBar(props: {
+	haro: HaroSurface;
+	sidebar: Accessor<boolean>;
+	brand?: (() => NeonNode) | null;
+}): NeonNode {
 	const h = props.haro;
+	const brand = props.brand ?? ((): NeonNode => <Brand />);
 	const lead = (): float64 => h.titleBar().leading + EDGE;
 	const strip = stripPress(h);
 	return <View style={{ flexDirection: "row", alignItems: "center",
@@ -295,13 +312,7 @@ export function TopBar(props: { haro: HaroSurface; sidebar: Accessor<boolean> })
 			<View style={{ flexDirection: "row", alignItems: "center", alignSelf: "stretch",
 				flexGrow: 1, minWidth: 0 }} onPointerDown={strip.down} onPointerUp={strip.up}>
 				<Show when={props.sidebar() && !sidebarRailed(h.sidebarCols(), h.metrics.cellWidth())}>
-					<View style={{ width: ICON_COLUMN, marginRight: ICON_GAP, flexShrink: 0,
-						alignItems: "center" }}>
-						<ChromeText text="◈" color={CHROME_FOREGROUND} />
-					</View>
-					<View style={{ flexGrow: 1, minWidth: 0 }}>
-						<ChromeText text="Haro" color={CHROME_FOREGROUND} />
-					</View>
+					{brand()}
 				</Show>
 			</View>
 			<View style={{ width: TOGGLE_WIDTH, height: 24, alignItems: "center",

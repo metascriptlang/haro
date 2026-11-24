@@ -39,6 +39,7 @@ import { appendFile, ensureDir, exists, fileSize, readFile, removeAll, rename, w
 import { dirname } from "std/fs/path";
 import { homeDir } from "std/os";
 import { App } from "./app";
+import { UserViews, reload } from "./userViews";
 import { Pace, Slot } from "./pace";
 import { Stats, empty, mark, noteWake } from "./stats";
 import { logStatsEverySecond } from "./statsLog";
@@ -65,7 +66,10 @@ import {
 	prompted,
 } from "../config/hooks";
 import {
+	API,
 	ConfigWatch,
+	METASCRIPT,
+	NEON,
 	check,
 	forFile,
 	readConfig,
@@ -186,6 +190,12 @@ const pace = Pace.start();
 let waiting: Vec<() => void> = [];
 const stats = Stats.empty();
 const config = ConfigWatch.forFile(flagValue("--config") ?? configPath());
+const views = new UserViews({
+	file: `${dirname(config.file)}/views.ms`,
+	api: API,
+	neon: NEON,
+	metascript: METASCRIPT,
+});
 
 const ATTACH_TIMEOUT_MS: int32 = 5000;
 const HELLO_COLS: int32 = 80;
@@ -417,14 +427,28 @@ async function openWindow(
 				});
 			},
 			onConfig: (handler: (change: ConfigChange) => void): void => {
-				if (config.error != "") {
+				const viewsRefused = (error: string): void => {
+					note(`views.ms: ${error}`);
+					handler({ outcome: ConfigOutcome.Refused, error: `views.ms: ${error}` });
+				};
+				const reloadViews = (): Result<void, string> => {
+					const reloaded = views.reload();
+					if (reloaded.ok && views.names().length > 0) { note(`views.ms shows ${views.names().join(", ")}`); }
+					return reloaded;
+				};
+				views.onError = viewsRefused;
+				const firstViews = reloadViews();
+				if (config.error != "" || !firstViews.ok) {
 					const error = config.error;
 					onSettled((): Cleanup | null => {
-						handler({ outcome: ConfigOutcome.Refused, error: error });
+						if (error != "") { handler({ outcome: ConfigOutcome.Refused, error: error }); }
+						if (!firstViews.ok) { viewsRefused(firstViews.error); }
 						return null;
 					});
 				}
 				const apply = (c: Config | null, error: string): void => {
+					const reloaded = reloadViews();
+					if (!reloaded.ok) { viewsRefused(reloaded.error); }
 					if (c === null) {
 						handler({ outcome: ConfigOutcome.Refused, error: error });
 						return;
@@ -488,7 +512,7 @@ async function openWindow(
 	if (!listening.ok) { fail(listening.error); }
 	control = listening.value;
 	try {
-		return runWindow(opts, (): NeonNode => App(view));
+		return runWindow(opts, (): NeonNode => App(view, views));
 	} finally {
 		const active = control;
 		control = null;

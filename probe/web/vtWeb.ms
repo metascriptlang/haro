@@ -1,4 +1,4 @@
-// Haro's Vt on the wasm libghostty-vt of scripts/buildVtWasm.sh, run under node:
+// Haro's Vt on the wasm libghostty-vt of build.ms vtWasm, run under node:
 //   msc build probe/web/vtWeb.ms --os=emcc --output=<dir>/vtWeb.js
 import { free } from "../../src/vt/vt";
 import { HelloError, firstRowText, writeHello } from "./vtWebCheck";

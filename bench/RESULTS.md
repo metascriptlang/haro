@@ -1,8 +1,8 @@
 # Server path: in-process vs client/server
 
-`sh scripts/benchServerPath.sh [--reps N] [--flood-mb M] [--no-attach] [--flood-only]` builds and runs
+`msc build bench -- [--reps N] [--flood-mb M] [--no-attach] [--flood-only]` builds and runs
 `bench/serverPath.ms`. Run it on a host, not on the Mac:
-`run-remote.sh --mac --host m1m --cores 4 -- sh scripts/benchServerPath.sh`, and `--host rtx` for Linux.
+`run-remote.sh --mac --host m1m --cores 4 -- msc build bench`, and `--host rtx` for Linux.
 Each measure prints one `RESULT` line, and a table follows at the end.
 
 What it drives: in-process is a `Term` over a `NativePty`. Client/server is a separate
@@ -135,7 +135,7 @@ What is still open:
 
 ## Remote: a delay relay in place of the network, 3 reps
 
-`sh scripts/benchServerPath.sh --remote --reps 3 --flood-mb 50` runs the client through a fake `ssh`
+`msc build bench -- --remote --reps 3 --flood-mb 50` runs the client through a fake `ssh`
 whose transport is `serverPath.exe --relay`, a unix-socket relay. The relay delays each direction by
 half the RTT, and holds at most 2 MiB in flight per direction, the size of ssh's channel window.
 The real dial path runs (`ssh host … haro-server proxy`, `Proxied`, then pings), so the server paces and packs

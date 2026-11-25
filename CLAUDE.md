@@ -29,11 +29,12 @@ of that feature in `.ms`:
 
 Land a slice after the tests of the files it changed pass, with `wt.sh land <name> --no-gate`,
 because those tests observed each changed contract and Haro has no land gate. Run
-`scripts/gate.sh`, the full suite, before the land only when those tests cannot observe what the
+`msc build gate`, the full suite, before the land only when those tests cannot observe what the
 change reaches: a module most tests import, a libghostty-vt update or a toolchain sync.
 
-`scripts/gate.sh` runs `msc test --tests-in-dir` on each file under `src` that holds a test. It
-finds those files itself, because a hand-kept list left out `src/conform` and let a crash in
+`msc build gate` runs `msc test --tests-in-dir` on each file under `src` and `bench` that holds a
+test, one node per file that the build store reuses while the file's build inputs are unchanged
+(`build.ms` `suite`; `-Dtests=<path>` picks files). It finds those files itself, because a hand-kept list left out `src/conform` and let a crash in
 libghostty-vt reach `main`. `--tests-in-dir` keeps the count to Haro's own tests: `src/config`
 embeds the compiler, whose own tests fail when run inside Haro's test binary and leave its state
 broken for the tests after them.

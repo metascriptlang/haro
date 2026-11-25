@@ -8,9 +8,9 @@ were rejected.
 ## libghostty-vt
 
 - Pinned as the submodule `vendor/ghostty` (`git submodule status`), built by
-  `scripts/buildVt.sh` with Zig 0.16 into `ghostty-vt-static.lib`, linked with `GHOSTTY_STATIC`.
+  the `vt` node of `build.ms` with Zig 0.16 into `ghostty-vt-static.lib`, linked with `GHOSTTY_STATIC`.
   Moving the pin is its own commit, with the build and the gate re-run: upstream marks the C API
-  unstable. The web build takes the same pin through `scripts/buildVtWasm.sh`, which applies
+  unstable. The web build takes the same pin through the `vtWasm` node, which applies
   `patches/ghostty-wasm-embedder.patch` (wasm32 takes its memory from the embedder) and builds
   for `wasm32-freestanding`.
 - Getters that write through `void* out` are bound as typed externs in `src/vt/vtNative.ms`

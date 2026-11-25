@@ -1,10 +1,11 @@
 import {
-	BuildNode, add, addCopyFile, executable, getEmittedBin, installDirectory, installFile, mscExe, option, path,
-	standardOptimizeOption, step, writeFiles,
+	BuildNode, LazyPath, Optimize, add, addCopyFile, addFileInput, describe, executable, runArtifact, getEmittedBin, glob, installDirectory, installFile,
+	mscExe, option, path, standardOptimizeOption, step, test, writeFiles,
 } from "std/build";
 import { chmod, copyFile, ensureDir, exists, readDir, readFile, realpath, removeAll, writeFile } from "std/fs";
 import { basename, dirname } from "std/fs/path";
 import { define } from "std/meta";
+import { hash } from "std/hash";
 import { ChildStream, spawn } from "std/process/child";
 
 function text(file: string): string {
@@ -35,17 +36,19 @@ function platformOf(os: string, cpu: string): string {
 	return `${os == "macos" ? "macos" : "linux"}-${arch}`;
 }
 
-function ran(program: string, args: string[]): string {
-	const started = spawn(program, args, { mergeStderr: true });
+const LONG_RUN_MS = 3600000;
+
+function ran(program: string, args: string[], cwd: string = ""): string {
+	const started = spawn(program, args, { mergeStderr: true, cwd });
 	if (!started.ok) { throw new Error(`${program}: ${started.error.message}`); }
 	const child = started.value;
 	let out = "";
 	while (true) {
-		const got = child.read(ChildStream.Stdout, 60000);
+		const got = child.read(ChildStream.Stdout, LONG_RUN_MS);
 		if (!got.ok || got.value.ended) { break; }
 		out += got.value.data;
 	}
-	const status = child.wait(60000);
+	const status = child.wait(LONG_RUN_MS);
 	if (!status.ok || status.value.code != 0) { throw new Error(`${program} ${args.join(" ")} failed: ${out.trim()}`); }
 	return out;
 }
@@ -189,8 +192,122 @@ const std = `${dirname(dirname(mscExe()))}/std`;
 const serverDir = `haro-server/${platform}`;
 const versionFile = writeFiles().add("version", `${version}\n`);
 
+function zigProgram(): string {
+	const bundled = `${dirname(dirname(mscExe()))}/zig/zig`;
+	const onPath = spawn("zig", ["version"]);
+	if (onPath.ok) {
+		const _done = onPath.value.wait(LONG_RUN_MS);
+		return "zig";
+	}
+	if (exists(bundled)) { return bundled; }
+	throw new Error(`no zig on PATH or at ${bundled}; libghostty-vt is built with zig`);
+}
+
+interface VtBuild {
+	src: string;
+	out: string;
+	library: string;
+	patches: string[];
+	zigArgs: string[];
+	cache: string;
+}
+
+function builtLibghostty(b: VtBuild): void {
+	const vendor = path("vendor/ghostty").resolved();
+	const src = path(b.src).resolved();
+	const out = path(b.out).resolved();
+	const checkout = exists(`${vendor}/.git`);
+	const rev = checkout ? ran("git", ["-C", vendor, "rev-parse", "HEAD"]).trim() : "dev";
+	const zig = zigProgram();
+	const patched = b.patches.map((p: string): string => `${hash(text(path(p).resolved()))}`).join(",");
+	const stamp = `${rev}\n${patched}\n${ran(zig, ["version"]).trim()}\n${b.zigArgs.join(" ")}`.trim();
+	if (exists(`${out}/${b.library}`) && text(`${out}/.built`) == stamp) { return; }
+	const _src = removeAll(src);
+	const _out = removeAll(out);
+	if (!ensureDir(src).ok || !ensureDir(out).ok) { throw new Error(`cannot create ${src} and ${out}`); }
+	if (checkout) {
+		const archive = `${src}.tar`;
+		ran("git", ["-C", vendor, "archive", "-o", archive, "HEAD"]);
+		ran("tar", ["-x", "-f", archive, "-C", src]);
+		const _archive = removeAll(archive);
+		for (const patch of b.patches) { ran("git", ["apply", `--directory=${b.src}`, path(patch).resolved()], path(".").resolved()); }
+	} else {
+		ran("cp", ["-R", `${vendor}/.`, `${src}/`]);
+		for (const patch of b.patches) { ran("patch", ["-p1", "-i", path(patch).resolved()], src); }
+	}
+	ran(zig, ["build", ...b.zigArgs, "-Demit-lib-vt", "-Doptimize=ReleaseFast", `-Dversion-string=0.0.0-dev+${rev.slice(0, 7)}`,
+		"--cache-dir", path(b.cache).resolved()], src);
+	for (const entry of readDir(`${src}/zig-out/lib`)) {
+		const name = entry.endsWith("/") ? entry.slice(0, entry.length - 1) : entry;
+		if (name.includes("ghostty-vt")) { ran("cp", ["-R", `${src}/zig-out/lib/${name}`, `${out}/${name}`]); }
+	}
+	if (!writeFile(`${out}/.built`, stamp).ok) { throw new Error(`cannot write ${out}/.built`); }
+}
+
+function builtVt(): void {
+	builtLibghostty({
+		src: "out/ghostty-src",
+		out: "out/ghostty",
+		library: hostOs == "windows" ? "ghostty-vt-static.lib" : "libghostty-vt.a",
+		patches: ["patches/ghostty-win32-input-mode.patch"],
+		zigArgs: hostOs == "windows" ? ["-Dtarget=native-windows-gnu"] : [],
+		cache: "out/zig-cache",
+	});
+}
+
+const objdump = option("objdump", "the llvm-objdump that checks the wasm libghostty-vt", "llvm-objdump");
+
+function builtVtWasm(): void {
+	builtLibghostty({
+		src: "out/ghostty-wasm-src",
+		out: "out/wasm",
+		library: "libghostty-vt.a",
+		patches: ["patches/ghostty-wasm-embedder.patch", "patches/ghostty-win32-input-mode.patch"],
+		zigArgs: ["-Dtarget=wasm32-freestanding"],
+		cache: "out/zig-cache-wasm",
+	});
+	const disassembly = ran(objdump, ["-d", path("out/wasm/libghostty-vt.a").resolved()]);
+	if (!disassembly.includes("file format wasm")) { throw new Error(`${objdump} did not read libghostty-vt.a as wasm`); }
+	const grows = disassembly.split("\n").filter((line: string): boolean => line.includes("memory.grow")).length;
+	console.log(`memory.grow instructions in libghostty-vt.a: ${grows}`);
+	if (grows != 0) { throw new Error("libghostty-vt.a still grows linear memory itself"); }
+}
+
+export const vt = step({ description: "libghostty-vt", inputs: [], make: builtVt });
+export const vtWasm = step({ description: "libghostty-vt for the web build", inputs: [], make: builtVtWasm });
+
 export const server = executable({ entry: path("src/server/haroServer.ms"), optimize, defines });
 export const window = executable({ entry: path("src/app/haro.ms"), optimize, defines });
+server.deps.push(vt);
+window.deps.push(vt);
+
+function holdsTests(file: string): boolean {
+	return text(file).split("\n").some((line: string): boolean => line.trimStart().startsWith('test "'));
+}
+
+const chosenTests = option("tests", "only these test files, one -Dtests= each (the gate runs every one by default)", [] as string[]);
+
+function suite(): BuildNode[] {
+	const files = [...glob("src/**/*.ms"), ...glob("bench/**/*.ms")]
+		.filter((p: LazyPath): boolean => !p.sub.includes("/out/") && holdsTests(p.resolved()))
+		.filter((p: LazyPath): boolean => chosenTests.length == 0 || chosenTests.some((t: string): boolean => p.sub.endsWith(t)));
+	return files.map((entry: LazyPath): BuildNode => {
+		const t = test({ entry, testsInDir: true, maxRss: 4e9 });
+		t.describe(`test ${entry.sub}`);
+		t.addFileInput(path("assets"));
+		t.addFileInput(path("fixtures"));
+		t.deps.push(vt);
+		return t;
+	});
+}
+
+const benchExe = executable({ entry: path("bench/serverPath.ms"), optimize: Optimize.ReleaseSafe, defines });
+benchExe.deps.push(vt);
+const mscBuild = text(`${dirname(dirname(mscExe()))}/BUILD`).split("\n").find((l: string): boolean => l.startsWith("binary ")) ?? "msc";
+
+export const bench = runArtifact(benchExe, [], { env: { BENCH_COMMIT: version, BENCH_MSC: mscBuild }, description: "bench/serverPath.ms" });
+
+export const gate = step({ description: "every test of Haro", inputs: suite() });
 
 function plainServer(): BuildNode {
 	return step({

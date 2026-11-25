@@ -1,4 +1,4 @@
-import { ensureDir, exists, fileSize, isDir, readFile, rename } from "std/fs";
+import { ensureDir, exists, fileSize, isDir, readFile, realpath, rename } from "std/fs";
 import { dirname, join } from "std/fs/path";
 import { homeDir } from "std/os";
 import { ChildStream, argv, cwd, env, execPath, exit, spawn as spawnProcess } from "std/process";
@@ -10,13 +10,10 @@ import { PANE_ID_ENV } from "../controller/shell";
 import { PaneId } from "../workspace/tree";
 import { PROTOCOL_VERSION } from "./protocol";
 import { proxy } from "./proxy";
+import { HARO_BUILD } from "./buildVersion";
 import { serveOn } from "./serve";
 import { vtBuild } from "../vt/vt";
 import { socketPath } from "./transport";
-
-@include("./version.h");
-
-extern const HARO_SERVER_VERSION: cstring from "HARO_SERVER_VERSION";
 
 when (!windows) {
 	@include("unistd.h");
@@ -44,9 +41,16 @@ function stateDirOf(inv: Invocation): string {
 	return chosen !== null ? chosen : stateDir();
 }
 
+export function resourceRootOf(executable: string, fallback: string): string {
+	if (executable == "") { return fallback; }
+	const beside = dirname(executable);
+	if (isDir(`${beside}/assets`)) { return beside; }
+	const bundled = `${dirname(beside)}/Resources`;
+	return beside.endsWith("/Contents/MacOS") && isDir(`${bundled}/assets`) ? bundled : fallback;
+}
+
 function resourceRoot(): string {
-	const beside = dirname(execPath);
-	return execPath != "" && isDir(`${beside}/assets`) ? beside : cwd();
+	return resourceRootOf(realpath(execPath), cwd());
 }
 
 async function run(inv: Invocation): Promise<int32> {
@@ -202,7 +206,7 @@ async function bridged(inv: Invocation): Promise<int32> {
 }
 
 function version(): int32 {
-	say(`haro-server ${(HARO_SERVER_VERSION as string)} protocol ${PROTOCOL_VERSION} vt ${vtBuild()}`);
+	say(`haro-server ${HARO_BUILD} protocol ${PROTOCOL_VERSION} vt ${vtBuild()}`);
 	return 0;
 }
 
@@ -235,4 +239,15 @@ async function main(args: string[]): Promise<int32> {
 
 when (!testBuild) {
 	exit(await main(argv.slice(1)));
+}
+
+test "the server finds its assets beside its binary or in the app bundle it lives in" {
+	const root = `${cwd()}/out/resourceRoot`;
+	const plain = `${root}/plain`;
+	const app = `${root}/Haro Server.app/Contents`;
+	assert ensureDir(`${plain}/assets`).ok && ensureDir(`${app}/MacOS`).ok && ensureDir(`${app}/Resources/assets`).ok;
+	assert resourceRootOf(`${plain}/haro-server`, "elsewhere") == plain;
+	assert resourceRootOf(`${app}/MacOS/haro-server`, "elsewhere") == `${app}/Resources`;
+	assert resourceRootOf(`${root}/bare/haro-server`, "elsewhere") == "elsewhere";
+	assert resourceRootOf("", "elsewhere") == "elsewhere";
 }

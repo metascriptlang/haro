@@ -9,7 +9,7 @@ async function startServer(): Promise<Result<void, string>> {
 	const server = try await localServer();
 	if (!exists(server)) {
 		return Result.err(
-			`no Haro server at ${server}: build one with scripts/buildServer.sh and name out/haro-server with HARO_SERVERS`,
+			`no Haro server at ${server}: build one with 'msc build serverInstall' and name out/haro-server with HARO_SERVERS`,
 		);
 	}
 	const started = try await run([server, "start"]);

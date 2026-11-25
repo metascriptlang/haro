@@ -1,10 +1,11 @@
 import { env, execPath } from "std/process";
-import { chmod, ensureDir, exists, readFile, remove } from "std/fs";
+import { chmod, ensureDir, exists, readFile, readFileBytes, remove, removeAll, rename, symlink, writeFile } from "std/fs";
 import { dirname, join } from "std/fs/path";
 import { homeDir, tmpDir } from "std/os";
 import { close as closeFd, recvAsync } from "std/net";
 import { Connection } from "../server/transport";
 import { PROTOCOL_VERSION } from "../server/protocol";
+import { HARO_BUILD } from "../server/buildVersion";
 import { Dial, DialError, Failure, offline, refused } from "./link";
 
 when (!windows) {
@@ -13,7 +14,6 @@ when (!windows) {
 	@include("sys/wait.h");
 	@include("fcntl.h");
 	@include("unistd.h");
-	@include("../server/version.h");
 
 	extern type cchar: int8 from "char";
 	extern struct SpawnFiles from "posix_spawn_file_actions_t" {}
@@ -27,7 +27,6 @@ when (!windows) {
 	extern const O_CREAT: int32 from "O_CREAT";
 	extern const O_TRUNC: int32 from "O_TRUNC";
 	extern const WNOHANG: int32 from "WNOHANG";
-	extern const HARO_SERVER_VERSION: cstring from "HARO_SERVER_VERSION";
 	extern function socketpair(domain: int32, kind: int32, protocol: int32, pair: Ptr<int32>): int32;
 	extern function shutdown(fd: int32, how: int32): int32;
 	extern function fcntl(fd: int32, command: int32, arg: int32): int32;
@@ -112,11 +111,7 @@ struct Spawned {
 }
 
 export function serverVersion(): string {
-	when (windows) {
-		return "dev";
-	} else {
-		return HARO_SERVER_VERSION as string;
-	}
+	return HARO_BUILD;
 }
 
 export function serverPath(): string {
@@ -193,7 +188,52 @@ export async function localServer(): Promise<Result<string, string>> {
 	const uname = try await run(["uname", "-sm"]);
 	const platform = uname.code == 0 ? platformOf(uname.out) : null;
 	if (platform === null) { return Result.err(`no Haro server is built for ${uname.out.trim()}`); }
-	return Result.ok(join(join(serversDir(), platform), "haro-server"));
+	const carried = join(serversDir(), platform);
+	if (env.get("HARO_SERVERS") != "") { return Result.ok(serverIn(carried)); }
+	return await installedFrom(carried, join(join(homeDir(), ".haro"), "server"), serverVersion());
+}
+
+export const SERVER_APP_EXECUTABLE = "Haro Server.app/Contents/MacOS/haro-server";
+
+export function serverIn(dir: string): string {
+	const bundled = join(dir, SERVER_APP_EXECUTABLE);
+	return exists(bundled) ? bundled : join(dir, "haro-server");
+}
+
+export async function installedFrom(carried: string, home: string, version: string): Promise<Result<string, string>> {
+	const dir = join(home, version);
+	const server = join(dir, "haro-server");
+	const source = serverIn(carried);
+	if (!exists(source)) { return Result.err(`no Haro server at ${carried}`); }
+	if (sameBytes(serverIn(dir), source)) { return Result.ok(server); }
+	if (!ensureDir(home).ok) { return Result.err(`cannot create ${home}`); }
+	const staged = join(home, `.tmp-${version}-${Date.now()}`);
+	const copied = try await run(copyCommand(carried, staged));
+	const linked = !exists(join(staged, SERVER_APP_EXECUTABLE)) || symlink(SERVER_APP_EXECUTABLE, join(staged, "haro-server")).ok;
+	if (copied.code != 0 || !linked) {
+		const _left = removeAll(staged);
+		return Result.err(`cannot copy ${carried} to ${staged}: ${copied.err}`);
+	}
+	if (exists(dir)) { const _old = removeAll(dir); }
+	if (!rename(staged, dir).ok) {
+		const _left = removeAll(staged);
+		if (!exists(server)) { return Result.err(`cannot install ${carried} at ${dir}`); }
+	}
+	return Result.ok(server);
+}
+
+function sameBytes(a: string, b: string): boolean {
+	const left = readFileBytes(a);
+	const right = readFileBytes(b);
+	return left.ok && right.ok && Buffer.compare(left.value, right.value) == 0;
+}
+
+function copyCommand(from: string, to: string): string[] {
+	when (macos) {
+		return ["/usr/bin/ditto", from, to];
+	} else {
+		return ["/bin/cp", "-a", from, to];
+	}
 }
 
 export function platformOf(uname: string): string | null {
@@ -353,7 +393,8 @@ async function installed(destination: string): Promise<Result<Installed, DialErr
 function unpackScript(replace: boolean): string {
 	return `set -e; d="$HOME/.haro/server"; v=${quoted(serverVersion())}; mkdir -p "$d"; ` +
 		`t=$(mktemp -d "$d/.tmp-XXXXXX"); trap 'rm -rf "$t" "$d/$v/\${t##*/}"' EXIT; ` +
-		`tar -xzf - -C "$t"; ${replace ? 'rm -rf "$d/$v"; ' : ""}[ -e "$d/$v" ] || mv "$t" "$d/$v"`;
+		`tar -xzf - -C "$t"; [ ! -d "$t/Haro Server.app" ] || ln -sf ${quoted(SERVER_APP_EXECUTABLE)} "$t/haro-server"; ` +
+		`${replace ? 'rm -rf "$d/$v"; ' : ""}[ -e "$d/$v" ] || mv "$t" "$d/$v"`;
 }
 
 async function uploaded(
@@ -367,7 +408,7 @@ async function uploaded(
 		return Result.ok(`no Haro server is built for ${uname.out.trim()}`);
 	}
 	const bundle = join(serversDir(), platform);
-	if (!exists(join(bundle, "haro-server"))) {
+	if (!exists(serverIn(bundle))) {
 		return Result.ok(`no Haro server for ${platform} beside this app`);
 	}
 	uploading();
@@ -447,4 +488,41 @@ test "the fallback pane runs ssh with every argument quoted for the shell" {
 	assert command.startsWith("'ssh' '-t' '-o' 'BatchMode=yes'");
 	assert command.endsWith("'--' 'me@box'");
 	assert quoted("it's") == "'it'\\''s'";
+}
+
+function writtenServer(dir: string, text: string): void {
+	if (!ensureDir(join(dir, "assets")).ok || !writeFile(join(dir, "haro-server"), text).ok) {
+		throw new Error(`cannot write a server into ${dir}`);
+	}
+}
+
+function textAt(path: string): string {
+	const read = readFile(path);
+	return read.ok ? read.value : "";
+}
+
+test "a window installs its carried server per build, beside other builds, and again when the bytes changed" {
+	const root = join(tmpDir(), `haro-install-${Date.now()}`);
+	const carried = join(root, "carried");
+	const home = join(root, "home/.haro/server");
+	writtenServer(carried, "one");
+	const first = await installedFrom(carried, home, "v1");
+	assert first.ok && first.value == join(home, "v1/haro-server") && textAt(first.value) == "one";
+	assert exists(join(home, "v1/assets"));
+	assert writeFile(join(home, "v1/kept"), "x").ok;
+	const same = await installedFrom(carried, home, "v1");
+	assert same.ok && exists(join(home, "v1/kept"));
+	writtenServer(carried, "two");
+	const other = await installedFrom(carried, home, "v2");
+	assert other.ok && textAt(other.value) == "two" && textAt(join(home, "v1/haro-server")) == "one";
+	const rebuilt = await installedFrom(carried, home, "v1");
+	assert rebuilt.ok && textAt(rebuilt.value) == "two" && !exists(join(home, "v1/kept"));
+	const app = join(root, "app");
+	writtenServer(join(app, "Haro Server.app/Contents/MacOS"), "bundled");
+	const bundled = await installedFrom(app, home, "v5");
+	assert bundled.ok && bundled.value == join(home, "v5/haro-server") && textAt(bundled.value) == "bundled";
+	assert serverIn(join(home, "v5")) == join(join(home, "v5"), SERVER_APP_EXECUTABLE);
+	const missing = await installedFrom(join(root, "none"), home, "v4");
+	assert !missing.ok && !exists(join(home, "v4"));
+	const _gone = removeAll(root);
 }

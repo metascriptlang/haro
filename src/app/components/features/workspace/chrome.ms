@@ -14,7 +14,7 @@ import {
 	SidebarSession, SidebarTab, TabId, TabMark, CHROME_ALERT, CHROME_BORDER, CHROME_IDLE, CHROME_HAIRLINE,
 	CHROME_SELECTED, CHROME_FOREGROUND, CHROME_MUTED, ProgramState, counted,
 	machineName,
-	SIDEBAR_RAIL_WIDTH, sidebarPixels, sidebarRailed,
+	SIDEBAR_RAIL_WIDTH, TitleStrip, sidebarPixels, sidebarRailed,
 } from "../../../../surface/surface";
 
 export const EDGE: float64 = 14;
@@ -26,7 +26,6 @@ export const TAB_PADDING_BOTTOM: float64 = TAB_PADDING - ICON_GLYPH_RISE;
 export const TAB_HEIGHT: float64 = 20 + 2 * TAB_PADDING;
 export const TAB_RADIUS: float64 = 7;
 export const TABS_TO_PANES: float64 = 8;
-const TOP_BAR_HEIGHT: float64 = PANE_MARGIN + TAB_HEIGHT + TABS_TO_PANES;
 const ICON_COLUMN: float64 = 16;
 const ICON_GAP: float64 = 8;
 
@@ -291,6 +290,12 @@ export function Brand(): NeonNode {
 	</View>;
 }
 
+export function tabRowCentredOnTrafficLights(strip: TitleStrip): { top: float64; bottom: float64 } {
+	if (strip.height <= 0) { return { top: PANE_MARGIN, bottom: TABS_TO_PANES }; }
+	const top = Math.max(0, strip.height / 2 - TAB_HEIGHT / 2);
+	return { top: top, bottom: Math.max(TABS_TO_PANES, strip.height - top - TAB_HEIGHT) };
+}
+
 export function TopBar(props: {
 	haro: HaroSurface;
 	sidebar: Accessor<boolean>;
@@ -299,10 +304,11 @@ export function TopBar(props: {
 	const h = props.haro;
 	const brand = props.brand ?? ((): NeonNode => <Brand />);
 	const lead = (): float64 => h.titleBar().leading + EDGE;
+	const row = (): { top: float64; bottom: float64 } => tabRowCentredOnTrafficLights(h.titleBar());
 	const strip = stripPress(h);
 	return <View style={{ flexDirection: "row", alignItems: "center",
-		height: Math.max(TOP_BAR_HEIGHT, h.titleBar().height), paddingTop: PANE_MARGIN,
-		paddingBottom: TABS_TO_PANES, flexShrink: 0, backgroundColor: h.theme().background }}>
+		height: row().top + TAB_HEIGHT + row().bottom, paddingTop: row().top,
+		paddingBottom: row().bottom, flexShrink: 0, backgroundColor: h.theme().background }}>
 		<View style={{ flexDirection: "row", alignItems: "center", flexShrink: 0,
 			alignSelf: "stretch", paddingLeft: lead(), paddingRight: 8,
 			width: Math.max(

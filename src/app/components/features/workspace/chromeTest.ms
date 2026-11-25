@@ -16,7 +16,7 @@ import {
 } from "../../../../surface/surface";
 import { eventNodes, mockSurface } from "../../../surfaceTestSupport";
 import {
-	EDGE, ICON_GLYPH_RISE, PANE_MARGIN, StatusBar, TAB_HEIGHT, TAB_PADDING_BOTTOM, TAB_PADDING_TOP, TAB_RADIUS, TABS_TO_PANES,
+	EDGE, ICON_GLYPH_RISE, PANE_MARGIN, StatusBar, tabRowCentredOnTrafficLights, TAB_HEIGHT, TAB_PADDING_BOTTOM, TAB_PADDING_TOP, TAB_RADIUS, TABS_TO_PANES,
 	TabBar, TopBar,
 } from "./chrome";
 import { PANE_GAP } from "./paneFrame";
@@ -269,6 +269,21 @@ test "the bars lay out on a Void host, whose paragraphs hold one font size each"
 	</View>), vh.host, vh.root);
 	try {
 		vh.layout(900.0 as float32, 60.0 as float32);
+	} finally { dispose(); }
+}
+
+test "under macOS's 32-point overlay titlebar the tab row is centred on the traffic lights, with the panes as far below" {
+	const haro: HaroSurface = { ...mockSurface(),
+		titleBar: accessor((): TitleStrip => ({ height: 32, leading: 69 })) };
+	const root = mockNode("root");
+	const dispose = render(element(<TopBar haro={haro} sidebar={accessor(() => true)} />),
+		mockHost(), root as unknown as HostNode);
+	const top = 16 - TAB_HEIGHT / 2;
+	try {
+		assert styles(root).some((s: Style): boolean =>
+			s.paddingTop == top && s.paddingBottom == TABS_TO_PANES && s.height == top + TAB_HEIGHT + TABS_TO_PANES);
+		const tall = tabRowCentredOnTrafficLights({ height: 60, leading: 69 });
+		assert tall.top + TAB_HEIGHT / 2 == 30 && tall.top + TAB_HEIGHT + tall.bottom == 60;
 	} finally { dispose(); }
 }
 

@@ -8,15 +8,24 @@ machine with no display.
 
 The window is always a client of `haro-server`, on this machine as on another one; only the
 Windows build still runs its shells inside the window. When nothing answers on the socket, the
-window runs `<servers>/<platform>/haro-server start`, where `<servers>` is the app's
-`Contents/Resources/servers` (or `servers/` beside the binary, or `HARO_SERVERS`) and `<platform>`
-comes from `uname -sm`; with no server there it says which path it looked for. A run from source
-builds the bundle first and names it:
+window starts the server of its own build from `~/.haro/server/<version>/haro-server`, the same
+place a remote keeps it (`src/client/ssh.ms` `localServer`, `installedFrom`). It fills that
+directory from the bundle it carries, `<servers>/<platform>/`, when the directory is missing or
+its server binary differs from the carried one (an edited build shares its commit's version);
+`<servers>` is the app's `Contents/Resources/servers` (or `servers/` beside the binary) and
+`<platform>` comes from `uname -sm`. `HARO_SERVERS` names a build directory and runs its server in
+place. A run from source builds the bundle first and names it:
 
 ```sh
-sh scripts/buildServer.sh
+msc build serverInstall
 HARO_SERVERS="$PWD/out/haro-server" msc run src/app/haro.ms
 ```
+
+On macOS the server is its own signed app, `Haro Server.app` (`dev.haro.server`), with
+`haro-server` a link into it. macOS gives a permission (Screen Recording for a shell running under
+the server) to that app rather than to the Haro window that started it, and keys it on the
+signature, so a server signed with one Developer ID keeps the grant across builds; an ad-hoc
+signature is a new identity on every build.
 
 A server left running by an older Haro keeps its shells, and a newer window attaches to it. A
 server welcomes any protocol from `OLDEST_PROTOCOL` to `PROTOCOL_VERSION`
@@ -113,14 +122,19 @@ let in every identified user and tagged device.
 
 ## Building
 
-`scripts/buildServer.sh` builds the bundle `out/haro-server/<platform>/` (`linux-x64`,
-`linux-arm64`, `macos-arm64`, `macos-x64`) for the machine it runs on;
-`scripts/serverCheck.sh <binary>` drives a build end to end on a private socket.
-`scripts/buildApp.sh` ships every bundle of its version found under `out/haro-server/` in
-`Haro.app/Contents/Resources/servers/<platform>/`, where the window looks for them; `HARO_SERVERS`
-names another directory. A bundle is about 36 MB, 11 MB as the gzipped tar a window uploads.
+`build.ms` is the pipeline. `msc build serverInstall` builds the bundle `out/haro-server/<platform>/`
+(`linux-x64`, `linux-arm64`, `macos-arm64`, `macos-x64`) for the machine it runs on: on macOS
+`Haro Server.app` with its assets and std in `Contents/Resources`, elsewhere the plain directory.
+`msc build` (the `app` node) makes `out/app/Haro.app`, carrying every bundle under
+`out/haro-server/` whose `version` matches, in `Contents/Resources/servers/<platform>/`.
+`-Dversion=` overrides the version, which defaults to the commit `build.ms` reads from `.git`;
+`-DsignIdentity=` signs both apps with a keychain identity, ad-hoc by default. Measured
+2026-11-25 on this Mac (M-series), tree ccd2999 plus this change: `msc build --release app` with
+both binaries restored from the store took 74 s and ended with `codesign --verify --deep --strict`
+passing. `scripts/serverCheck.sh <binary>` drives a build end to end on a private socket. A bundle
+is about 36 MB, 11 MB as the gzipped tar a window uploads.
 
 `HARO_REMOTE_HOST=<host> msc test src/client/remoteTest.ms --tests-in-dir` drives the window's ssh
 dial against a real host on a private socket: upload, a pane's output, a killed ssh, a redial that
 shows the pane again, then `stop` and the removal of the uploaded version. Build it with the
-`--passC=-DHARO_SERVER_BUILD=<version>` of the bundles in `HARO_SERVERS`.
+`-d:haroBuild=<version>` of the bundles in `HARO_SERVERS`.

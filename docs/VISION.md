@@ -172,7 +172,7 @@ Measured that day on macOS, msc `8205756f8`: the release binary went from 6.3 MB
 an evaluation takes about 0.4 s. An evaluation leaves about 66 MB live after Haro drops the
 interpreter, which is a compiler card: `evalModule` keeps its heap after the host drops it.
 A bundled Haro.app evaluates the config against the std it carries in
-`Contents/Resources/metascript` (`scripts/buildApp.sh` copies it there), so it runs without
+`Contents/Resources/metascript` (the `app` node of `build.ms` copies it there), so it runs without
 MetaScript installed; an unbundled build reads the std from `~/.metascript`.
 
 ### Haro's own interface is replaceable views

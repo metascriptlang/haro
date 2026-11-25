@@ -92,12 +92,14 @@ Kitty graphics is a later decision.
   `src/app/components/ui/marks.ms`), drawn as text so they tint and align like labels: a subset
   of Lucide 1.76.0 (ISC, `assets/Lucide-ISC.txt`) and the Claude Code, Codex and Pi marks of
   LobeHub's `@lobehub/icons-static-svg` 1.104.0 (MIT, `assets/LobeHub-MIT.txt`; the brands are
-  their owners' marks). `scripts/iconFont.py` builds the file from those two packages. Void's own
-  SVG icons were not used: Neon's `Icon` mounts only inside a `Scene2D`, a layer of its own per
-  mount, and needs `-d:voidSvg`, while the void UI host draws `<svg>` as an empty group. The
-  script drops GSUB and GPOS because fontTools 4.63 rejects Lucide's ligature table, and turns
-  the marks' even-odd fill into alternating contour directions, since a TrueType glyph fills
-  non-zero.
+  their owners' marks). `msc build iconFont -DlucideFont=<lucide.ttf> -DlobehubIcons=<icons dir>` builds the file from those two
+  packages (`tools/iconFont.ms`): it keeps the Lucide glyphs' bytes, draws the marks from their SVG paths
+  with arcs split into cubics and each cubic fitted with quadratics within one unit, and turns the marks'
+  even-odd fill into alternating contour directions, since a TrueType glyph fills non-zero. Its outlines
+  matched the earlier fontTools 4.63 build point for point on all 35 glyphs (2026-11-25); it writes the
+  new glyphs' left side bearing as their xMin, where that build wrote 0. Void's own SVG icons were not
+  used: Neon's `Icon` mounts only inside a `Scene2D`, a layer of its own per mount, and needs `-d:voidSvg`,
+  while the void UI host draws `<svg>` as an empty group.
 - Cell backgrounds, underline (straight and wavy) and strikethrough are instances of void2d's UI
   pipeline. A selected cell and the cell under a resting block cursor are drawn in their own
   colours, so the character stays readable: a selection change rebuilds only the rows whose

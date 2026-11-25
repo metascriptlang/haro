@@ -1,5 +1,5 @@
 import {
-	BuildNode, LazyPath, Optimize, add, addArtifactArg, addCopyFile, addFileInput, describe, executable, runArtifact, getEmittedBin, glob, installDirectory, installFile,
+	BuildNode, LazyPath, Optimize, add, addArtifactArg, addCopyFile, addCopyFileToSource, addFileInput, addOutputFileArg, describe, fail, updateSourceFiles, executable, runArtifact, getEmittedBin, glob, installDirectory, installFile,
 	mscExe, option, path, standardOptimizeOption, step, test, writeFiles,
 } from "std/build";
 import { chmod, copyFile, ensureDir, exists, readDir, readFile, realpath, removeAll, writeFile } from "std/fs";
@@ -310,6 +310,25 @@ benchExe.deps.push(vt);
 const mscBuild = text(`${dirname(dirname(mscExe()))}/BUILD`).split("\n").find((l: string): boolean => l.startsWith("binary ")) ?? "msc";
 
 export const bench = runArtifact(benchExe, [], { env: { BENCH_COMMIT: version, BENCH_MSC: mscBuild }, description: "bench/serverPath.ms" });
+
+const lucideFont = option("lucideFont", "lucide.ttf of lucide-static 1.76.0, for iconFont");
+const lobehubIcons = option("lobehubIcons", "the icons directory of @lobehub/icons-static-svg 1.104.0, for iconFont");
+const iconFontExe = executable({ entry: path("tools/iconFont.ms"), optimize });
+
+function iconFontNode(): BuildNode {
+	if (lucideFont === null || lobehubIcons === null) {
+		return fail("iconFont needs -DlucideFont=<lucide-static 1.76.0>/font/lucide.ttf and -DlobehubIcons=<@lobehub/icons-static-svg 1.104.0>/icons");
+	}
+	const made = runArtifact(iconFontExe, [path(lucideFont).resolved(), path(lobehubIcons).resolved()], { description: "assets/LucideIcons.ttf" });
+	made.addFileInput(path(lucideFont));
+	made.addFileInput(path(lobehubIcons));
+	const font = made.addOutputFileArg("LucideIcons.ttf");
+	const written = updateSourceFiles();
+	written.addCopyFileToSource(font, path("assets/LucideIcons.ttf"));
+	return written;
+}
+
+export const iconFont = iconFontNode();
 
 export const gate = step({ description: "every test of Haro", inputs: suite() });
 

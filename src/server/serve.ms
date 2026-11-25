@@ -557,6 +557,7 @@ async function closeExited(this s: Server): Promise<void> {
 	const exits = s.exits;
 	s.exits = [];
 	for (const e of exits) {
+		s.log(`pane ${e.pane as int32} exited with ${e.code}`);
 		s.broadcast({ kind: MessageKind.Exited, pane: e.pane, code: e.code });
 		await s.run({ kind: CommandKind.ClosePane, pane: e.pane });
 	}
@@ -588,7 +589,7 @@ async function run(this s: Server, c: WorkspaceCommand, client: Client | null = 
 			failed.push(e.pane);
 		}
 		if (e.kind == EventKind.WorkspaceEmpty) {
-			s.log("the last pane closed");
+			s.log(`the last pane closed after ${c.kind.toString()}`);
 			s.stop(0);
 			return;
 		}

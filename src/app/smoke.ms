@@ -282,6 +282,13 @@ export async function smokePanes(v: WorkspaceView, stop: () => void): Promise<vo
 		"confirming closes the pane");
 	t.checked(await until((): boolean => v.layout().panes.length == 2),
 		"the closed pane's sibling takes its place");
+	const grown = rectOf(v, 2);
+	t.checked(grown !== null && grown.rows == v.rows,
+		`pane 2 grows to the tab's ${v.rows} rows once the pane below it closes`);
+	const m2 = modelOf(v, 2);
+	t.checked(await until((): boolean => m2 !== null && grown !== null && m2.rows == grown.rows),
+		"pane 2's grid grows with its cell rect");
+	if (m2 !== null) { console.log(`smoke-panes: pane 2 rect ${grown?.cols}x${grown?.rows} grid ${m2.cols}x${m2.rows}`); }
 
 	console.log(`smoke-panes: ${t.failed == 0 ? "PASS" : `FAIL ${t.failed}`}`);
 	await v.closeShells();

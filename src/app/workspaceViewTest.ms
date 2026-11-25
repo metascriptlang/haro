@@ -20,7 +20,7 @@ import { AppCommandKind } from "../command/command";
 import { HostAsk } from "./components/features/hosts/hostDialog";
 import { Closing, ask } from "./components/features/confirm/confirmClose";
 import { vtBuild } from "../vt/snapshot";
-import { Axis, Pane, PaneId, TabId, panes } from "../workspace/tree";
+import { Axis, Pane, PaneId, Placed, TabId, panes } from "../workspace/tree";
 import { HostId, HostPane } from "../workspace/hosted";
 import { SidebarAgent, SidebarHost, SidebarTab } from "../surface/sidebar";
 import { ProgramNeed, ProgramState } from "../vt/programStatus";
@@ -322,6 +322,31 @@ test "a window over a real socket shows the server's panes, sends typing as inpu
 		assert runningIds(v) == "2,3";
 		assert await shows(v, 2, "two-marker");
 	}
+	await v.detachPanes();
+	fake.close();
+	cleanUp(path);
+}
+
+test "closing the lower of two stacked server panes grows the upper pane's terminal to the tab's height" {
+	const path = freshPath();
+	const fake = fakeWithTwoPanes(path);
+	const notes = new Notes();
+	const link = await linked(path);
+	const got = await attach(link, vtBuild(), 80, 24, 5000);
+	assert got.ok;
+	if (!got.ok) { return; }
+	const v = WorkspaceView.open(hostOf(notes), defaults(), "", null, null, null, link, got.value);
+	v.connect();
+	await v.attachTo(link, got.value);
+	v.send({ kind: CommandKind.Split, pane: 2 as PaneId, axis: Axis.Stacked, before: false });
+	assert await until((): boolean => runningIds(v) == "1,2,3" && treeIds(v) == "1,2,3");
+	v.send({ kind: CommandKind.ClosePane, pane: 3 as PaneId });
+	assert await until((): boolean => runningIds(v) == "1,2" && treeIds(v) == "1,2");
+	const upper = v.layout().panes.find((p: Placed): boolean => p.pane.id == (2 as PaneId));
+	assert upper !== undefined && upper.rect.rows == v.layout().rows, `${upper?.rect.rows} of ${v.layout().rows}`;
+	const model = v.primary().panes.paneOf(2 as PaneId)?.model ?? null;
+	assert await until((): boolean => model !== null && upper !== undefined && model.rows == upper.rect.rows),
+		`grid ${model?.rows} rows, rect ${upper?.rect.rows}`;
 	await v.detachPanes();
 	fake.close();
 	cleanUp(path);

@@ -29,7 +29,7 @@ import { DelayRelay, carriedBack, delayed, relay } from "../src/server/delayRela
 import { overlayAt, predict } from "../src/controller/predict";
 import { predictTyped, pumpFrame } from "../src/controller/term";
 import { Axis, CellRect, PaneId, panes } from "../src/workspace/tree";
-import { CommandKind, EventKind, Tab, Workspace, apply, create } from "../src/workspace/workspace";
+import { CommandKind, DEFAULT_DIVIDER_CELLS, EventKind, Tab, Workspace, apply, create } from "../src/workspace/workspace";
 
 when (!windows) {
 	@include("sys/resource.h");
@@ -47,7 +47,6 @@ when (!windows) {
 
 const COLS: int32 = 120;
 const ROWS: int32 = 40;
-const DIVIDER_CELLS: int32 = 1;
 const PROMPT = "PR> ";
 const SHELL_COMMAND = "exec env PS1='PR> ' ENV= BASH_SILENCE_DEPRECATION_WARNING=1 /bin/sh -i";
 const DONE_MARK = "#DONE#";
@@ -264,7 +263,7 @@ function drainOnce(p: BenchPane): Result<boolean, string> {
 }
 
 function localDriver(): Result<Driver, string> {
-	const made = Workspace.create(DIVIDER_CELLS);
+	const made = Workspace.create(DEFAULT_DIVIDER_CELLS);
 	if (!made.ok) { return Result.err(`workspace: ${made.error.toString()}`); }
 	const ws = made.value;
 	const tabbed = ws.apply({ kind: CommandKind.NewTab }, COLS, ROWS);
@@ -1601,7 +1600,7 @@ async function serveBench(): Promise<int32> {
 	const started = await Server.start({
 		launch: { command: SHELL_COMMAND, shellScripts: null, startIn: null, originCwd: false },
 		socket: socketPath(),
-		dividerCells: DIVIDER_CELLS,
+		dividerCells: DEFAULT_DIVIDER_CELLS,
 		tailnet: null,
 		screenLimit: MAX_SCREEN_BYTES,
 		log: (line: string): void => { console.error(line); },

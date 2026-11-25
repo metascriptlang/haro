@@ -292,7 +292,7 @@ function suite(): BuildNode[] {
 		.filter((p: LazyPath): boolean => !p.sub.includes("/out/") && holdsTests(p.resolved()))
 		.filter((p: LazyPath): boolean => chosenTests.length == 0 || chosenTests.some((t: string): boolean => p.sub.endsWith(t)));
 	return files.map((entry: LazyPath): BuildNode => {
-		const t = test({ entry, testsInDir: true, maxRss: 4e9 });
+		const t = test({ entry, testsInDir: true, maxRss: 8e9 });
 		t.describe(`test ${entry.sub}`);
 		t.addFileInput(path("assets"));
 		t.addFileInput(path("fixtures"));

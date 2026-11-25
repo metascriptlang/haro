@@ -5,12 +5,12 @@ import {
 } from "std/build";
 import { readDir } from "std/fs";
 import { dirname } from "std/fs/path";
-import { headCommit, text } from "./build/git";
-import { hostOs, hostPlatform } from "./build/host";
-import { Placed, macBundle } from "./build/macBundle";
-import { ran } from "./build/process";
-import { testSuite } from "./build/testSuite";
-import { zigLibrary } from "./build/zigLibrary";
+import { headCommit, text } from "./tools/build/git";
+import { hostOs, hostPlatform } from "./tools/build/host";
+import { Placed, macBundle } from "./tools/build/macBundle";
+import { ran } from "./tools/build/process";
+import { testSuite } from "./tools/build/testSuite";
+import { zigLibrary } from "./tools/build/zigLibrary";
 
 const optimize = standardOptimizeOption();
 const version = option("version", "the build a window and its server share", headCommit(path(".").resolved()));

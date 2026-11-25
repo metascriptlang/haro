@@ -36,6 +36,10 @@ Linux)
 esac
 mkdir -p "$res"
 cp -R "$root/assets" "$res/assets"
+mkdir -p "$res/neon"
+(cd "$root/../neon" && find src -name '*.ms' -o -name '*.cms' -o -name '*.jms' -o -name '*.rms') |
+	(cd "$root/../neon" && cpio -pdm "$res/neon" 2>/dev/null)
+printf 'const config = { deps: { "neon": "file:../../neon" } };\nexport default config;\n' > "$res/assets/haro/build.ms"
 mkdir -p "$res/metascript"
 cp -R "$toolchain/std" "$res/metascript/std"
 "$root/scripts/buildServer.sh"

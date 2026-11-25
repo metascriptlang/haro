@@ -1,5 +1,5 @@
 import {
-	BuildNode, LazyPath, Optimize, add, addCopyFile, addFileInput, describe, executable, runArtifact, getEmittedBin, glob, installDirectory, installFile,
+	BuildNode, LazyPath, Optimize, add, addArtifactArg, addCopyFile, addFileInput, describe, executable, runArtifact, getEmittedBin, glob, installDirectory, installFile,
 	mscExe, option, path, standardOptimizeOption, step, test, writeFiles,
 } from "std/build";
 import { chmod, copyFile, ensureDir, exists, readDir, readFile, realpath, removeAll, writeFile } from "std/fs";
@@ -300,6 +300,10 @@ function suite(): BuildNode[] {
 		return t;
 	});
 }
+
+const serverCheckExe = executable({ entry: path("src/server/serverCheck.ms"), optimize, defines });
+export const serverCheck = runArtifact(serverCheckExe, [], { description: "drive the built haro-server end to end", expectExitCode: 0 });
+serverCheck.addArtifactArg(server);
 
 const benchExe = executable({ entry: path("bench/serverPath.ms"), optimize: Optimize.ReleaseSafe, defines });
 benchExe.deps.push(vt);

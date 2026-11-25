@@ -131,7 +131,7 @@ let in every identified user and tagged device.
 `-DsignIdentity=` signs both apps with a keychain identity, ad-hoc by default. Measured
 2026-11-25 on this Mac (M-series), tree ccd2999 plus this change: `msc build --release app` with
 both binaries restored from the store took 74 s and ended with `codesign --verify --deep --strict`
-passing. `scripts/serverCheck.sh <binary>` drives a build end to end on a private socket. A bundle
+passing. `msc build serverCheck` drives the built server end to end on a private socket (`src/server/serverCheck.ms`). A bundle
 is about 36 MB, 11 MB as the gzipped tar a window uploads.
 
 `HARO_REMOTE_HOST=<host> msc test src/client/remoteTest.ms --tests-in-dir` drives the window's ssh

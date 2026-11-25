@@ -71,10 +71,10 @@ export function shownPath(path: string, home: string): string {
 }
 
 test "a path under its machine's home shows as ~, others in full" {
-	assert shownPath("/Users/le/metascript", "/Users/le") == "~/metascript";
-	assert shownPath("/Users/le", "/Users/le") == "~";
-	assert shownPath("/Users/leo/src", "/Users/le") == "/Users/leo/src";
-	assert shownPath("/home/le/src", "") == "/home/le/src";
+	assert shownPath("/Users/me/metascript", "/Users/me") == "~/metascript";
+	assert shownPath("/Users/me", "/Users/me") == "~";
+	assert shownPath("/Users/meo/src", "/Users/me") == "/Users/meo/src";
+	assert shownPath("/home/me/src", "") == "/home/me/src";
 	assert shownPath("C:\\Users\\le\\src", "C:\\Users\\le") == "~\\src";
 }
 

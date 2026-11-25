@@ -130,12 +130,21 @@ function serverInstallNode(): BuildNode {
 
 export const serverInstall = serverInstallNode();
 
+const MAC_SERVER_ENTRIES = ["Haro Server.app", "version"];
+
 function serversOfThisVersion(): Placed[] {
 	const built = path("out/haro-server").resolved();
 	const found: Placed[] = [];
 	for (const entry of readDir(built)) {
 		const name = entry.endsWith("/") ? entry.slice(0, entry.length - 1) : entry;
-		if (text(`${built}/${name}/version`) == version) { found.push({ from: `${built}/${name}`, to: `servers/${name}` }); }
+		if (text(`${built}/${name}/version`) != version) { continue; }
+		if (!name.startsWith("macos-")) {
+			found.push({ from: `${built}/${name}`, to: `servers/${name}` });
+			continue;
+		}
+		for (const made of MAC_SERVER_ENTRIES) {
+			found.push({ from: `${built}/${name}/${made}`, to: `servers/${name}/${made}` });
+		}
 	}
 	return found;
 }

@@ -34,7 +34,7 @@ change reaches: a module most tests import, a libghostty-vt update or a toolchai
 
 `msc build gate` runs `msc test --tests-in-dir` on each file under `src` and `bench` that holds a
 test, one node per file that the build store reuses while the file's build inputs are unchanged
-(`build.ms` `suite`; `-Dtests=<path>` picks files). It finds those files itself, because a hand-kept list left out `src/conform` and let a crash in
-libghostty-vt reach `main`. `--tests-in-dir` keeps the count to Haro's own tests: `src/config`
+(`build/testSuite.ms`; `-Dtests=<path>` picks files). It finds those files itself, because a
+hand-kept list left out `src/conform` and let a crash in libghostty-vt reach `main`. `--tests-in-dir` keeps the count to Haro's own tests: `src/config`
 embeds the compiler, whose own tests fail when run inside Haro's test binary and leave its state
 broken for the tests after them.

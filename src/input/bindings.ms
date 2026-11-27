@@ -56,6 +56,7 @@ export enum Action {
 	NewTabOnHost,
 	AddRemoteHost,
 	RemoveRemoteHost,
+	FindAgent,
 }
 
 const SHIFT = modSet(KeyMod.Shift);
@@ -133,6 +134,7 @@ when (macos) {
 		{ code: "BracketLeft", mods: SUPER | SHIFT, action: Action.PreviousTab, screen: Screen.Any },
 		{ code: "BracketRight", mods: SUPER | SHIFT, action: Action.NextTab, screen: Screen.Any },
 		{ code: "KeyB", mods: SUPER, action: Action.ToggleSidebar, screen: Screen.Any },
+		{ code: "KeyP", mods: SUPER, action: Action.FindAgent, screen: Screen.Any },
 	];
 } else {
 	const TAB_DIGIT_MODS: BitSet<KeyMod> = ALT;
@@ -155,6 +157,7 @@ when (macos) {
 		{ code: "PageUp", mods: CTRL, action: Action.PreviousTab, screen: Screen.Any },
 		{ code: "PageDown", mods: CTRL, action: Action.NextTab, screen: Screen.Any },
 		{ code: "KeyB", mods: CTRL | SHIFT, action: Action.ToggleSidebar, screen: Screen.Any },
+		{ code: "KeyP", mods: CTRL | SHIFT, action: Action.FindAgent, screen: Screen.Any },
 	];
 }
 
@@ -259,6 +262,7 @@ const NAMED: Vec<Named> = [
 	{ name: "new_tab_on_host", action: Action.NewTabOnHost },
 	{ name: "add_remote_host", action: Action.AddRemoteHost },
 	{ name: "remove_remote_host", action: Action.RemoveRemoteHost },
+	{ name: "find_agent", action: Action.FindAgent },
 ];
 
 export function actionNamed(name: string): Action | null {
@@ -589,6 +593,7 @@ test "the split, pane and tab keys take cmd on macos and ctrl with shift, alt or
 		assert resolve("BracketLeft", SUPER | SHIFT, false) == Action.PreviousTab;
 		assert resolve("BracketRight", SUPER | SHIFT, false) == Action.NextTab;
 		assert resolve("KeyB", SUPER, false) == Action.ToggleSidebar;
+		assert resolve("KeyP", SUPER, false) == Action.FindAgent;
 		assert resolve("KeyO", CTRL | SHIFT, false) === null;
 	} else {
 		assert resolve("KeyO", CTRL | SHIFT, false) == Action.SplitRight;
@@ -608,6 +613,7 @@ test "the split, pane and tab keys take cmd on macos and ctrl with shift, alt or
 		assert resolve("PageUp", CTRL, false) == Action.PreviousTab;
 		assert resolve("PageDown", CTRL, true) == Action.NextTab;
 		assert resolve("KeyB", CTRL | SHIFT, false) == Action.ToggleSidebar;
+		assert resolve("KeyP", CTRL | SHIFT, false) == Action.FindAgent;
 		assert resolve("KeyB", CTRL, false) === null;
 		assert resolve("KeyD", SUPER, false) === null;
 	}
@@ -638,7 +644,7 @@ test "every workspace action has a name a keybind can give, and no default moves
 		"resize_pane_left", "resize_pane_right", "resize_pane_up", "resize_pane_down",
 		"toggle_pane_zoom", "new_tab", "close_tab", "previous_tab", "next_tab", "goto_tab_1",
 		"goto_tab_9", "move_tab_left", "move_tab_right", "rename_tab", "toggle_sidebar",
-		"new_tab_on_host", "add_remote_host", "remove_remote_host"];
+		"new_tab_on_host", "add_remote_host", "remove_remote_host", "find_agent"];
 	for (const name of names) { assert actionNamed(name) !== null; }
 	assert actionNamed("goto_tab_9") == Action.GotoTab9;
 	assert actionNamed("goto_tab_0") === null;

@@ -171,6 +171,7 @@ when (macos) {
 				title: "View",
 				items: [
 					MenuItem.action("toggle_sidebar", "Toggle Sidebar", "", 0),
+					MenuItem.action("find_agent", "Go to Agent…", "p", ModCmd),
 					MenuItem.action("clear_scrollback", "Clear Scrollback", "k", ModCmd),
 					MenuItem.separator(),
 					MenuItem.action("increase_font_size", "Increase Font Size", "=", ModCmd),

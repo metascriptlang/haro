@@ -52,6 +52,11 @@ export enum AppCommandKind {
 	ResizeSidebar,
 	StartWindowDrag,
 	TitleBarDoubleClick,
+	FindAgent,
+	FilterAgents,
+	StepAgent,
+	ChooseAgent,
+	DismissAgentFinder,
 }
 
 export struct AppCommand = match (kind: AppCommandKind) {
@@ -97,6 +102,11 @@ export struct AppCommand = match (kind: AppCommandKind) {
 	AppCommandKind.ResizeSidebar => { cols: int32 },
 	AppCommandKind.StartWindowDrag => {},
 	AppCommandKind.TitleBarDoubleClick => {},
+	AppCommandKind.FindAgent => {},
+	AppCommandKind.FilterAgents => { filter: string },
+	AppCommandKind.StepAgent => { by: int32 },
+	AppCommandKind.ChooseAgent => { pane: HostPane },
+	AppCommandKind.DismissAgentFinder => {},
 };
 
 export function commandOf(action: Action): AppCommand | null {
@@ -143,6 +153,7 @@ export function commandOf(action: Action): AppCommand | null {
 		Action.NewTabOnHost => { return { kind: AppCommandKind.PickHost }; },
 		Action.AddRemoteHost => { return { kind: AppCommandKind.AddHost }; },
 		Action.RemoveRemoteHost => { return { kind: AppCommandKind.RemoveHost }; },
+		Action.FindAgent => { return { kind: AppCommandKind.FindAgent }; },
 		Action.SendText |
 		Action.Copy |
 		Action.Paste |

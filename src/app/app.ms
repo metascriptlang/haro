@@ -73,6 +73,7 @@ function SidebarOf(props: { view: WorkspaceView; views: UserViews | null }): Neo
 function HostFrame(props: { view: WorkspaceView }): NeonNode {
 	const v = props.view;
 	return <PaneFrame haro={v.surface()}
+		remainderAtLeft={(): boolean => v.sidebarShown() && v.chrome().sidebarLeft}
 		pane={(at: HostPane): NeonNode => <PaneView view={v} at={at} />}
 	/>;
 }

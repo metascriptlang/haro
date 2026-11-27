@@ -74,6 +74,7 @@ function rigWith(
 	deferLayout: boolean = false,
 	axis: Axis = Axis.SideBySide,
 	hosts: SidebarHost[] = [],
+	remainderAtLeft: boolean = false,
 ): Rig {
 	const created = Workspace.create(divider);
 	if (!created.ok) { throw new Error("divider refused"); }
@@ -117,7 +118,7 @@ function rigWith(
 			_ => { throw new Error(`unexpected frame command ${c.kind.toString()}`); },
 		}
 	};
-	render(element(<PaneFrame haro={h} pane={(at: HostPane): NeonNode => {
+	render(element(<PaneFrame haro={h} remainderAtLeft={(): boolean => remainderAtLeft} pane={(at: HostPane): NeonNode => {
 		r.built.push(at);
 		return <View style={{ flexGrow: 1 }} />;
 	}} />), vh.host, vh.root);
@@ -172,6 +173,29 @@ test "a pane header narrowed cell by cell keeps placing its ellipsized title" {
 	flush();
 	assert r.log.length > 40, r.log.join("|");
 	assert laidOut(r.w).lines[0].at == 40, `${laidOut(r.w).lines[0].at}`;
+}
+
+test "a partial column goes to the sidebar side, a partial row below the tabs" {
+	for (const left of [false, true]) {
+		const r = rigWith({ cols: 1, rows: 1 }, DEFAULT_FRAME_LOOK, false,
+			Axis.SideBySide, [], left);
+		r.vh.layout(817.0, 517.0);
+		const x: float32 = left ? 415 : 401;
+		r.vh.pointerDown(x, 100.0, 1);
+		r.vh.pointerMove(x + 10, 100.0, 1, true);
+		r.vh.pointerUp(x + 10, 100.0, 1);
+		flush();
+		assert r.log.join("|") == "move 1 1", r.log.join("|");
+	}
+	const r = rigWith({ cols: 1, rows: 2 }, DEFAULT_FRAME_LOOK, false,
+		Axis.Stacked);
+	r.vh.layout(817.0, 517.0);
+	const y = (laidOut(r.w).lines[0].at * ROW + 17 + CELL / 2) as float32;
+	r.vh.pointerDown(100.0, y, 1);
+	r.vh.pointerMove(100.0, y + 20, 1, true);
+	r.vh.pointerUp(100.0, y + 20, 1);
+	flush();
+	assert r.log.join("|") == "move 1 1", r.log.join("|");
 }
 
 test "dragging the divider resizes cell by cell from where the model left it" {

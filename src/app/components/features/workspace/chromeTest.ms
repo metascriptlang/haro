@@ -19,7 +19,6 @@ import {
 	EDGE, ICON_GLYPH_RISE, PANE_MARGIN, StatusBar, tabRowCentredOnTrafficLights, TAB_HEIGHT, TAB_PADDING_BOTTOM, TAB_PADDING_TOP, TAB_RADIUS, TABS_TO_PANES,
 	TabBar, TopBar,
 } from "./chrome";
-import { PANE_GAP } from "./paneFrame";
 import { createVoidHostWith } from "../../../../../../neon/src/platform/void/host";
 import { Scene2D } from "../../../../../../void/src/void2d/node";
 import { create } from "../../../../../../void/src/void2d/scene";
@@ -231,7 +230,7 @@ test "the top bar leaves more room below its tabs than above them" {
 	const dispose = render(element(<TopBar haro={mockSurface()} />),
 		mockHost(), root as unknown as HostNode);
 	try {
-		assert TABS_TO_PANES + PANE_GAP > PANE_MARGIN;
+		assert TABS_TO_PANES > PANE_MARGIN;
 		assert styles(root).some((s: Style): boolean =>
 			s.height == PANE_MARGIN + TAB_HEIGHT + TABS_TO_PANES &&
 			s.paddingTop == PANE_MARGIN && s.paddingBottom == TABS_TO_PANES);

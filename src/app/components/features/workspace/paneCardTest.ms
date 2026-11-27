@@ -14,7 +14,7 @@ import {
 	ProgramNeed, ProgramState, SPINNER_FRAMES, SidebarHost, SidebarTab, paneHeaderRows,
 } from "../../../../surface/surface";
 import { eventNodes, mockSurface } from "../../../surfaceTestSupport";
-import { PANE_GAP, PaneFrame } from "./paneFrame";
+import { PaneFrame } from "./paneFrame";
 import { CommandKind, Workspace, activeTab, apply, create } from "../../../../workspace/workspace";
 import { Box } from "../../../../surface/surface";
 import { frameLayoutView, frameOf } from "./frameLayout";
@@ -106,7 +106,7 @@ test "rounded pane cards preserve terminal geometry and pane lifetime" {
 		const bodies = terminalBodies(root);
 		assert bodies.length == 2;
 		for (const body of bodies) {
-			assert body.top == h.metrics.rowHeight() - PANE_GAP;
+			assert body.top == h.metrics.rowHeight() - h.metrics.cellWidth();
 			assert body.left == 0 && body.right == 0 && body.bottom == 0;
 		}
 		const filled = fills(root);
@@ -258,7 +258,6 @@ function describe(b: Box): string {
 	return `${b.left},${b.top} ${b.width}x${b.height}`;
 }
 
-const STACKED_STRIP_PIXELS: float64 = 6;
 const MOST_CARD_UNDER_STRIP: float64 = 2;
 
 function titleLineHeight(root: MockNode): float64 {
@@ -274,22 +273,18 @@ function titleLineHeight(root: MockNode): float64 {
 
 function stackedStripSits(strip: Box, cards: Box[], headers: float64[],
 	titleLine: float64, gapPixels: float64): void {
-	if (strip.height != gapPixels + STACKED_STRIP_PIXELS) {
-		throw new Error(`strip ${describe(strip)} is not ` +
-			`${STACKED_STRIP_PIXELS} px plus the ${gapPixels} px pane gap`);
-	}
 	let gapTop: float64 = -1;
 	let gapBottom: float64 = -1;
 	for (let i: int32 = 0; i < cards.length; i++) {
 		const card = cards[i];
-		if (!overlaps(card, strip)) { continue; }
+		if (card.left >= strip.left + strip.width || strip.left >= card.left + card.width) { continue; }
 		const covered = Math.min(bottomOf(card), bottomOf(strip)) -
 			Math.max(card.top, strip.top);
 		if (covered > MOST_CARD_UNDER_STRIP) {
 			throw new Error(`strip ${describe(strip)} covers ${covered} px ` +
 				`of card ${describe(card)}`);
 		}
-		if (card.top < strip.top) {
+		if (bottomOf(card) <= strip.top + MOST_CARD_UNDER_STRIP) {
 			gapTop = Math.max(gapTop, bottomOf(card));
 			continue;
 		}
@@ -302,6 +297,9 @@ function stackedStripSits(strip: Box, cards: Box[], headers: float64[],
 	}
 	if (gapTop < 0 || gapBottom < 0) {
 		throw new Error(`strip ${describe(strip)} lies between no two cards`);
+	}
+	if (gapBottom - gapTop != gapPixels) {
+		throw new Error(`stacked gap ${gapBottom - gapTop}, expected ${gapPixels}`);
 	}
 	if (strip.top + strip.height / 2 != (gapTop + gapBottom) / 2) {
 		throw new Error(`strip ${describe(strip)} is off the middle ` +
@@ -360,13 +358,17 @@ function stripsSitInGaps(splits: Axis[], gapPixels: float64): void {
 		}
 		const titleLine = titleLineHeight(root);
 		for (const strip of stacked) {
-			stackedStripSits(strip, cards, headers, titleLine, gapPixels);
+			stackedStripSits(strip, cards, headers, titleLine, h.metrics.cellWidth() + gapPixels);
 		}
 	} finally { dispose(); }
 }
 
-test "a pane card on the last row reaches the bottom of the pane area, so the pixels left under the grid stay inside it" {
+test "changing cell metrics fits every terminal body and keeps a column-wide stacked gap" {
 	const h = mockSurface();
+	const [width, setWidth] = createSignal<float64>(8);
+	const [height, setHeight] = createSignal<float64>(16);
+	h.metrics.cellWidth = width;
+	h.metrics.rowHeight = height;
 	const frame: FrameView = { ...h.frame(), look: DEFAULT_FRAME_LOOK,
 		layout: { ...h.frame().layout, cols: 80, rows: 25, divider: { cols: 1, rows: 2 },
 			panes: [
@@ -379,11 +381,21 @@ test "a pane card on the last row reaches the bottom of the pane area, so the pi
 		pane={(at: HostPane): NeonNode => <View style={{ flexGrow: 1 }} />} />),
 		mockHost(), root as unknown as HostNode);
 	try {
-		const cards = stylesIn(root).filter((s: Style): boolean =>
-			s.position == "absolute" && s.overflow == "visible");
-		assert cards.length == 2;
-		assert cards[0].height !== null && cards[0].bottom === null;
-		assert cards[1].height === null && cards[1].bottom == 0;
+		for (const cell of [8.0, 10.5]) {
+			setWidth(cell);
+			setHeight(2 * cell);
+			flush();
+			const cards = stylesIn(root).filter((s: Style): boolean =>
+				s.position == "absolute" && s.overflow == "visible");
+			assert cards.length == 2;
+			const bodies = terminalBodies(root);
+			for (let i: int32 = 0; i < cards.length; i++) {
+				const rect = frame.layout.panes[i].rect;
+				assert px(cards[i].width) == rect.cols * cell;
+				assert px(cards[i].height) - px(bodies[i].top) == rect.rows * height();
+			}
+			assert px(cards[1].top) - (px(cards[0].top) + px(cards[0].height)) == cell;
+		}
 	} finally { dispose(); }
 }
 

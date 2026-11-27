@@ -14,14 +14,14 @@ import {
 } from "../../../../surface/surface";
 export { FrameLook, DEFAULT_FRAME_LOOK } from "../../../../surface/surface";
 
-export const PANE_GAP: float64 = 2;
-const STACKED_GRAB_PIXELS: float64 = 6;
+const MIN_GRAB_PIXELS: float64 = 6;
 const LINE_PIXELS: float64 = 1;
 const LINE_GRAB_PIXELS: float64 = 7;
 
 export interface PaneFrameProps {
 	haro: HaroSurface;
 	pane: (at: HostPane) => NeonNode;
+	remainderAtLeft?: () => boolean;
 }
 
 interface Drag {
@@ -52,10 +52,16 @@ function grabbable(s: Segment, v: FrameView): boolean {
 	return !underHeader(s, v) || s.y == v.layout.lines[s.line].at;
 }
 
+function headerGap(v: FrameView, m: CellMetrics): float64 {
+	return Math.min(v.layout.divider.cols * m.cellWidth(),
+		paneHeaderRows(v) * m.rowHeight());
+}
+
 function segmentBox(s: Segment, v: FrameView, m: CellMetrics): Box {
 	if (underHeader(s, v)) {
-		const grab = v.look.gapPixels + STACKED_GRAB_PIXELS;
-		const gapMiddle = s.y * m.rowHeight() + PANE_GAP / 2;
+		const gap = headerGap(v, m);
+		const grab = v.look.gapPixels + Math.max(gap, MIN_GRAB_PIXELS);
+		const gapMiddle = s.y * m.rowHeight() + gap / 2;
 		return {
 			left: s.x * m.cellWidth(),
 			top: gapMiddle - grab / 2,
@@ -191,8 +197,9 @@ export function PaneFrame(props: PaneFrameProps): NeonNode {
 	const frame = (): FrameLayoutView => h.frame().layout;
 	const look = (): FrameLook => h.frame().look;
 	const drag: Drag = { line: null, host: 0 as HostId, origin: 0 };
-	const band = (): float64 => paneHeaderRows(h.frame()) * m.rowHeight();
-	const headerHeight = (): float64 => Math.max(band() - PANE_GAP, 0);
+	const headerHeight = (): float64 => paneHeaderRows(h.frame()) * m.rowHeight() -
+		headerGap(h.frame(), m);
+	const atLeft = (): boolean => props.remainderAtLeft?.() ?? false;
 	const paneView = (item: Accessor<FramePane>): NeonNode => {
 		const at = untrack((): HostPane => ({ host: h.frame().host, pane: item().id }));
 		const [hovered, setHovered] = createSignal<boolean>(false);
@@ -200,16 +207,8 @@ export function PaneFrame(props: PaneFrameProps): NeonNode {
 			const f = frame();
 			return paneBox(item().rect, f.cols, f.rows, m.cellWidth(), m.rowHeight(), look().gapPixels);
 		};
-		const lastRow = (): boolean => item().rect.y + item().rect.rows == frame().rows;
 		return <View
-			style={lastRow() ? {
-				position: "absolute",
-				left: box().left,
-				top: box().top - headerHeight(),
-				width: box().width,
-				bottom: 0,
-				overflow: "visible",
-			} : {
+			style={{
 				position: "absolute",
 				left: box().left,
 				top: box().top - headerHeight(),
@@ -272,10 +271,11 @@ export function PaneFrame(props: PaneFrameProps): NeonNode {
 		<View
 			style={{
 				position: "absolute",
-				left: h.frame().inset,
-				top: h.frame().inset,
-				right: h.frame().inset,
+				left: atLeft() ? null : h.frame().inset,
+				right: atLeft() ? h.frame().inset : null,
 				bottom: h.frame().inset,
+				width: frame().cols * m.cellWidth(),
+				height: frame().rows * m.rowHeight(),
 			}}>
 			<For each={frame().panes} keyed={(p: FramePane): string => `${h.frame().host as int32}:${p.id as int32}`}>
 				{paneView}

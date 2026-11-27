@@ -64,7 +64,7 @@ test "Session detail is the checkout branch, main included, and empty outside Gi
 	assert sessionDetail("compiler", null) == "";
 }
 
-test "only reports produce Agent rows, and several agents retain distinct titles" {
+test "only a program's own report makes an Agent row, its subtasks stay inside it" {
 	const w = workspace();
 	assert sidebarAgents(w, [], true, (): string => "user@host:~").length == 0;
 	let context = PaneContext.empty(w.tabs[0].focused);
@@ -79,19 +79,24 @@ test "only reports produce Agent rows, and several agents retain distinct titles
 	assert one.length == 1 && one[0].title == "named work";
 	assert one[0].sessionName == "compiler" && one[0].focused;
 	context.programs.push({
-		id: "child", state: ProgramState.Blocked, need: ProgramNeed.Question,
-		progress: -1, app: "", title: "review", message: "Which behaviour?",
+		id: "subagents/a1", state: ProgramState.Blocked, need: ProgramNeed.Question,
+		progress: -1, app: "pi-subagents", title: "review", message: "Waiting for a reply",
 	});
-	const two = sidebarAgents(w, [context], false, (): string => "user@host:~");
-	assert two.length == 2;
-	assert two[0].title == "build system" && two[1].title == "review";
-	assert two[1].app == "Pi";
-	assert !two[0].focused && !two[1].focused;
+	context.programs.push({
+		id: "subagents/b2", state: ProgramState.Working, need: ProgramNeed.None,
+		progress: -1, app: "pi-subagents", title: "scout", message: "Running",
+	});
+	const still = sidebarAgents(w, [context], false, (): string => "user@host:~");
+	assert still.length == 1 && still[0].title == "named work";
+	assert still[0].app == "Pi" && still[0].state == ProgramState.Working;
+	assert !still[0].focused;
+	context.programs = context.programs.slice(1, context.programs.length);
+	assert sidebarAgents(w, [context], true, (): string => "").length == 0;
 	assert agentLabel(null, 1, { ...context.programs[0], title: "" },
 		"user@host:~", "pi") == "Pi";
 }
 
-test "an agent's finished turn reads done until it is seen, its children as reported" {
+test "an agent's finished turn reads done until it is seen" {
 	const w = workspace();
 	let context = PaneContext.empty(w.tabs[0].focused);
 	context.programs = [{
@@ -106,8 +111,7 @@ test "an agent's finished turn reads done until it is seen, its children as repo
 	assert unseen[0].state == ProgramState.Done;
 	context.seen = 1;
 	const seen = sidebarAgents(w, [context], true, (): string => "");
-	assert seen[0].state == ProgramState.Idle;
-	assert seen[1].state == ProgramState.Done;
+	assert seen.length == 1 && seen[0].state == ProgramState.Idle;
 	context.programs[0].state = ProgramState.Idle;
 	context.turns = 2;
 	const again = sidebarAgents(w, [context], true, (): string => "");

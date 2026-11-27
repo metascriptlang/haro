@@ -66,7 +66,7 @@ export struct AgentAlert {
 	message: string;
 }
 
-function rootOf(context: PaneContext): ProgramReport | null {
+export function rootOf(context: PaneContext): ProgramReport | null {
 	return context.programs.find((r: ProgramReport): boolean => r.id == "");
 }
 

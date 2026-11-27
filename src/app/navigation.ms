@@ -3,7 +3,7 @@ import { Pane, PaneId, panes } from "../workspace/tree";
 import { PaneContext } from "../workspace/paneContext";
 import { SidebarAgent } from "../surface/sidebar";
 import { ProgramReport, appOf } from "../vt/programStatus";
-import { shownState } from "../workspace/attention";
+import { rootOf, shownState } from "../workspace/attention";
 import { programOf } from "./programs";
 
 export function tabLabel(tab: Tab, tabs: Tab[]): string {
@@ -85,26 +85,22 @@ export function sidebarAgents(
 		const paneIds = tab.root.panes();
 		const inTab = contexts.filter((c: PaneContext): boolean =>
 			paneIds.some((p: Pane): boolean => p.id == c.pane));
-		let count: int32 = 0;
-		for (const c of inTab) { count += c.programs.length as int32; }
+		const roots = inTab.filter((c: PaneContext): boolean => rootOf(c) !== null);
 		const name = sessionLabel(session, workspace.tabs, contexts);
-		for (const c of inTab) {
-			for (const report of c.programs) {
-				const app = appOf(c.programs, report.id);
-				agents.push({
-					id: report.id, pane: c.pane as int32,
-					session: session.id as int32, sessionName: name, repo: c.repo,
-					title: agentLabel(tab.title, count, report, titleOf(c.pane), app),
-					app: appLabel(app),
-					state: report.id == ""
-						? shownState(report.state, c.turns, c.seen)
-						: report.state,
-					need: report.need,
-					progress: report.progress, message: report.message,
-					focused: shown && workspace.active !== null &&
-						workspace.active == tab.id && tab.focused == c.pane,
-				});
-			}
+		for (const c of roots) {
+			const report = rootOf(c)!;
+			const app = appOf(c.programs, "");
+			agents.push({
+				id: "", pane: c.pane as int32,
+				session: session.id as int32, sessionName: name, repo: c.repo,
+				title: agentLabel(tab.title, roots.length as int32, report, titleOf(c.pane), app),
+				app: appLabel(app),
+				state: shownState(report.state, c.turns, c.seen),
+				need: report.need,
+				progress: report.progress, message: report.message,
+				focused: shown && workspace.active !== null &&
+					workspace.active == tab.id && tab.focused == c.pane,
+			});
 		}
 	}
 	return agents;

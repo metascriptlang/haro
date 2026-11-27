@@ -70,7 +70,7 @@ function rig(): Rig {
 	};
 	const root = mockNode("root");
 	const dispose = render(element(<View>
-		<TabBar haro={haro} /><StatusBar haro={haro} sidebar={true} />
+		<TabBar haro={haro} /><StatusBar haro={haro} />
 	</View>), mockHost(), root as unknown as HostNode);
 	return { root: root, commands: commands, setHosts: setHosts,
 		setRename: setRename, dispose: dispose };
@@ -228,7 +228,7 @@ test "machine changes refresh bars without terminal ownership or implicit comman
 
 test "the top bar leaves more room below its tabs than above them" {
 	const root = mockNode("root");
-	const dispose = render(element(<TopBar haro={mockSurface()} sidebar={accessor(() => true)} />),
+	const dispose = render(element(<TopBar haro={mockSurface()} />),
 		mockHost(), root as unknown as HostNode);
 	try {
 		assert TABS_TO_PANES + PANE_GAP > PANE_MARGIN;
@@ -265,7 +265,7 @@ test "the bars lay out on a Void host, whose paragraphs hold one font size each"
 	}];
 	const haro: HaroSurface = { ...base, hosts: accessor((): SidebarHost[] => [blocked]) };
 	const dispose = render(element(<View>
-		<TabBar haro={haro} /><StatusBar haro={haro} sidebar={true} />
+		<TabBar haro={haro} /><StatusBar haro={haro} />
 	</View>), vh.host, vh.root);
 	try {
 		vh.layout(900.0 as float32, 60.0 as float32);
@@ -276,7 +276,7 @@ test "under macOS's 32-point overlay titlebar the tab row is centred on the traf
 	const haro: HaroSurface = { ...mockSurface(),
 		titleBar: accessor((): TitleStrip => ({ height: 32, leading: 69 })) };
 	const root = mockNode("root");
-	const dispose = render(element(<TopBar haro={haro} sidebar={accessor(() => true)} />),
+	const dispose = render(element(<TopBar haro={haro} />),
 		mockHost(), root as unknown as HostNode);
 	const top = 16 - TAB_HEIGHT / 2;
 	try {
@@ -295,7 +295,7 @@ test "the top bar keeps the traffic lights clear and drags the window only from 
 		titleBar: accessor((): TitleStrip => ({ height: 60, leading: 69 })),
 		run: (c: AppCommand): void => { commands.push(c); } };
 	const root = mockNode("root");
-	const dispose = render(element(<TopBar haro={haro} sidebar={accessor((): boolean => true)} />),
+	const dispose = render(element(<TopBar haro={haro} />),
 		mockHost(), root as unknown as HostNode);
 	try {
 		const all = styles(root);

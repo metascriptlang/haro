@@ -298,7 +298,6 @@ export function tabRowCentredOnTrafficLights(strip: TitleStrip): { top: float64;
 
 export function TopBar(props: {
 	haro: HaroSurface;
-	sidebar: Accessor<boolean>;
 	brand?: (() => NeonNode) | null;
 }): NeonNode {
 	const h = props.haro;
@@ -312,12 +311,12 @@ export function TopBar(props: {
 		<View style={{ flexDirection: "row", alignItems: "center", flexShrink: 0,
 			alignSelf: "stretch", paddingLeft: lead(), paddingRight: 8,
 			width: Math.max(
-				props.sidebar() ? sidebarPixels(h.sidebarCols(), h.metrics.cellWidth()) : SIDEBAR_RAIL_WIDTH,
+				props.haro.sidebarShown() ? sidebarPixels(h.sidebarCols(), h.metrics.cellWidth()) : SIDEBAR_RAIL_WIDTH,
 				lead() + TOGGLE_WIDTH + 8,
 			) }}>
 			<View style={{ flexDirection: "row", alignItems: "center", alignSelf: "stretch",
 				flexGrow: 1, minWidth: 0 }} onPointerDown={strip.down} onPointerUp={strip.up}>
-				<Show when={props.sidebar() && !sidebarRailed(h.sidebarCols(), h.metrics.cellWidth())}>
+				<Show when={props.haro.sidebarShown() && !sidebarRailed(h.sidebarCols(), h.metrics.cellWidth())}>
 					{brand()}
 				</Show>
 			</View>
@@ -345,7 +344,7 @@ function StatusLabel(props: { icon: Accessor<string>; text: Accessor<string> }):
 	</View>;
 }
 
-export function StatusBar(props: { haro: HaroSurface; sidebar: Accessor<boolean> }): NeonNode {
+export function StatusBar(props: { haro: HaroSurface }): NeonNode {
 	const h = props.haro;
 	const line = (): StatusLine => statusOf(h.hosts());
 	return <View style={{
@@ -355,7 +354,7 @@ export function StatusBar(props: { haro: HaroSurface; sidebar: Accessor<boolean>
 	}}>
 		<View style={{ flexDirection: "row", alignItems: "center", flexShrink: 0,
 			paddingLeft: EDGE,
-			width: props.sidebar() ? sidebarPixels(h.sidebarCols(), h.metrics.cellWidth())
+			width: props.haro.sidebarShown() ? sidebarPixels(h.sidebarCols(), h.metrics.cellWidth())
 				: SIDEBAR_RAIL_WIDTH }}>
 			<View style={{ width: ICON_COLUMN, height: 22, alignItems: "center",
 				justifyContent: "center" }}

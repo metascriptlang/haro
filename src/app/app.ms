@@ -61,9 +61,10 @@ function RunningPaneView(props: { view: WorkspaceView; at: HostPane }): NeonNode
 	</View>;
 }
 
-function SidebarOf(props: { view: WorkspaceView }): NeonNode {
+function SidebarOf(props: { view: WorkspaceView; views: UserViews | null }): NeonNode {
 	const v = props.view;
-	return <Sidebar haro={v.surface()} />;
+	return <Overridable views={props.views} name="sidebar" box={{ flexDirection: "column", flexShrink: 0 }}
+		fallback={(): NeonNode => <Sidebar haro={v.surface()} />} />;
 }
 
 function HostFrame(props: { view: WorkspaceView }): NeonNode {
@@ -75,6 +76,7 @@ function HostFrame(props: { view: WorkspaceView }): NeonNode {
 
 export function App(v: WorkspaceView, views: UserViews | null = null): NeonNode {
 	const h = v.surface();
+	views?.watch(h);
 	v.connect();
 	createEffect(
 		(): number => PixelRatio.get(),
@@ -98,7 +100,7 @@ export function App(v: WorkspaceView, views: UserViews | null = null): NeonNode 
 				onPointerMove={(e: NeonEvent): void => { drag.dragged(h, v.chrome().sidebarLeft, e); }}
 				onPointerUp={(e: NeonEvent): void => { drag.held = false; }}>
 				<Show when={v.sidebarShown() && v.chrome().sidebarLeft}>
-					<SidebarOf view={v} />
+					<SidebarOf view={v} views={views} />
 				</Show>
 				<View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0,
 					flexDirection: "column",
@@ -116,7 +118,7 @@ export function App(v: WorkspaceView, views: UserViews | null = null): NeonNode 
 					</View>
 				</View>
 				<Show when={v.sidebarShown() && !v.chrome().sidebarLeft}>
-					<SidebarOf view={v} />
+					<SidebarOf view={v} views={views} />
 				</Show>
 				<Show when={v.sidebarShown()}>
 					<SidebarEdge haro={h} left={v.chrome().sidebarLeft} drag={drag} />

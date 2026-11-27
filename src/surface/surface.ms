@@ -5,6 +5,9 @@ export {
 	sidebarRailed,
 } from "./sidebar";
 export { ProgramNeed, ProgramState } from "../vt/programStatus";
+export {
+	AgentFinderView, FoundAgent, FoundSession, focusedAgentAt, foundAgents, foundSessions,
+} from "./finder";
 
 export { AppCommand, AppCommandKind, FontChange } from "../command/command";
 export { HostId, HostPane, HostSession, HostTab } from "../workspace/hosted";
@@ -17,7 +20,7 @@ export {
 } from "../app/components/ui/chromeText";
 export {
 	ICON_AGENT, ICON_BRANCH, ICON_CHEVRON_DOWN, ICON_CHEVRON_RIGHT, ICON_CLOSE,
-	ICON_MONITOR, ICON_PANEL_LEFT, ICON_PLUS, ICON_SERVER, ICON_SETTINGS, ICON_SPLIT_DOWN,
+	ICON_MONITOR, ICON_PANEL_LEFT, ICON_PLUS, ICON_SEARCH, ICON_SERVER, ICON_SETTINGS, ICON_SPLIT_DOWN,
 	ICON_SPLIT_RIGHT, ICON_TERMINAL, ICON_UNZOOM, ICON_ZOOM, SPINNER_FRAMES, StateMark, TabMark,
 	AgentIcon,
 } from "../app/components/ui/marks";

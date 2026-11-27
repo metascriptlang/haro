@@ -3,6 +3,7 @@ import { AppCommand } from "../command/command";
 import { HostPane } from "../workspace/hosted";
 import { ClosePrompt, HostDialogView, NoticeView, TabRenameView } from "./dialog";
 import { FrameView } from "./frame";
+import { AgentFinderView } from "./finder";
 import { SidebarHost, ViewTheme } from "./sidebar";
 
 export struct TitleStrip {
@@ -45,6 +46,7 @@ export interface HaroSurface {
 	closePrompt: Accessor<ClosePrompt>;
 	hostDialog: Accessor<HostDialogView>;
 	tabRename: Accessor<TabRenameView | null>;
+	agentFinder: Accessor<AgentFinderView | null>;
 	notice: (pane: HostPane) => NoticeView | null;
 	paneBackground: (pane: HostPane) => string;
 	run: (command: AppCommand) => void;

@@ -1,10 +1,3 @@
-import { Accessor } from "../../../neon/src/core/signal";
-import { AppCommand } from "../command/command";
-import { CellMetrics } from "../app/components/ui/cellText";
-import { HostPane, HostTab } from "../workspace/hosted";
-import { ClosePrompt, HostDialogView, NoticeView, TabRenameView } from "./dialog";
-import { FrameView } from "./frame";
-import { SidebarHost, ViewTheme } from "./sidebar";
 
 export {
 	SidebarAgent, SidebarPane, SidebarTab, SidebarSession, SidebarHost, ViewTheme,
@@ -17,7 +10,7 @@ export { AppCommand, AppCommandKind, FontChange } from "../command/command";
 export { HostId, HostPane, HostSession, HostTab } from "../workspace/hosted";
 export { Axis, PaneId, SessionId, TabId } from "../workspace/tree";
 export { Direction } from "../workspace/workspace";
-export { CellMetrics, CellText } from "../app/components/ui/cellText";
+export { CellText } from "../app/components/ui/cellText";
 export {
 	ChromeCaption, ChromeClippedLine, ChromeClippedTitle, ChromeIcon, ChromeSmallIcon, ChromeText, ChromeTitle,
 	ChromeStatusIcon, ChromeStatusText, iconSpan,
@@ -35,7 +28,7 @@ export {
 	FrameView, Segment, TitleSpot, DEFAULT_FRAME_LOOK, dragStep, lineBox,
 	paneBox, paneHeaderRows,
 } from "./frame";
-export { ClosePrompt, HostAsk, HostChoice, HostDialogView, NoticeView, TabRenameView, ShownLine, CLOSE_CANCEL, CLOSE_CONFIRM, dialogCols, fill } from "./dialog";
+export { ClosePrompt, HostAsk, HostChoice, HostDialogView, NoticeView, TabRenameView, ShownLine, CLOSE_CANCEL, CLOSE_CONFIRM, dialogCols, fill, spansOf } from "./dialog";
 export { Button } from "../app/components/ui/button";
 export { ModalLayer } from "../app/components/layout/modalLayer";
 export {
@@ -48,28 +41,6 @@ export {
 	SECONDARY_BUTTON, TITLE_STYLE,
 } from "../app/theme";
 
-export struct TitleStrip {
-	height: float64;
-	leading: float64;
-}
-
-export interface ViewStore {
-	get: (key: string) => string | null;
-	set: (key: string, value: string) => void;
-}
-
-export interface HaroSurface {
-	store: ViewStore;
-	titleBar: Accessor<TitleStrip>;
-	hosts: Accessor<SidebarHost[]>;
-	sidebarCols: Accessor<int32>;
-	metrics: CellMetrics;
-	theme: Accessor<ViewTheme>;
-	frame: Accessor<FrameView>;
-	closePrompt: Accessor<ClosePrompt>;
-	hostDialog: Accessor<HostDialogView>;
-	tabRename: Accessor<TabRenameView | null>;
-	notice: (pane: HostPane) => NoticeView | null;
-	paneBackground: (pane: HostPane) => string;
-	run: (command: AppCommand) => void;
-}
+export {
+	CellMetrics, HaroSurface, SurfaceMetrics, SurfaceValue, TitleStrip, ViewStore,
+} from "./contract";

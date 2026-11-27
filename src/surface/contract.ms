@@ -1,0 +1,50 @@
+import { Accessor } from "../../../neon/src/core/signal";
+import { AppCommand } from "../command/command";
+import { HostPane } from "../workspace/hosted";
+import { ClosePrompt, HostDialogView, NoticeView, TabRenameView } from "./dialog";
+import { FrameView } from "./frame";
+import { SidebarHost, ViewTheme } from "./sidebar";
+
+export struct TitleStrip {
+	height: float64;
+	leading: float64;
+}
+
+export struct SurfaceValue<T> {
+	value: T;
+}
+
+export struct SurfaceMetrics {
+	fontSize: number;
+	fontFamily: string;
+	cellWidth: number;
+	rowHeight: number;
+}
+
+export interface CellMetrics {
+	fontSize: Accessor<number>;
+	fontFamily: Accessor<string>;
+	cellWidth: Accessor<number>;
+	rowHeight: Accessor<number>;
+}
+
+export interface ViewStore {
+	get: (key: string) => string | null;
+	set: (key: string, value: string) => void;
+}
+
+export interface HaroSurface {
+	store: ViewStore;
+	titleBar: Accessor<TitleStrip>;
+	hosts: Accessor<SidebarHost[]>;
+	sidebarCols: Accessor<int32>;
+	metrics: CellMetrics;
+	theme: Accessor<ViewTheme>;
+	frame: Accessor<FrameView>;
+	closePrompt: Accessor<ClosePrompt>;
+	hostDialog: Accessor<HostDialogView>;
+	tabRename: Accessor<TabRenameView | null>;
+	notice: (pane: HostPane) => NoticeView | null;
+	paneBackground: (pane: HostPane) => string;
+	run: (command: AppCommand) => void;
+}

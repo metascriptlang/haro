@@ -3,12 +3,9 @@ import { NeonNode } from "../../../../../neon/src/render/node";
 import { TextSpan } from "../../../../../neon/src/render/hostTypes";
 import { Text } from "../../../../../neon/src/components/primitives";
 
-export interface CellMetrics {
-	fontSize: Accessor<number>;
-	fontFamily: Accessor<string>;
-	cellWidth: Accessor<number>;
-	rowHeight: Accessor<number>;
-}
+import { CellMetrics } from "../../../surface/contract";
+
+export { CellMetrics } from "../../../surface/contract";
 
 export function CellText(props: {
 	metrics: CellMetrics;

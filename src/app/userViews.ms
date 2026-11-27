@@ -27,7 +27,7 @@ import {
 import { AppCommand, HaroSurface, HostPane, SurfaceMetrics, SurfaceValue } from "../surface/surface";
 import { packagesBeside } from "../config/packages";
 
-export const VIEW_NAMES: string[] = ["brand", "sidebar"];
+export const VIEW_NAMES: string[] = ["brand", "topBar", "sidebar", "statusBar"];
 
 export interface ViewSources {
 	file: string;
@@ -126,6 +126,7 @@ function read(h: HaroSurface, name: string, arg: string): string {
 		"hosts" => wrapped(h.hosts()),
 		"titleBar" => wrapped(h.titleBar()),
 		"sidebarCols" => wrapped(h.sidebarCols()),
+		"sidebarShown" => wrapped(h.sidebarShown()),
 		"theme" => wrapped(h.theme()),
 		"frame" => wrapped(h.frame()),
 		"closePrompt" => wrapped(h.closePrompt()),
@@ -192,7 +193,7 @@ export function watch(this v: UserViews, h: HaroSurface): void {
 	createEffect(
 		(): string => {
 			return `${wrapped(h.hosts())}|${wrapped(h.theme())}|${wrapped(h.frame())}|` +
-				`${wrapped(h.titleBar())}|${h.sidebarCols()}|${wrapped(h.closePrompt())}|${wrapped(h.hostDialog())}|` +
+				`${wrapped(h.titleBar())}|${h.sidebarCols()}|${h.sidebarShown()}|${wrapped(h.closePrompt())}|${wrapped(h.hostDialog())}|` +
 				`${wrapped(h.tabRename())}|${h.metrics.rowHeight()}|${h.metrics.cellWidth()}`;
 		},
 		(now: string, was: string | null): Cleanup | null => {
@@ -277,6 +278,7 @@ export function Overridable(props: {
 	fallback: () => NeonNode;
 	box?: Style;
 }): NeonNode {
+	if (!VIEW_NAMES.includes(props.name)) { throw new Error(`internal: ${props.name} is not a view views.ms can replace`); }
 	const v = props.views;
 	if (v === null) { return props.fallback(); }
 	const guest: NeonNode = (host: Host, parent: HostNode, before: HostNode | null): void => {

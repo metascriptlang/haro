@@ -15,5 +15,7 @@ export type HaroView = (props: ViewProps) => NeonNode;
 
 export interface HaroViews {
 	brand?: HaroView;
+	topBar?: HaroView;
 	sidebar?: HaroView;
+	statusBar?: HaroView;
 }

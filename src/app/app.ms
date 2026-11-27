@@ -1,5 +1,6 @@
 import { NeonNode } from "../../../neon/src/render/node";
 import { NeonEvent } from "../../../neon/src/render/event";
+import { Style } from "../../../neon/src/render/style";
 import { For, Show } from "../../../neon/src/macros/ui/flow";
 import { Accessor } from "../../../neon/src/core/signal";
 import { createEffect } from "../../../neon/src/core/effect";
@@ -61,6 +62,8 @@ function RunningPaneView(props: { view: WorkspaceView; at: HostPane }): NeonNode
 	</View>;
 }
 
+const BAR_BOX: Style = { flexDirection: "column", flexShrink: 0 };
+
 function SidebarOf(props: { view: WorkspaceView; views: UserViews | null }): NeonNode {
 	const v = props.view;
 	return <Overridable views={props.views} name="sidebar" box={{ flexDirection: "column", flexShrink: 0 }}
@@ -93,8 +96,9 @@ export function App(v: WorkspaceView, views: UserViews | null = null): NeonNode 
 		flexDirection: "column" }}>
 		<View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, flexDirection: "column" }}
 			onPointerUp={(e: NeonEvent): void => { v.giveKeyboardToPane(); }}>
-			<TopBar haro={h} sidebar={v.sidebarShown()} brand={(): NeonNode =>
-				<Overridable views={views} name="brand" fallback={(): NeonNode => <Brand />} />} />
+			<Overridable views={views} name="topBar" box={BAR_BOX} fallback={(): NeonNode =>
+				<TopBar haro={h} brand={(): NeonNode =>
+					<Overridable views={views} name="brand" fallback={(): NeonNode => <Brand />} />} />} />
 			<View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0,
 				flexDirection: "row" }}
 				onPointerMove={(e: NeonEvent): void => { drag.dragged(h, v.chrome().sidebarLeft, e); }}
@@ -124,7 +128,8 @@ export function App(v: WorkspaceView, views: UserViews | null = null): NeonNode 
 					<SidebarEdge haro={h} left={v.chrome().sidebarLeft} drag={drag} />
 				</Show>
 			</View>
-			<StatusBar haro={h} sidebar={v.sidebarShown()} />
+			<Overridable views={views} name="statusBar" box={BAR_BOX}
+				fallback={(): NeonNode => <StatusBar haro={h} />} />
 			<HostDialog haro={v.surface()} />
 			<ConfirmClose haro={v.surface()} />
 		</View>

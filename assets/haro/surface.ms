@@ -56,6 +56,7 @@ export function haroSurface(): HaroSurface {
 		titleBar: live<TitleStrip>("titleBar"),
 		hosts: live<SidebarHost[]>("hosts"),
 		sidebarCols: live<int32>("sidebarCols"),
+		sidebarShown: live<boolean>("sidebarShown"),
 		metrics: {
 			fontSize: createMemo((): number => metrics().fontSize),
 			fontFamily: createMemo((): string => metrics().fontFamily),

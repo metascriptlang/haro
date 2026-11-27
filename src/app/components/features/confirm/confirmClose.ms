@@ -1,16 +1,14 @@
 import { Accessor, Setter, createSignal } from "../../../../../../neon/src/core/signal";
 import { flush } from "../../../../../../neon/src/core/runtime";
-import { List, createList } from "../../../../../../neon/src/core/list";
 import { For, Show } from "../../../../../../neon/src/macros/ui/flow";
 import { NeonNode } from "../../../../../../neon/src/render/node";
 import { NeonEvent, neonEvent } from "../../../../../../neon/src/render/event";
-import { TextSpan } from "../../../../../../neon/src/render/hostTypes";
 import { View, ViewHandle } from "../../../../../../neon/src/components/primitives";
 import {
 	AppCommandKind, Button, ButtonLook, CellText, ClosePrompt, HaroSurface,
-	Line, ModalLayer, Reply, ShownLine, Tone, CLOSE_CANCEL, CLOSE_CONFIRM,
+	Line, ModalLayer, Reply, Tone, CLOSE_CANCEL, CLOSE_CONFIRM,
 	DIALOG_BORDER, DIALOG_CARD, DIALOG_GAP, DIALOG_PADDING,
-	PRIMARY_BUTTON, SECONDARY_BUTTON, dialogCols, fill, modsOf,
+	PRIMARY_BUTTON, SECONDARY_BUTTON, dialogCols, modsOf, spansOf,
 	replyToClose, visible, wrap,
 } from "../../../../surface/surface";
 
@@ -69,15 +67,17 @@ export interface ConfirmModel {
 	setVisible: Setter<boolean>;
 	cols: Accessor<int32>;
 	setCols: Setter<int32>;
-	lines: List<ShownLine>;
+	lines: Accessor<Line[]>;
+	setLines: Setter<Line[]>;
 }
 
 export function open(this typeof ConfirmModel): ConfirmModel {
 	const [shown, setShown] = createSignal<boolean>(false);
 	const [cols, setCols] = createSignal<int32>(dialogCols(0, 0));
+	const [lines, setLines] = createSignal<Line[]>([]);
 	return {
 		visible: shown, setVisible: setShown, cols: cols, setCols: setCols,
-		lines: createList<ShownLine>([]),
+		lines: lines, setLines: setLines,
 	};
 }
 
@@ -88,7 +88,7 @@ export function ask(
 	viewWidth: float64,
 ): void {
 	const cols = dialogCols(viewWidth, cellWidth);
-	fill(c.lines, closeLines(what, cols));
+	c.setLines([...closeLines(what, cols)]);
 	c.setCols(cols);
 	c.setVisible(true);
 }
@@ -100,12 +100,7 @@ export function dismiss(this c: ConfirmModel): void {
 export function closePrompt(this c: ConfirmModel): ClosePrompt {
 	return {
 		visible: c.visible(), cols: c.cols(),
-		lines: c.lines.read().map((line: ShownLine): ShownLine => ({
-			spans: line.spans.map((span: TextSpan): TextSpan => {
-				const style = span.style;
-				return { text: span.text, style: style === null ? null : { ...style } };
-			}),
-		})),
+		lines: c.lines().map((line: Line): Line => ({ text: line.text, tone: line.tone })),
 	};
 }
 
@@ -115,8 +110,8 @@ export function ConfirmClose(props: { haro: HaroSurface }): NeonNode {
 	const m = h.metrics;
 	const confirm = (): void => { h.run({ kind: AppCommandKind.ConfirmClose }); };
 	const cancel = (): void => { h.run({ kind: AppCommandKind.CancelClose }); };
-	const row = (item: Accessor<ShownLine>): NeonNode =>
-		<CellText metrics={m} spans={item().spans} widths={[]} />;
+	const row = (item: Accessor<Line>): NeonNode =>
+		<CellText metrics={m} spans={spansOf(item())} widths={[]} />;
 	return <Show when={c().visible}>
 		<ModalLayer>
 			<View
@@ -202,12 +197,12 @@ test "asking shows the lines at the window's width and dismissing hides them" {
 	flush();
 	assert c.visible();
 	assert c.cols() == 88;
-	assert c.lines.length() == 2;
-	assert c.lines.at(0).spans[0].text == "vim is still running";
+	assert c.lines().length == 2;
+	assert c.lines()[0].text == "vim is still running";
 	c.ask({ what: Closing.Tab, program: "top", count: 2 }, 8.4, 400);
 	flush();
 	assert c.cols() == 37;
-	assert c.lines.at(1).spans[0].text == "Close this tab and its 2 panes?";
+	assert c.lines()[1].text == "Close this tab and its 2 panes?";
 	c.dismiss();
 	flush();
 	assert !c.visible();

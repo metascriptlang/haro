@@ -230,12 +230,8 @@ test "dialog and notice snapshots do not expose their mutable model arrays" {
 	c.ask({ what: Closing.Pane, program: "vim", count: 1 }, 8, 800);
 	flush();
 	const prompt = c.closePrompt();
-	const style = prompt.lines[0].spans[0].style;
-	assert style !== null;
-	if (style !== null) { style.color = "#abcdef"; }
-	assert c.lines.at(0).spans[0].style?.color != "#abcdef";
-	prompt.lines[0].spans[0].text = "changed";
-	assert c.lines.at(0).spans[0].text == "vim is still running";
+	prompt.lines[0].text = "changed";
+	assert c.lines()[0].text == "vim is still running";
 	const d = HostDialogModel.open();
 	d.askPick([{ id: 7, label: "first", state: "" }]);
 	flush();

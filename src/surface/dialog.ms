@@ -28,10 +28,14 @@ function styleOf(tone: Tone): Style {
 	};
 }
 
+export function spansOf(line: Line): TextSpan[] {
+	return [{ text: line.text, style: styleOf(line.tone) }];
+}
+
 export function fill(list: List<ShownLine>, lines: Readonly<Span<Line>>): void {
 	while (list.length() > 0) { list.remove(list.length() - 1); }
 	for (const line of lines) {
-		list.push({ spans: [{ text: line.text, style: styleOf(line.tone) }] });
+		list.push({ spans: spansOf(line) });
 	}
 }
 
@@ -66,7 +70,7 @@ export struct TabRenameView {
 export struct ClosePrompt {
 	visible: boolean;
 	cols: int32;
-	lines: ShownLine[];
+	lines: Line[];
 }
 
 export struct NoticeView {

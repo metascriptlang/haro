@@ -127,13 +127,20 @@ test "SpawnPayload roundtrip: null optional fields and empty env" {
 	}
 }
 
-test "ResizePayload roundtrip" {
-	const p: ResizePayload = { cols: 132, rows: 50 };
+test "ResizePayload roundtrip: cols, rows and optional cell geometry" {
+	const p: ResizePayload = { cols: 132, rows: 50, cellWidth: 7, cellHeight: 14 };
 	const f = one(encodeResize(2 as uint32, p));
 	assert f.kind == KIND_RESIZE && f.pane == (2 as uint32);
 	const got = parseResizePayload(f.payload);
 	assert got.ok, got.ok ? "" : got.error;
-	if (got.ok) { assert got.value.cols == 132 && got.value.rows == 50; }
+	if (got.ok) {
+		assert got.value.cols == 132 && got.value.rows == 50;
+		assert got.value.cellWidth == 7 && got.value.cellHeight == 14;
+	}
+	const p0: ResizePayload = { cols: 80, rows: 24, cellWidth: 0, cellHeight: 0 };
+	const got0 = parseResizePayload(one(encodeResize(1 as uint32, p0)).payload);
+	assert got0.ok;
+	if (got0.ok) { assert got0.value.cellWidth == 0 && got0.value.cellHeight == 0; }
 }
 
 test "SignalPayload roundtrip" {
@@ -280,19 +287,28 @@ test "ExitedPayload roundtrip: code, signal and both-null" {
 	}
 }
 
-test "ForegroundIsPayload roundtrip: active pgid and -1" {
-	const active: ForegroundIsPayload = { pgid: 1234 };
+test "ForegroundIsPayload roundtrip: active pgid with busy/foreground/unseen; idle -1" {
+	const active: ForegroundIsPayload = { pgid: 1234, busy: true, foreground: "vim", unseen: false };
 	const f1 = one(encodeForegroundIs(2 as uint32, active));
 	assert f1.kind == KIND_FOREGROUND_IS && f1.pane == (2 as uint32);
 	const got1 = parseForegroundIsPayload(f1.payload);
 	assert got1.ok, got1.ok ? "" : got1.error;
-	if (got1.ok) { assert got1.value.pgid == 1234; }
+	if (got1.ok) {
+		assert got1.value.pgid == 1234;
+		assert got1.value.busy == true;
+		assert got1.value.foreground == "vim";
+		assert got1.value.unseen == false;
+	}
 
-	const none: ForegroundIsPayload = { pgid: -1 };
+	const none: ForegroundIsPayload = { pgid: -1, busy: false, foreground: "", unseen: true };
 	const f2 = one(encodeForegroundIs(2 as uint32, none));
 	const got2 = parseForegroundIsPayload(f2.payload);
 	assert got2.ok, got2.ok ? "" : got2.error;
-	if (got2.ok) { assert got2.value.pgid == -1; }
+	if (got2.ok) {
+		assert got2.value.pgid == -1;
+		assert got2.value.busy == false;
+		assert got2.value.unseen == true;
+	}
 }
 
 test "INPUT binary frame preserves exact bytes and large pane id" {
@@ -502,7 +518,7 @@ test "coalesced frames from independent pushes produce same result as single pus
 			cellWidth: 0, cellHeight: 0, shellScripts: null, env: [],
 		}),
 		encodeOutput(1 as uint32, [65, 66]),
-		encodeForegroundIs(1 as uint32, { pgid: 1000 }),
+		encodeForegroundIs(1 as uint32, { pgid: 1000, busy: false, foreground: "", unseen: false }),
 		encodeBye(),
 	];
 	const combined: uint8[] = [];

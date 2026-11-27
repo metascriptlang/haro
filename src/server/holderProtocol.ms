@@ -39,7 +39,7 @@ export struct SpawnPayload {
 	env: string[];
 }
 
-export struct ResizePayload { cols: int32; rows: int32; }
+export struct ResizePayload { cols: int32; rows: int32; cellWidth: int32; cellHeight: int32; }
 export struct SignalPayload { signal: int32; }
 
 export enum GoodbyeMode { Handover, Shutdown }
@@ -75,8 +75,10 @@ export struct SpawnFailedPayload { error: string; }
 export struct ExitedPayload { exit: HeldExit; }
 
 export struct ForegroundIsPayload {
-	// -1 when the pane is gone or no foreground group is set
 	pgid: int32;
+	busy: boolean;
+	foreground: string;
+	unseen: boolean;
 }
 
 export struct HolderFrame {

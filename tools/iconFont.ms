@@ -11,6 +11,8 @@ const TERMINAL_PATH = "M5.5 3H18.5C20.43 3 22 4.57 22 6.5V17.5C22 19.43 20.43 21
 	"M6.3 8.4L7.7 7L12.7 12L7.7 17L6.3 15.6L9.9 12Z" +
 	"M13 15.2H18V17.2H13Z";
 const SERVER: int32 = 0xF504;
+const SEARCH: int32 = 0xF505;
+const SEARCH_PATH = "M20 11A9 9 0 1 1 2 11A9 9 0 1 1 20 11ZM18 11A7 7 0 1 0 4 11A7 7 0 1 0 18 11ZM18.07 16.66L21.71 20.29A1 1 0 0 1 20.29 21.71L16.66 18.07Z";
 const EM = 1000.0;
 const GRID = 24.0;
 const SPINNER: int32 = 0xE10A;
@@ -749,6 +751,7 @@ export function iconFont(lucideTtf: string, svgDir: string): uint8[] {
 	}
 	drawn(TERMINAL, svgGlyph([TERMINAL_PATH]));
 	drawn(SERVER, svgGlyph(serverPaths()));
+	drawn(SEARCH, svgGlyph([SEARCH_PATH]));
 	const spinner = decodedGlyph(f.glyphBytes(f.glyphOf(SPINNER)));
 	for (let i = 0; i < SPINNER_FRAMES; i++) { drawn(FIRST_FRAME + i, turned(spinner, (i as float64) * 360.0 / (SPINNER_FRAMES as float64))); }
 	return written(f, glyphs, codes, gids);

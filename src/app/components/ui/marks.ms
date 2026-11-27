@@ -11,6 +11,7 @@ import {
 
 export const ICON_MONITOR = "\ue11d";
 export const ICON_SERVER = "\uf504";
+export const ICON_SEARCH = "\uf505";
 export const ICON_PLUS = "\ue13d";
 export const ICON_CHEVRON_DOWN = "\ue06d";
 export const ICON_CHEVRON_RIGHT = "\ue06f";

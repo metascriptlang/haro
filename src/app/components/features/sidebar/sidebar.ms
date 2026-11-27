@@ -48,6 +48,10 @@ const AVATAR_COLORS: string[] = [
 ];
 export const AVATAR_SIZE: float64 = 18;
 const ROW_HEIGHT: float64 = 24;
+
+export function avatarColor(host: int32, session: int32): string {
+	return AVATAR_COLORS[(((host as int64) + (session as int64)) % 6) as int32];
+}
 export const SIDEBAR_PADDING: float64 = 6;
 const OTHER_REPO = "other";
 
@@ -70,7 +74,7 @@ export function readFolded(text: string | null): string[] {
 	return text.split("\n");
 }
 
-function avatarInitial(text: string): string {
+export function avatarInitial(text: string): string {
 	if (text == "") { return "?"; }
 	const first = text.charCodeAt(0);
 	const second = text.length > 1 ? text.charCodeAt(1) : 0;
@@ -348,9 +352,7 @@ export function Sidebar(props: { haro: HaroSurface }): NeonNode {
 	const avatar = (item: Accessor<SidebarRow>): NeonNode =>
 		<View style={{ width: AVATAR_SIZE, height: AVATAR_SIZE, borderRadius: 5,
 			alignItems: "center", justifyContent: "center", backgroundColor:
-			item().role == RowRole.Dim ? CHROME_BORDER : AVATAR_COLORS[
-				(((item().host as int64) + (item().id as int64)) % 6) as int32
-			] }}>
+			item().role == RowRole.Dim ? CHROME_BORDER : avatarColor(item().host, item().id) }}>
 			<ChromeText color="#ffffff" text={avatarInitial(item().text)} />
 		</View>;
 	const sessionRow = (item: Accessor<SidebarRow>): NeonNode =>

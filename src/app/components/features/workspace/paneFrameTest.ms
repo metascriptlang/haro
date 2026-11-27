@@ -263,6 +263,22 @@ test "dragging a divider away from the focused pane moves it and keeps the focus
 	assert laidOut(r.w).focused == (2 as PaneId);
 }
 
+test "three laid-out pane borders leave the same gap in both directions" {
+	const r = rigWith({ cols: 1, rows: 2 }, DEFAULT_FRAME_LOOK);
+	settle(r, { kind: CommandKind.Split, pane: 2 as PaneId,
+		axis: Axis.Stacked, before: false });
+	r.vh.layout(817.0, 517.0, 2.0);
+	const borders = r.vh.tree.nodes.flatMap((n) =>
+		n !== null && n.style?.borderWidth == 1 ? [r.vh.describe(n)] : []);
+	assert borders.length == 3;
+	borders.sort((a, b) => a.x == b.x ? a.y - b.y : a.x - b.x);
+	const [left, top, bottom] = borders;
+	const across = top.x - (left.x + left.w);
+	const down = bottom.y - (top.y + top.h);
+	assert across == CELL && down == across,
+		`edge gaps: side-by-side ${across}, stacked ${down}`;
+}
+
 test "the middle divider of four columns can be dragged" {
 	const r = rig();
 	settle(r, { kind: CommandKind.FocusPane, pane: 1 as PaneId });

@@ -1,5 +1,5 @@
 import {
-	BuildNode, Optimize, add, addArtifactArg, addCopyFile, addCopyFileToSource, addFileInput, addOutputFileArg, executable,
+	BuildNode, LazyPath, Optimize, add, addArtifactArg, addCopyFile, addCopyFileToSource, addFileInput, addOutputFileArg, executable,
 	fail, getEmittedBin, glob, installDirectory, installFile, mscExe, option, path, runArtifact, standardOptimizeOption, step,
 	updateSourceFiles, writeFiles,
 } from "std/build";
@@ -149,6 +149,12 @@ function serversOfThisVersion(): Placed[] {
 	return found;
 }
 
+function viewSources(): Placed[] {
+	return [...glob("src/**/*.ms"), ...glob("src/**/*.h")]
+		.filter((f: LazyPath): boolean => !f.sub.includes("/out/") && !f.sub.endsWith("Test.ms"))
+		.map((f: LazyPath): Placed => ({ from: f.resolved(), to: `haro/${f.sub}` }));
+}
+
 function appNode(): BuildNode {
 	if (!macos) { return step({ description: "haro (no app bundle outside macOS yet)", inputs: [serverInstall] }); }
 	return macBundle({
@@ -161,6 +167,8 @@ function appNode(): BuildNode {
 		icon: path("assets/icon.icns"),
 		resources: (): Placed[] => [
 			{ from: path("assets").resolved(), to: "assets" },
+			{ from: path("assets/haro").resolved(), to: "haro/assets/haro" },
+			...viewSources(),
 			{ from: path("../neon/src").resolved(), to: "neon/src" },
 			{ from: std.resolved(), to: "metascript/std" },
 			...serversOfThisVersion(),

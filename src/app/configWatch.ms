@@ -10,7 +10,9 @@ const CONFIG_POLL_MS = 1000;
 const ASSETS = resourcePath() == ""
 	? `${cwd().replaceAll("\\", "/")}/assets`
 	: `${resourcePath().replaceAll("\\", "/")}/assets`;
-export const API = `${ASSETS}/haro`;
+export const API = resourcePath() == ""
+	? `${ASSETS}/haro`
+	: `${resourcePath().replaceAll("\\", "/")}/haro/assets/haro`;
 export const METASCRIPT = resourcePath() == ""
 	? `${homeDir().replaceAll("\\", "/")}/.metascript`
 	: `${resourcePath().replaceAll("\\", "/")}/metascript`;

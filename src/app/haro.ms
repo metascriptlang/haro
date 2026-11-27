@@ -431,9 +431,9 @@ async function openWindow(
 					note(`views.ms: ${error}`);
 					handler({ outcome: ConfigOutcome.Refused, error: `views.ms: ${error}` });
 				};
-				const reloadViews = (): Result<void, string> => {
+				const reloadViews = (): Result<string[], string> => {
 					const reloaded = views.reload();
-					if (reloaded.ok && views.names().length > 0) { note(`views.ms shows ${views.names().join(", ")}`); }
+					if (reloaded.ok && reloaded.value.length > 0) { note(`views.ms shows ${reloaded.value.join(", ")}`); }
 					return reloaded;
 				};
 				views.onError = viewsRefused;

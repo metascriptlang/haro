@@ -4,7 +4,10 @@ import { NeonNode } from "../../../neon/src/render/node";
 import { Host, HostNode } from "../../../neon/src/render/hostTypes";
 import { Show } from "../../../neon/src/macros/ui/flow";
 import { View } from "../../../neon/src/components/primitives";
-import { Accessor, Setter, createSignal } from "../../../neon/src/core/signal";
+import { Style } from "../../../neon/src/render/style";
+import { Accessor, Setter, createSignal, untrack } from "../../../neon/src/core/signal";
+import { createEffect } from "../../../neon/src/core/effect";
+import { Cleanup } from "../../../neon/src/core/types";
 import {
 	Diagnostic,
 	GuestProgram,
@@ -18,9 +21,13 @@ import {
 	saveGuest,
 } from "../../../neon/src/platform/raiser/native";
 import { ProjectOverlay, applyProjectConfig } from "../../../recompiler/src/compiler/options";
+import {
+	RaiserValue, boxString, boxVoid, implementRoutine, unboxString,
+} from "../../../recompiler/src/embed/index";
+import { AppCommand, HaroSurface, HostPane, SurfaceMetrics, SurfaceValue } from "../surface/surface";
 import { packagesBeside } from "../config/packages";
 
-export const VIEW_NAMES: string[] = ["brand"];
+export const VIEW_NAMES: string[] = ["brand", "sidebar"];
 
 export interface ViewSources {
 	file: string;
@@ -34,8 +41,10 @@ function guestEntry(s: ViewSources): string {
 	let text = `import { mountGuest } from ${guest};\n` +
 		`import { NeonNode } from ${JSON.stringify(`${s.neon}/src/render/hostTypes`)};\n` +
 		`import { HaroViews } from "haro/views";\n` +
+		`import { haroSurface } from "haro/surface";\n` +
 		`import { views as written } from "./views";\n` +
 		`export { raiserDispatch, raiserDispose } from ${guest};\n` +
+		`export { haroChanged } from "haro/surface";\n` +
 		"const views: HaroViews = written;\n" +
 		"export function overridden(): string {\n\tconst names: string[] = [];\n";
 	for (const name of VIEW_NAMES) {
@@ -46,7 +55,7 @@ function guestEntry(s: ViewSources): string {
 		text += `export function ${name}(root: int32): void {\n` +
 			`\tconst view = views.${name};\n` +
 			`\tif (view === undefined) { throw new Error("views.ms gives no ${name} view"); }\n` +
-			"\tmountGuest(root, (): NeonNode => view());\n}\n";
+			"\tmountGuest(root, (): NeonNode => view({ haro: haroSurface() }));\n}\n";
 	}
 	return text;
 }
@@ -80,6 +89,7 @@ export class UserViews {
 	names: Accessor<string[]>;
 	setNames: Setter<string[]>;
 	onError: (message: string) => void = (message: string): void => { console.error(message); };
+	surface: HaroSurface | null = null;
 
 	constructor(sources: ViewSources) {
 		this.sources = sources;
@@ -106,6 +116,96 @@ function opened(s: ViewSources): Result<GuestProgram, string> {
 	return Result.ok(p);
 }
 
+function wrapped<T>(value: T): string {
+	const w: SurfaceValue<T> = { value: value };
+	return JSON.stringify(w);
+}
+
+function read(h: HaroSurface, name: string, arg: string): string {
+	return match (name) {
+		"hosts" => wrapped(h.hosts()),
+		"titleBar" => wrapped(h.titleBar()),
+		"sidebarCols" => wrapped(h.sidebarCols()),
+		"theme" => wrapped(h.theme()),
+		"frame" => wrapped(h.frame()),
+		"closePrompt" => wrapped(h.closePrompt()),
+		"hostDialog" => wrapped(h.hostDialog()),
+		"tabRename" => wrapped(h.tabRename()),
+		"metrics" => {
+			const m: SurfaceMetrics = {
+				fontSize: h.metrics.fontSize(), fontFamily: h.metrics.fontFamily(),
+				cellWidth: h.metrics.cellWidth(), rowHeight: h.metrics.rowHeight(),
+			};
+			return wrapped(m);
+		},
+		"notice" => wrapped(h.notice(paneOf(arg))),
+		"paneBackground" => wrapped(h.paneBackground(paneOf(arg))),
+		"store" => wrapped(h.store.get(arg)),
+		_ => { throw new Error(`haro surface: no value named ${name}`); },
+	};
+}
+
+function paneOf(text: string): HostPane {
+	const pane = JSON.parse<HostPane>(text);
+	if (!pane.ok) { throw new Error(`haro surface: a pane did not decode: ${pane.error}`); }
+	return pane.value;
+}
+
+export function surfaceOf(this v: UserViews): HaroSurface {
+	const h = v.surface;
+	if (h === null) { throw new Error("internal: a views.ms view reads the window before the window gave its surface"); }
+	return h;
+}
+
+let serving: UserViews | null = null;
+let registered = false;
+
+function served(): HaroSurface {
+	const v = serving;
+	if (v === null) { throw new Error("internal: a views.ms view reads the window while no views.ms is open"); }
+	return v.surfaceOf();
+}
+
+function serve(v: UserViews): void {
+	const other = serving;
+	if (other !== null && other !== v) { throw new Error("internal: two views.ms guests share one process's haro routines"); }
+	serving = v;
+	if (registered) { return; }
+	registered = true;
+	implementRoutine("haro.read", (a: RaiserValue[]): RaiserValue =>
+		boxString(untrack((): string => read(served(), unboxString(a[0]), unboxString(a[1])))),
+		"(string, string) => string");
+	implementRoutine("haro.run", (a: RaiserValue[]): RaiserValue => {
+		const command = JSON.parse<AppCommand>(unboxString(a[0]));
+		if (!command.ok) { throw new Error(`haro surface: a command did not decode: ${command.error}`); }
+		served().run(command.value);
+		return boxVoid();
+	}, "(string) => void");
+	implementRoutine("haro.store", (a: RaiserValue[]): RaiserValue => {
+		served().store.set(unboxString(a[0]), unboxString(a[1]));
+		return boxVoid();
+	}, "(string, string) => void");
+}
+
+export function watch(this v: UserViews, h: HaroSurface): void {
+	v.surface = h;
+	createEffect(
+		(): string => {
+			return `${wrapped(h.hosts())}|${wrapped(h.theme())}|${wrapped(h.frame())}|` +
+				`${wrapped(h.titleBar())}|${h.sidebarCols()}|${wrapped(h.closePrompt())}|${wrapped(h.hostDialog())}|` +
+				`${wrapped(h.tabRename())}|${h.metrics.rowHeight()}|${h.metrics.cellWidth()}`;
+		},
+		(now: string, was: string | null): Cleanup | null => {
+			const runner = v.runner;
+			if (was !== null && v.loaded && runner !== null) {
+				const told = callGuest(runner, "haroChanged", []);
+				if (!told.ok) { v.onError(told.error); }
+			}
+			return null;
+		},
+	);
+}
+
 export function program(this v: UserViews): GuestProgram {
 	const runner = v.runner;
 	if (runner === null) { throw new Error("internal: a views slot mounts before views.ms loaded"); }
@@ -118,23 +218,27 @@ export function close(this v: UserViews): void {
 	v.compiler = null;
 	v.runner = null;
 	v.loaded = false;
+	if (serving === v) { serving = null; }
 }
 
 // Builds views.ms beside the config and swaps it into the running guest in place, so a mounted view keeps
 // its signals; an edit the in-place swap refuses (a changed class layout) reloads fresh. A build that fails
 // leaves the last good views running and returns why.
-export function reload(this v: UserViews): Result<void, string> {
+export function reload(this v: UserViews): Result<string[], string> {
 	const s = v.sources;
 	if (!exists(s.file)) {
 		v.close();
-		return Result.ok(null);
+		return Result.ok([]);
 	}
 	if (!exists(`${s.neon}/src/platform/raiser/guest.ms`)) {
 		return Result.err(`views.ms needs Neon's sources at ${s.neon}, which this build does not carry`);
 	}
 	try packagesBeside(s.file, s.api);
 	try writeChanged(entryOf(s), guestEntry(s));
-	if (v.compiler === null) { v.compiler = try opened(s); }
+	if (v.compiler === null) {
+		serve(v);
+		v.compiler = try opened(s);
+	}
 	if (v.runner === null) {
 		const runner = try opened(s);
 		runner.onError = (message: string): void => { v.onError(message); };
@@ -157,20 +261,28 @@ export function reload(this v: UserViews): Result<void, string> {
 	const listed = callGuest(runner, "overridden", []);
 	if (!listed.ok) { return Result.err(listed.error); }
 	const text = listed.value.text();
-	v.setNames(text == "" ? [] : text.split(","));
-	return Result.ok(null);
+	const names = text == "" ? [] : text.split(",");
+	v.setNames(names);
+	return Result.ok(names);
 }
 
 // The slot gets a View of its own: a GuestSlot whose markers share a parent with a Show's markers makes the
 // guest's after-reload handler throw, and the fresh reload after it stops the process
 // (.inbox/neon/2026-11-24-haro-guest-views-need-live-props-and-callback-props.md §Slot under Show).
-export function Overridable(props: { views: UserViews | null; name: string; fallback: () => NeonNode }): NeonNode {
+const ROW_BOX: Style = { flexDirection: "row", alignItems: "center", flexGrow: 1, minWidth: 0 };
+
+export function Overridable(props: {
+	views: UserViews | null;
+	name: string;
+	fallback: () => NeonNode;
+	box?: Style;
+}): NeonNode {
 	const v = props.views;
 	if (v === null) { return props.fallback(); }
 	const guest: NeonNode = (host: Host, parent: HostNode, before: HostNode | null): void => {
 		GuestSlot({ program: v.program(), view: props.name, fallback: props.fallback() })(host, parent, before);
 	};
 	return <Show when={v.names().includes(props.name)} fallback={props.fallback()}>
-		<View style={{ flexDirection: "row", alignItems: "center", flexGrow: 1, minWidth: 0 }}>{guest}</View>
+		<View style={props.box ?? ROW_BOX}>{guest}</View>
 	</Show>;
 }

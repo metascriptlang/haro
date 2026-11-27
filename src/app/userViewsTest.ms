@@ -9,7 +9,12 @@ import { Text } from "../../../neon/src/components/primitives";
 import { flush } from "../../../neon/src/core/runtime";
 import { neonEvent, eventType } from "../../../neon/src/render/event";
 import { NeonNode } from "../../../neon/src/render/node";
-import { Overridable, UserViews, ViewSources, close, reload } from "./userViews";
+import { createSignal } from "../../../neon/src/core/signal";
+import { createRoot } from "../../../neon/src/core/owner";
+import { Dispose } from "../../../neon/src/core/types";
+import { Overridable, UserViews, ViewSources, close, reload, watch } from "./userViews";
+import { AppCommand, AppCommandKind, SidebarHost } from "../surface/surface";
+import { mockSurface } from "./surfaceTestSupport";
 
 let clock = 1000.0;
 
@@ -52,9 +57,9 @@ function sourcesIn(name: string): ViewSources {
 }
 
 function writeBrand(s: ViewSources, label: string, extra: string = ""): void {
-	const text = `import { HaroViews, NeonNode, NeonEvent, View, Text, Pressable, createSignal } from "haro/views";\n` +
+	const text = `import { HaroViews, NeonNode, NeonEvent, View, Text, Pressable, ViewProps, createSignal } from "haro/views";\n` +
 		`${extra}\n` +
-		"function Brand(): NeonNode {\n" +
+		"function Brand(props: ViewProps): NeonNode {\n" +
 		"\tconst [count, setCount] = createSignal<int32>(0);\n" +
 		"\tconst inc: (e: NeonEvent) => void = (e: NeonEvent): void => { setCount(count() + 1); };\n" +
 		`\treturn <View><Text>${label}</Text>\n` +
@@ -105,6 +110,71 @@ test "a views.ms brand replaces the compiled one, keeps its count across an edit
 	assert removed.ok, removed.ok ? "" : removed.error;
 	assert mockToString(root).includes("compiled brand") && !mockToString(root).includes("mine"), `the compiled brand is back: ${mockToString(root)}`;
 	views.close();
+}
+
+function host(label: string): SidebarHost {
+	return {
+		id: 0, label: label, state: "", latency: "", reason: "", header: true, shown: true, live: true,
+		sessions: [], agents: [], metadataError: "", tabs: [], home: "/h",
+	};
+}
+
+function writeSidebar(s: ViewSources, mark: string): void {
+	const text = `import { HaroViews, NeonNode, NeonEvent, View, Text, Pressable, ViewProps, createSignal } from "haro/views";\n` +
+		`import { AppCommandKind } from "haro/surface";\n` +
+		"function Side(props: ViewProps): NeonNode {\n" +
+		"\tconst h = props.haro;\n" +
+		"\tconst [count, setCount] = createSignal<int32>(0);\n" +
+		"\tconst press: (e: NeonEvent) => void = (e: NeonEvent): void => {\n" +
+		"\t\tsetCount(count() + 1);\n" +
+		"\t\th.run({ kind: AppCommandKind.NewTab, host: null });\n" +
+		"\t};\n" +
+		`\treturn <View><Text>{\`${mark} \${h.hosts().map((x) => x.label).join(",")}\`}</Text>\n` +
+		"\t\t<Pressable onPress={press}><Text>{`pressed ${count()}`}</Text></Pressable></View>;\n" +
+		"}\n" +
+		"export const views: HaroViews = { sidebar: Side };\n";
+	if (!writeFile(s.file, text).ok) { throw new Error(`cannot write ${s.file}`); }
+}
+
+test "a views.ms sidebar reads the window's live hosts without remounting, runs its commands, and keeps its state across an edit" {
+	const s = sourcesIn("sidebar");
+	writeSidebar(s, "v1");
+	const views = new UserViews(s);
+	const [hosts, setHosts] = createSignal<SidebarHost[]>([host("local")]);
+	const ran: string[] = [];
+	const h = mockSurface();
+	h.hosts = hosts;
+	h.run = (command: AppCommand): void => { ran.push(command.kind.toString()); };
+	const root = mockNode("root");
+	const dispose = createRoot((d: Dispose): Dispose => {
+		views.watch(h);
+		return d;
+	});
+	const first = views.reload();
+	flush();
+	assert first.ok, first.ok ? "" : first.error;
+	const _unmount = render(element(<Overridable views={views} name="sidebar"
+		fallback={(): NeonNode => <Text>compiled sidebar</Text>} />), mockHost(), root as unknown as HostNode);
+	flush();
+	assert mockToString(root).includes("v1 local") && !mockToString(root).includes("compiled sidebar"), mockToString(root);
+
+	tap(root);
+	assert ran.join(",") == "NewTab", `the press ran ${ran.join(",")}`;
+	assert mockToString(root).includes("pressed 1"), mockToString(root);
+
+	setHosts([host("local"), host("rtx")]);
+	flush();
+	assert mockToString(root).includes("v1 local,rtx"), `the host change shows: ${mockToString(root)}`;
+	assert mockToString(root).includes("pressed 1"), `no remount: ${mockToString(root)}`;
+
+	writeSidebar(s, "v2");
+	const edited = views.reload();
+	flush();
+	assert edited.ok, edited.ok ? "" : edited.error;
+	assert mockToString(root).includes("v2 local,rtx") && mockToString(root).includes("pressed 1"),
+		`the edit shows and keeps its state: ${mockToString(root)}`;
+	views.close();
+	dispose();
 }
 
 test "with no views.ms the compiled view shows and no guest opens" {

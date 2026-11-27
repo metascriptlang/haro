@@ -21,6 +21,7 @@ import { Sidebar, SidebarDrag, SidebarEdge } from "./components/features/sidebar
 import { ConfirmClose } from "./components/features/confirm/confirmClose";
 import { HostDialog } from "./components/features/hosts/hostDialog";
 import { GridNavigation } from "./components/layout/gridNavigation";
+import { AgentFinder } from "./components/features/agents/agentFinder";
 import { CursorTrail } from "./components/content/cursor";
 import {
 	WorkspaceView,
@@ -141,6 +142,7 @@ export function App(v: WorkspaceView, views: UserViews | null = null): NeonNode 
 				fallback={(): NeonNode => <StatusBar haro={h} />} />
 			<PaneMenu haro={h} menu={v.paneMenu} dismiss={(): void => { v.dismissPaneMenu(); }}
 				swap={(at, active): void => { v.swapPane(at, active); }} />
+			<AgentFinder haro={v.surface()} />
 			<HostDialog haro={v.surface()} />
 			<ConfirmClose haro={v.surface()} />
 		</View>

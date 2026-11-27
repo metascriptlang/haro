@@ -35,7 +35,7 @@ import { registerChromeFont } from "./components/ui/chromeText";
 import { CHROME_FONT_FAMILY } from "./theme";
 import { ConfigChange, ConfigOutcome } from "./components/features/terminal/paneModel";
 import { PaneContext, empty } from "../workspace/paneContext";
-import { paneOf } from "./panes";
+import { RunningPane, paneOf } from "./panes";
 import { keyed } from "./components/features/terminal/paneEvents";
 import {
 	WindowHost,
@@ -731,6 +731,26 @@ async function closeAll(t: TwoHosts): Promise<void> {
 	for (const p of t.paths) { cleanUp(p); }
 }
 
+test "choosing an agent on another machine shows that machine, focuses the agent's pane and closes the finder" {
+	const t = await twoHosts();
+	const v = t.v;
+	const b = t.build;
+	assert await until((): boolean => b.state == LinkState.Connected && b.panes.running.length == 2);
+	assert v.shownHost().id == v.primary().id;
+	const tab = b.w.tabs[0];
+	const other = b.panes.running.find((r: RunningPane): boolean => r.id != tab.focused);
+	assert other !== null;
+	if (other === null) { return; }
+	v.run({ kind: AppCommandKind.FindAgent });
+	assert v.agentFinder() !== null;
+	v.run({ kind: AppCommandKind.ChooseAgent, pane: { host: b.id, pane: other.id } });
+	assert v.agentFinder() === null;
+	assert v.shownHost().id == b.id;
+	assert await until((): boolean => v.layout().focused == other.id);
+	assert t.notes.fatal == "";
+	await closeAll(t);
+}
+
 test "choosing another machine's session in the sidebar draws that machine's panes" {
 	const t = await twoHosts();
 	const v = t.v;
@@ -1151,6 +1171,44 @@ test "the surface reads the title strip from the window and a drag reaches the h
 		assert notes.drags == 1;
 		h.run({ kind: AppCommandKind.TitleBarDoubleClick });
 		assert notes.zooms == 1 && notes.drags == 1;
+	} finally { await v.quit(); }
+}
+
+test "the agent finder opens on the focused agent, filters, steps around and closes" {
+	const notes = new Notes();
+	const v = WorkspaceView.open(hostOf(notes), defaults(), "", null, null, null);
+	try {
+		v.connect();
+		const h = v.surface();
+		const agent = (pane: int32, title: string, focused: boolean): SidebarAgent => ({
+			id: "", pane: pane, session: 1, sessionName: "Work", repo: "", title: title,
+			app: "Pi", state: ProgramState.Idle, need: ProgramNeed.None, progress: -1, message: "",
+			focused: focused,
+		});
+		v.setTabs([{
+			id: 0, label: "local", state: "", latency: "", reason: "", header: true,
+			shown: true, live: true, tabs: [], sessions: [], metadataError: "", home: "",
+			agents: [agent(1, "tests", false), agent(2, "docs", true), agent(3, "build", false)],
+		}]);
+		assert h.agentFinder() === null;
+		v.run({ kind: AppCommandKind.FindAgent });
+		flush();
+		assert h.agentFinder()?.picked == 1 && h.agentFinder()?.filter == "";
+		h.run({ kind: AppCommandKind.StepAgent, by: 2 });
+		assert h.agentFinder()?.picked == 0;
+		h.run({ kind: AppCommandKind.StepAgent, by: -1 });
+		assert h.agentFinder()?.picked == 2;
+		h.run({ kind: AppCommandKind.FilterAgents, filter: "t" });
+		assert h.agentFinder()?.filter == "t" && h.agentFinder()?.picked == 0;
+		h.run({ kind: AppCommandKind.StepAgent, by: 1 });
+		assert h.agentFinder()?.picked == 0;
+		h.run({ kind: AppCommandKind.DismissAgentFinder });
+		flush();
+		assert h.agentFinder() === null;
+		h.run({ kind: AppCommandKind.FilterAgents, filter: "stale" });
+		h.run({ kind: AppCommandKind.StepAgent, by: 1 });
+		assert h.agentFinder() === null;
+		assert notes.fatal == "";
 	} finally { await v.quit(); }
 }
 

@@ -107,6 +107,7 @@ import {
 	FrameLook,
 } from "./components/features/workspace/paneFrame";
 import {
+	AgentFinderView,
 	ClosePrompt,
 	FrameView,
 	HaroSurface, TitleStrip, ViewStore,
@@ -119,6 +120,7 @@ import {
 	SidebarTab,
 	ViewTheme,
 } from "../surface/surface";
+import { focusedAgentAt, foundAgents, foundSessions } from "../surface/finder";
 import {
 	CloseAsk,
 	Closing,
@@ -253,6 +255,8 @@ export interface WorkspaceView {
 	setPaneMenu: Setter<PaneMenuTarget | null>;
 	tabRename: Accessor<TabRenameView | null>;
 	setTabRename: Setter<TabRenameView | null>;
+	agentFinder: Accessor<AgentFinderView | null>;
+	setAgentFinder: Setter<AgentFinderView | null>;
 	kept: RemoteHost[];
 	store: ViewStore;
 	layout: Accessor<FrameLayout>;
@@ -370,6 +374,7 @@ export function open(
 	const [tabs, setTabs] = createSignal<SidebarHost[]>([]);
 	const [paneMenu, setPaneMenu] = createSignal<PaneMenuTarget | null>(null);
 	const [tabRename, setTabRename] = createSignal<TabRenameView | null>(null);
+	const [agentFinder, setAgentFinder] = createSignal<AgentFinderView | null>(null);
 	const [shown, setShown] = createSignal<HostId>(0 as HostId);
 	const [sidebar, setSidebar] = createSignal<boolean>(started.sidebarVisible);
 	const [toggled, setToggled] = createSignal<boolean | null>(null);
@@ -399,6 +404,8 @@ export function open(
 		paneMenu: paneMenu, setPaneMenu: setPaneMenu,
 		tabRename: tabRename,
 		setTabRename: setTabRename,
+		agentFinder: agentFinder,
+		setAgentFinder: setAgentFinder,
 		kept: [],
 		store: openViewStore(host.viewStore, (problem: string): void => {
 			host.report.note(problem);
@@ -1163,7 +1170,9 @@ export function redraw(this v: WorkspaceView): void {
 
 export function giveKeyboardToPane(this v: WorkspaceView): void {
 	if (!v.confirm.visible() && !v.hostDialog.visible() &&
-		v.tabRename() === null && v.paneMenu() === null) { v.focusedModel()?.grid?.focus(); }
+		v.tabRename() === null && v.paneMenu() === null && v.agentFinder() === null) {
+		v.focusedModel()?.grid?.focus();
+	}
 }
 
 function exited(this v: WorkspaceView, id: HostPane, code: int32): void {
@@ -1290,6 +1299,10 @@ export function closeWindow(this v: WorkspaceView): void {
 export function focusPane(this v: WorkspaceView, id: HostPane): void {
 	const h = v.hostOf(id.host);
 	if (h === null) { return; }
+	if (!(h.id == v.shown())) {
+		v.show(h.id);
+		v.redraw();
+	}
 	v.sendTo(h, { kind: CommandKind.FocusPane, pane: id.pane });
 }
 
@@ -1425,6 +1438,12 @@ export function askHost(this v: WorkspaceView): void {
 export function askNewHost(this v: WorkspaceView): void {
 	v.hostDialog.askAdd();
 	flush();
+}
+
+function agentFinderShut(this v: WorkspaceView): void {
+	v.setAgentFinder(null);
+	flush();
+	v.giveKeyboardToPane();
 }
 
 export function hostDialogShut(this v: WorkspaceView): void {
@@ -1643,6 +1662,25 @@ export function run(this v: WorkspaceView, c: AppCommand): void {
 		AppCommandKind.EditHostAddress => {
 			if (v.hostDialog.ask() == HostAsk.Add) { v.hostDialog.setAddress(c.address); }
 		},
+		AppCommandKind.FindAgent => {
+			v.setAgentFinder({ filter: "",
+				picked: focusedAgentAt(foundAgents(foundSessions(v.tabs(), ""))) });
+		},
+		AppCommandKind.FilterAgents => {
+			if (v.agentFinder() !== null) { v.setAgentFinder({ filter: c.filter, picked: 0 }); }
+		},
+		AppCommandKind.StepAgent => {
+			const f = v.agentFinder();
+			if (f !== null) {
+				const count = foundAgents(foundSessions(v.tabs(), f.filter)).length as int32;
+				v.setAgentFinder({ ...f, picked: steppedPick(f.picked, c.by, count) });
+			}
+		},
+		AppCommandKind.ChooseAgent => {
+			v.agentFinderShut();
+			v.focusPane(c.pane);
+		},
+		AppCommandKind.DismissAgentFinder => { v.agentFinderShut(); },
 		AppCommandKind.DismissNotice => {
 			const p = v.paneAt(c.pane);
 			if (p !== null) { p.model.notice.dismissNotice(); }
@@ -1666,6 +1704,10 @@ export function surface(this v: WorkspaceView): HaroSurface {
 		})),
 		closePrompt: accessor((): ClosePrompt => v.confirm.closePrompt()),
 		hostDialog: accessor((): HostDialogView => v.hostDialog.hostDialogView()),
+		agentFinder: accessor((): AgentFinderView | null => {
+			const f = v.agentFinder();
+			return f === null ? null : { ...f };
+		}),
 		tabRename: accessor((): TabRenameView | null => {
 			const tab = v.tabRename();
 			return tab === null ? null : { ...tab };

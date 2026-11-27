@@ -6,6 +6,7 @@ import { HostId, HostPane } from "../../src/workspace/hosted";
 import { PaneId, SessionId, TabId } from "../../src/workspace/tree";
 import { ClosePrompt, HostDialogView, NoticeView, TabRenameView } from "../../src/surface/dialog";
 import { FrameView } from "../../src/surface/frame";
+import { AgentFinderView } from "../../src/surface/finder";
 import { SidebarHost, ViewTheme } from "../../src/surface/sidebar";
 import {
 	HaroSurface, SurfaceMetrics, SurfaceValue, TitleStrip, ViewStore,
@@ -15,6 +16,7 @@ export { AppCommand, AppCommandKind } from "../../src/command/command";
 export { HostPane } from "../../src/workspace/hosted";
 export { ClosePrompt, HostDialogView, NoticeView, TabRenameView } from "../../src/surface/dialog";
 export { FrameView } from "../../src/surface/frame";
+export { AgentFinderView } from "../../src/surface/finder";
 export {
 	SidebarAgent, SidebarHost, SidebarPane, SidebarSession, SidebarTab, ViewTheme,
 } from "../../src/surface/sidebar";
@@ -68,6 +70,7 @@ export function haroSurface(): HaroSurface {
 		closePrompt: live<ClosePrompt>("closePrompt"),
 		hostDialog: live<HostDialogView>("hostDialog"),
 		tabRename: live<TabRenameView | null>("tabRename"),
+		agentFinder: live<AgentFinderView | null>("agentFinder"),
 		notice: (pane: HostPane): NoticeView | null => {
 			version();
 			return decoded<NoticeView | null>("notice", JSON.stringify(pane));

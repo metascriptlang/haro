@@ -742,6 +742,7 @@ test "choosing an agent on another machine shows that machine, focuses the agent
 	assert other !== null;
 	if (other === null) { return; }
 	v.run({ kind: AppCommandKind.FindAgent });
+	flush();
 	assert v.agentFinder() !== null;
 	v.run({ kind: AppCommandKind.ChooseAgent, pane: { host: b.id, pane: other.id } });
 	assert v.agentFinder() === null;
@@ -1190,23 +1191,30 @@ test "the agent finder opens on the focused agent, filters, steps around and clo
 			shown: true, live: true, tabs: [], sessions: [], metadataError: "", home: "",
 			agents: [agent(1, "tests", false), agent(2, "docs", true), agent(3, "build", false)],
 		}]);
+		flush();
 		assert h.agentFinder() === null;
 		v.run({ kind: AppCommandKind.FindAgent });
 		flush();
 		assert h.agentFinder()?.picked == 1 && h.agentFinder()?.filter == "";
 		h.run({ kind: AppCommandKind.StepAgent, by: 2 });
+		flush();
 		assert h.agentFinder()?.picked == 0;
 		h.run({ kind: AppCommandKind.StepAgent, by: -1 });
+		flush();
 		assert h.agentFinder()?.picked == 2;
 		h.run({ kind: AppCommandKind.FilterAgents, filter: "t" });
+		flush();
 		assert h.agentFinder()?.filter == "t" && h.agentFinder()?.picked == 0;
 		h.run({ kind: AppCommandKind.StepAgent, by: 1 });
+		flush();
 		assert h.agentFinder()?.picked == 0;
 		h.run({ kind: AppCommandKind.DismissAgentFinder });
 		flush();
 		assert h.agentFinder() === null;
 		h.run({ kind: AppCommandKind.FilterAgents, filter: "stale" });
+		flush();
 		h.run({ kind: AppCommandKind.StepAgent, by: 1 });
+		flush();
 		assert h.agentFinder() === null;
 		assert notes.fatal == "";
 	} finally { await v.quit(); }

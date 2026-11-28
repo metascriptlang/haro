@@ -72,14 +72,14 @@ export function foundAgents(sessions: FoundSession[]): FoundAgent[] {
 	return out;
 }
 
-export function foundPane(f: FoundAgent): HostPane {
+export function paneOf(f: FoundAgent): HostPane {
 	return { host: f.host as HostId, pane: f.agent.pane as PaneId };
 }
 
 export function focusedAgent(found: FoundAgent[]): HostPane | null {
 	const focused = found.find((f: FoundAgent): boolean => f.agent.focused);
-	if (focused !== null) { return foundPane(focused); }
-	return found.length > 0 ? foundPane(found[0]) : null;
+	if (focused !== null) { return paneOf(focused); }
+	return found.length > 0 ? paneOf(found[0]) : null;
 }
 
 export function pickedAt(found: FoundAgent[], picked: HostPane | null): int32 {

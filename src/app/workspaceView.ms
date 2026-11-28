@@ -120,7 +120,7 @@ import {
 	SidebarTab,
 	ViewTheme,
 } from "../surface/surface";
-import { focusedAgent, foundAgents, foundPane, foundSessions, pickedAt } from "../surface/finder";
+import { focusedAgent, foundAgents, foundSessions, paneOf, pickedAt } from "../surface/finder";
 import {
 	CloseAsk,
 	Closing,
@@ -1675,7 +1675,7 @@ export function run(this v: WorkspaceView, c: AppCommand): void {
 				const found = foundAgents(foundSessions(v.tabs(), f.filter));
 				if (found.length > 0) {
 					const at = steppedPick(pickedAt(found, f.picked), c.by, found.length as int32);
-					v.setAgentFinder({ ...f, picked: foundPane(found[at]) });
+					v.setAgentFinder({ ...f, picked: paneOf(found[at]) });
 				}
 			}
 		},

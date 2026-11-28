@@ -4,7 +4,7 @@ import { CellMetrics } from "../../ui/cellText";
 import { NeonEvent, neonEvent } from "../../../../../../neon/src/render/event";
 import { installClipboardServices } from "../../../../../../neon/src/api/clipboardServices";
 import { Config, defaults } from "../../../../config/config";
-import { CommandDone, writeText } from "../../../../vt/vt";
+import { CommandDone, CursorShape, writeText } from "../../../../vt/vt";
 import { RowNote, RowTint } from "../../../../grid/lines";
 import { open, NoticeModel } from "../notice/notice";
 import { open, PasteDialogModel } from "../paste/pasteDialog";
@@ -19,11 +19,13 @@ import {
 	Report,
 	ShellHook,
 	Timing,
+	closePane,
 	connectHost,
 	open,
 	failed,
 	refresh,
 } from "./paneModel";
+import { showCursor } from "../../content/cursor";
 import { Action, actionNamed, actionNames } from "../../../../input/bindings";
 import { commandOf } from "../../../../command/command";
 import { HookPane, KeyAnswer, UNHANDLED } from "../../../../config/hooks";
@@ -897,5 +899,23 @@ test "a frame planned for a larger grid than the view now has is dropped, and th
 		m.refresh();
 		assert calls.noted == "";
 		assert m.view.text(0) == "abc";
+	}).ok;
+}
+
+test "a closed pane clears its timers and arms none again, and its cursor stops blinking" {
+	assert onFresh("abc\x1b[?2026h", (t: Term, sink: Sink): void => {
+		const m = paneOf(t, noCalls());
+		m.refresh();
+		assert m.holdTimer !== null;
+		m.cursor.showCursor({ x: 0, y: 0, wide: false }, { visible: true, shape: CursorShape.Block, blinking: true });
+		assert m.cursor.blinkTimer !== null;
+		m.closePane();
+		assert m.holdTimer === null;
+		assert m.cursor.blinkTimer === null;
+		m.refresh();
+		assert m.holdTimer === null;
+		assert m.stats.tally.refreshes == 1;
+		m.fitGrid(10, 5, 8, 16);
+		assert m.sizeTimer === null;
 	}).ok;
 }

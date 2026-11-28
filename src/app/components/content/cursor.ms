@@ -1,6 +1,6 @@
 import { Accessor, Setter, createSignal } from "../../../../../neon/src/core/signal";
 import { NeonNode } from "../../../../../neon/src/render/node";
-import { frameNow, requestFrame } from "../../../../../neon/src/animation/frame";
+import { cancelFrame, frameNow, requestFrame } from "../../../../../neon/src/animation/frame";
 import { Graphics, Scene2D, TileGroup } from "../../../../../neon/src/components/scene2d";
 import { GraphicsOp } from "../../../../../neon/src/render/graphics";
 import { Color, Vec2, rgba, vec2, whiteTile } from "../../../../../void/src/void2d/types";
@@ -61,6 +61,7 @@ export interface CursorModel {
 	burstStart: number;
 	glitch: GlitchFrame | null;
 	glitchOn: boolean;
+	closed: boolean;
 }
 
 export function open(
@@ -104,6 +105,7 @@ export function open(
 		burstStart: 0,
 		glitch: null,
 		glitchOn: true,
+		closed: false,
 	};
 }
 
@@ -255,6 +257,7 @@ function inkCell(this c: CursorModel): void {
 }
 
 export function paintCursor(this c: CursorModel): void {
+	if (c.closed) { return; }
 	c.inkCell();
 	const at = c.at;
 	if (at !== null && c.look.visible) {
@@ -308,6 +311,7 @@ function playBurst(this c: CursorModel, now: number): boolean {
 }
 
 function armBlink(this c: CursorModel): void {
+	if (c.closed) { return; }
 	if (c.glitchOn && c.look.glitches(c.focused)) {
 		c.blinkTimer = setTimeout((): void => {
 			c.blinkTimer = null;
@@ -380,6 +384,15 @@ export function focusCursor(this c: CursorModel, focused: boolean): void {
 	if (focused && left !== null && left !== c) { c.arriveFrom(left); }
 	c.focused = focused;
 	c.restartBlink();
+}
+
+export function closeCursor(this c: CursorModel): void {
+	c.closed = true;
+	c.stopBlink();
+	const frame = c.frame;
+	if (frame !== null) { cancelFrame(frame); }
+	c.frame = null;
+	if (blurred === c) { blurred = null; }
 }
 
 export function wakeCursor(this c: CursorModel, now: float64): void {
@@ -616,4 +629,22 @@ test "a blinking cursor stays drawn while it moves and blinks again from on once
 	assert c.blinkOn;
 	assert c.blinkTimer !== null;
 	c.stopBlink();
+}
+
+test "a closed cursor's blink timer is cleared and no later blink or frame is armed" {
+	const c = cursorFor({ visible: true, shape: CursorShape.Block, blinking: true });
+	c.syncBlink();
+	assert c.blinkTimer !== null;
+	c.paintCursor();
+	assert c.frame !== null;
+	c.focusCursor(false);
+	assert blurred === c;
+	c.closeCursor();
+	assert c.blinkTimer === null;
+	assert c.frame === null;
+	c.syncBlink();
+	c.paintCursor();
+	assert c.blinkTimer === null;
+	assert c.frame === null;
+	assert blurred === null;
 }

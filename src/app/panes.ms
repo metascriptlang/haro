@@ -23,6 +23,7 @@ import {
 	Report,
 	ShellHook,
 	Timing,
+	closePane,
 	connectHost,
 	fitGrid,
 	open,
@@ -215,6 +216,7 @@ async function stop(this p: Panes, id: PaneId): Promise<void> {
 	const pane = p.paneOf(id);
 	if (pane === null) { return; }
 	p.running = p.running.filter((r: RunningPane): boolean => !(r.id == id));
+	pane.model.closePane();
 	await closed(pane.shell);
 }
 

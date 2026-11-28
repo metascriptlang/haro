@@ -16,6 +16,7 @@ import { Stats, mark, noteApplied, noteKey } from "../../../stats";
 import { CellMetrics } from "../../ui/cellText";
 import {
 	CursorModel,
+	closeCursor,
 	open,
 	paintCursor,
 	showCursor,
@@ -123,6 +124,7 @@ export interface PaneModel {
 	scrollTimer: number | null;
 	compressTimer: number | null;
 	sizeTimer: number | null;
+	closed: boolean;
 	decorations: int32;
 	mouseGeometry: MouseGeometry;
 	layoutWidth: number;
@@ -196,6 +198,7 @@ export function open(
 		scrollTimer: null,
 		compressTimer: null,
 		sizeTimer: null,
+		closed: false,
 		decorations: 0,
 		mouseGeometry: geometryOf(1, 1, 1, 1),
 		layoutWidth: 0,
@@ -291,7 +294,7 @@ export function hosted(this m: PaneModel, action: Action): void {
 }
 
 function watchHold(this m: PaneModel): void {
-	if (m.holdTimer !== null) { return; }
+	if (m.closed || m.holdTimer !== null) { return; }
 	m.holdTimer = setTimeout((): void => {
 		m.holdTimer = null;
 		m.refresh();
@@ -299,7 +302,7 @@ function watchHold(this m: PaneModel): void {
 }
 
 function autoscrollSoon(this m: PaneModel): void {
-	if (m.scrollTimer !== null || !m.autoscrolling) { return; }
+	if (m.closed || m.scrollTimer !== null || !m.autoscrolling) { return; }
 	m.scrollTimer = setTimeout((): void => {
 		m.scrollTimer = null;
 		m.io.autoscroll();
@@ -308,6 +311,7 @@ function autoscrollSoon(this m: PaneModel): void {
 }
 
 function compressAfter(this m: PaneModel, delayMs: number): void {
+	if (m.closed) { return; }
 	const pending = m.compressTimer;
 	if (pending !== null) { clearTimeout(pending); }
 	m.compressTimer = setTimeout((): void => {
@@ -322,7 +326,7 @@ function compressAfter(this m: PaneModel, delayMs: number): void {
 }
 
 function settleSizeSoon(this m: PaneModel): void {
-	if (m.sizeTimer !== null) { return; }
+	if (m.closed || m.sizeTimer !== null) { return; }
 	m.sizeTimer = setTimeout((): void => {
 		m.sizeTimer = null;
 		m.io.settleSize();
@@ -333,7 +337,20 @@ export function scheduleRefresh(this m: PaneModel): void {
 	m.timing.schedule((): void => { m.refresh(); });
 }
 
+export function closePane(this m: PaneModel): void {
+	m.closed = true;
+	for (const timer of [m.holdTimer, m.scrollTimer, m.compressTimer, m.sizeTimer]) {
+		if (timer !== null) { clearTimeout(timer); }
+	}
+	m.holdTimer = null;
+	m.scrollTimer = null;
+	m.compressTimer = null;
+	m.sizeTimer = null;
+	m.cursor.closeCursor();
+}
+
 export function refresh(this m: PaneModel): void {
+	if (m.closed) { return; }
 	m.stats.tally.refreshes += 1;
 	m.io.frame(
 		(got: IoFrame): void => { m.applied(got); },
@@ -342,6 +359,7 @@ export function refresh(this m: PaneModel): void {
 }
 
 function applied(this m: PaneModel, got: IoFrame): void {
+	if (m.closed) { return; }
 	m.shellStarted = got.started;
 	for (const failure of got.failures) { m.reported(failure); }
 	for (const launch of got.marks) { m.stats.mark(launch.name, launch.at); }

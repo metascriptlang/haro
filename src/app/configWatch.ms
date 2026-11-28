@@ -59,10 +59,10 @@ function stampText(read: Result<string, string>): string {
 	return read.ok ? read.value : `unreadable: ${read.error}`;
 }
 
-function poll(this w: ConfigWatch, handler: (c: Config | null, error: string) => void): void {
+function poll(this w: ConfigWatch, handler: (c: Config | null, error: string) => void, force: boolean = false): void {
 	const read = configStamp(w.file, API);
 	const stamp = stampText(read);
-	if (stamp == w.loaded.stamp) { return; }
+	if (!force && stamp == w.loaded.stamp) { return; }
 	if (!read.ok) {
 		w.loaded.stamp = stamp;
 		handler(null, read.error);
@@ -87,7 +87,7 @@ function reloadWith(this w: ConfigWatch, stamp: string, handler: (c: Config | nu
 }
 
 export function reloadNow(this w: ConfigWatch, handler: (c: Config | null, error: string) => void): void {
-	w.reloadWith(w.stampNow(), handler);
+	w.poll(handler, true);
 }
 
 export function startIn(this w: ConfigWatch, probableCli: boolean, home: string): string | null {
@@ -107,9 +107,18 @@ export function watchConfig(
 	handler: (c: Config | null, error: string) => void,
 ): void {
 	setTimeout((): void => {
-		w.poll(handler);
 		w.watchConfig(handler);
+		w.pollReporting(handler);
 	}, CONFIG_POLL_MS);
+}
+
+function pollReporting(this w: ConfigWatch, handler: (c: Config | null, error: string) => void): void {
+	try {
+		w.poll(handler);
+	} catch (e) {
+		w.loaded.stamp = w.stampNow();
+		handler(null, `config reload failed: ${e}`);
+	}
 }
 
 test "a start directory that does not exist is skipped and said, and one that exists is kept" {
@@ -203,4 +212,45 @@ test "a reload now hands the file over although its stamp has not changed" {
 	w.reloadNow(handler);
 	assert calls == 1;
 	assert size == 14;
+}
+
+test "a poll that throws is reported and the next change is still seen" {
+	const dir = `${cwd()}/out/throwingConfig`;
+	assert ensureDir(dir).ok;
+	const path = `${dir}/config.ms`;
+	const head = `import { HaroConfig } from "haro";\n\nexport const config: HaroConfig = `;
+	assert writeFile(path, `${head}{ fontSize: 13 };\n`).ok;
+	const w = ConfigWatch.forFile(path);
+	w.readConfig();
+	let throwNext = true;
+	let size: float64 = 0;
+	let said = "";
+	const handler = (c: Config | null, error: string): void => {
+		if (throwNext) {
+			throwNext = false;
+			throw new Error("apply failed");
+		}
+		if (c !== null) { size = c.fontSize; } else { said = error; }
+	};
+	assert writeFile(path, `${head}{ fontSize: 15 };\n`).ok;
+	w.pollReporting(handler);
+	assert said.includes("apply failed"), said;
+	assert writeFile(path, `${head}{ fontSize: 16 };\n`).ok;
+	w.pollReporting(handler);
+	assert size == 16;
+}
+
+test "a reload now on a missing config keeps the last config and says so, as the poll does" {
+	const w = ConfigWatch.forFile("/no/such/haro/config.ms");
+	w.loaded = { config: { ...defaults(), fontSize: 20 }, faces: [], stamp: "seen", notice: "" };
+	let calls = 0;
+	let said = "";
+	w.reloadNow((c: Config | null, error: string): void => {
+		calls++;
+		assert c === null;
+		said = error;
+	});
+	assert calls == 1;
+	assert said.includes("is gone"), said;
+	assert w.loaded.config.fontSize == 20;
 }

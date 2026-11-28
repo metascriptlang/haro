@@ -372,14 +372,15 @@ function applied(this m: PaneModel, got: IoFrame): void {
 			m.stats.tally.held += 1;
 			m.watchHold();
 		} else {
-			if (f.rows !== null) { m.painted(f.rows!); }
+			const stale = f.rows !== null && !m.view.accepts(f.rows!);
+			if (f.rows !== null && !stale) { m.painted(f.rows!); }
 			const colors = f.colors;
 			if (colors !== null) {
 				m.setBackground(colors.bg.hexOf());
 				m.setForeground(colors.fg.hexOf());
 				m.cursor.tint = colors.cursor ?? colors.fg;
 			}
-			m.cursor.showCursor(f.cursor, f.look);
+			if (!stale) { m.cursor.showCursor(f.cursor, f.look); }
 		}
 	}
 	if (got.hoverChanged) {

@@ -882,3 +882,20 @@ test "a command-done mark whose hook annotates posts the annotation to the shell
 		assert !m.view.text(1).includes("exit"), m.view.text(1);
 	}).ok;
 }
+
+test "a frame planned for a larger grid than the view now has is dropped, and the next frame paints" {
+	assert onFresh("abc", (t: Term, sink: Sink): void => {
+		const calls = noCalls();
+		const m = paneOf(t, calls);
+		const rows = m.view.grid.length() as int32;
+		assert rows > 2;
+		m.view.fitRows(2);
+		m.refresh();
+		assert calls.noted == "";
+		assert calls.fatal == "";
+		m.view.fitRows(rows);
+		m.refresh();
+		assert calls.noted == "";
+		assert m.view.text(0) == "abc";
+	}).ok;
+}

@@ -151,13 +151,14 @@ export struct RowUpdate {
 }
 
 export struct FrameRows {
+	height: int32;
 	scrolled: int32;
 	rows: Vec<RowUpdate>;
 	background: Rgb;
 }
 
 export function none(this typeof FrameRows): FrameRows {
-	return { scrolled: 0, rows: [], background: { r: 0, g: 0, b: 0 } };
+	return { height: 0, scrolled: 0, rows: [], background: { r: 0, g: 0, b: 0 } };
 }
 
 export function fitShown(this ref shown: Vec<Shown>, rows: int32): void {
@@ -222,7 +223,7 @@ export function relitRows(
 	const cursor = decor.ahead.cursorAhead(at.value, vt.width());
 	let rows: Vec<RowUpdate> = [];
 	try relight(rows, shown, vt, cursor, ink, colors.bg, decor);
-	return Result.ok({ scrolled: 0, rows: rows, background: colors.bg });
+	return Result.ok({ height: shown.length as int32, scrolled: 0, rows: rows, background: colors.bg });
 }
 
 function width(this vt: Vt): int32 {
@@ -258,5 +259,5 @@ export function planRows(
 		rows.push(move built);
 	}
 	try relight(rows, shown, vt, cursor, ink, p.colors.bg, decor);
-	return Result.ok({ cursor: cursor, rows: { scrolled: p.scrolled, rows: rows, background: p.colors.bg } });
+	return Result.ok({ cursor: cursor, rows: { height: shown.length as int32, scrolled: p.scrolled, rows: rows, background: p.colors.bg } });
 }

@@ -247,6 +247,10 @@ export function fitRows(this v: View, rows: int32): void {
 	fitGrid(v.grid, rows);
 }
 
+export function accepts(this v: View, f: FrameRows): boolean {
+	return (f.scrolled == 0 && f.rows.length == 0) || f.height == (v.grid.length() as int32);
+}
+
 export function paint(this v: View, f: FrameRows): int32 {
 	const link = v.hover;
 	if (link !== null && (f.scrolled != 0 || link.repaints(f))) { v.showHover(null); }
@@ -255,6 +259,7 @@ export function paint(this v: View, f: FrameRows): int32 {
 }
 
 export function repaintCursor(this v: View, f: FrameRows): void {
+	if (!v.accepts(f)) { return; }
 	const link = v.hover;
 	if (link !== null && (f.scrolled != 0 || link.repaints(f))) { v.showHover(null); }
 	const _chars = applyRows(v.grid, v.styles, f);
@@ -570,7 +575,7 @@ function hoverOn(y: int32, from: int32, to: int32): Link {
 
 function rowsOf(y: int32, text: string): FrameRows {
 	const l = lineOf(text, [run(text.length as int32, WHITE, BLACK, Underline.None)]);
-	return { scrolled: 0, rows: [{ y: y, line: l }], background: BLACK };
+	return { height: 3, scrolled: 0, rows: [{ y: y, line: l }], background: BLACK };
 }
 
 function underlinedText(this v: View, y: int32): string {
@@ -609,9 +614,22 @@ test "a scroll drops the hover before the rows move, so no underline stays on a 
 	assert v.paint(rowsOf(0, "link")) == 4;
 	v.showHover(hoverOn(0, 0, 4));
 	assert v.underlinedText(0) == "link";
-	const moved: FrameRows = { scrolled: 1, rows: [], background: BLACK };
+	const moved: FrameRows = { height: 2, scrolled: 1, rows: [], background: BLACK };
 	assert v.paint(moved) == 0;
 	assert v.hover === null;
 	assert v.underlinedText(0) == "";
 	assert v.underlinedText(1) == "";
+}
+
+test "a frame planned for another grid height is not accepted, so no row lands outside the grid" {
+	const v = View.open();
+	v.fitRows(2);
+	const old = rowsOf(2, "x");
+	assert !v.accepts(old);
+	v.repaintCursor(old);
+	assert v.text(0) == "";
+	assert v.accepts(rowsOf(1, "x")) == false;
+	v.fitRows(3);
+	assert v.accepts(old);
+	assert v.paint(old) == 1;
 }

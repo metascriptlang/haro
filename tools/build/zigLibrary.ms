@@ -29,8 +29,8 @@ function built(z: ZigLibrary): void {
 	const source = z.source.resolved();
 	const work = z.work.resolved();
 	const out = z.out.resolved();
-	const checkout = exists(`${source}/.git`);
-	const rev = checkout ? ran("git", ["-C", source, "rev-parse", "HEAD"]).trim() : "dev";
+	if (!exists(`${source}/.git`)) { throw new Error(`${source} is not a git checkout (an uninitialised submodule is an empty directory): run git submodule update --init vendor/ghostty`); }
+	const rev = ran("git", ["-C", source, "rev-parse", "HEAD"]).trim();
 	const zig = zigProgram();
 	const patched = z.patches.map((p: LazyPath): string => `${hash(text(p.resolved()))}`).join(",");
 	const stamp = `${rev}\n${patched}\n${ran(zig, ["version"]).trim()}\n${z.zigArgs.join(" ")}`.trim();
@@ -38,14 +38,10 @@ function built(z: ZigLibrary): void {
 	const _work = removeAll(work);
 	const _out = removeAll(out);
 	if (!ensureDir(work).ok || !ensureDir(out).ok) { throw new Error(`cannot create ${work} and ${out}`); }
-	if (checkout) {
-		const archive = `${work}.tar`;
-		ran("git", ["-C", source, "archive", "-o", archive, "HEAD"]);
-		ran("tar", ["-x", "-f", archive, "-C", work]);
-		const _archive = removeAll(archive);
-	} else {
-		ran("cp", ["-R", `${source}/.`, `${work}/`]);
-	}
+	const archive = `${work}.tar`;
+	ran("git", ["-C", source, "archive", "-o", archive, "HEAD"]);
+	ran("tar", ["-x", "-f", archive, "-C", work]);
+	const _archive = removeAll(archive);
 	for (const patch of z.patches) { ran("patch", ["-p1", "-i", patch.resolved()], work); }
 	ran(zig, ["build", ...z.zigArgs, `-Dversion-string=0.0.0-dev+${rev.slice(0, 7)}`, "--cache-dir", z.cache.resolved()], work);
 	for (const entry of readDir(`${work}/zig-out/lib`)) {

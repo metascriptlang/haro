@@ -36,9 +36,7 @@ function key(node: MockNode, code: string): void {
 }
 
 function press(node: MockNode): void {
-	const e = neonEvent("pointerdown");
-	e.button = 1;
-	fireEventWith(node, "onPointerDown", e);
+	fireEventWith(node, "onPress", neonEvent("press"));
 	flush();
 }
 
@@ -87,15 +85,16 @@ test "the finder lists agents by session and its keys and presses dispatch typed
 		const filtered = commands[4];
 		assert filtered.kind == AppCommandKind.FilterAgents && filtered.filter == "doc";
 
-		const rows = eventNodes(root, "onPointerDown")
-			.filter((n: MockNode): boolean => mockToString(n).includes(">docs<"));
-		press(rows[rows.length - 1]);
+		const rows = eventNodes(root, "onPress").filter((n: MockNode): boolean =>
+			mockToString(n).startsWith("<pressable") && mockToString(n).includes(">docs<"));
+		assert rows.length == 1;
+		press(rows[0]);
 		const pressed = commands[5];
 		assert pressed.kind == AppCommandKind.ChooseAgent;
 		if (pressed.kind == AppCommandKind.ChooseAgent) {
 			assert pressed.pane.host == (0 as HostId) && pressed.pane.pane == (2 as PaneId);
 		}
-		press(eventNodes(root, "onPointerDown")[0]);
+		press(eventNodes(root, "onPress")[0]);
 		assert commands[6].kind == AppCommandKind.DismissAgentFinder;
 
 		setFinder({ filter: "nothing", picked: 0 });

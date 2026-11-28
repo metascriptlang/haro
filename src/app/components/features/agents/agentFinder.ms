@@ -5,7 +5,7 @@ import { ForKeyedBy, Show } from "../../../../../../neon/src/macros/ui/flow";
 import { NeonNode } from "../../../../../../neon/src/render/node";
 import { NeonEvent } from "../../../../../../neon/src/render/event";
 import {
-	ScrollView, ScrollViewHandle, Text, TextInput, View,
+	Pressable, ScrollView, ScrollViewHandle, Text, TextInput, View,
 } from "../../../../../../neon/src/components/primitives";
 import {
 	AgentFinderView, AgentIcon, AppCommandKind, CARD_RADIUS, CHROME_BORDER, CHROME_FOREGROUND,
@@ -78,10 +78,10 @@ function AgentLine(props: {
 	onPress: () => void;
 }): NeonNode {
 	const a = props.agent;
-	return <View style={{ flexDirection: "row", alignItems: "center", height: AGENT_HEIGHT,
+	return <Pressable style={{ flexDirection: "row", alignItems: "center", height: AGENT_HEIGHT,
 		marginLeft: 4, marginRight: 4, paddingLeft: 10, paddingRight: 10, borderRadius: 7,
 		flexShrink: 0, backgroundColor: props.picked() ? CHROME_SELECTED : CHROME_PANEL }}
-		onPointerDown={(e: NeonEvent): void => { if (e.button == 1) { props.onPress(); } }}>
+		onPress={(): void => { props.onPress(); }}>
 		<View style={{ marginRight: 10 }}><AgentIcon app={a().app} small={false} /></View>
 		<View style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
 			<ChromeText text={a().title} color={a().focused ? CHROME_STRONG : CHROME_FOREGROUND} />
@@ -95,10 +95,17 @@ function AgentLine(props: {
 			<ChromeCaption text={a().app} color={CHROME_MUTED} />
 		</View>
 		<View style={{ marginLeft: 8 }}><StateMark state={a().state} /></View>
-	</View>;
+	</Pressable>;
 }
 
 export function AgentFinder(props: { haro: HaroSurface }): NeonNode {
+	const h = props.haro;
+	return <Show when={h.agentFinder() !== null}>
+		<FinderCard haro={h} />
+	</Show>;
+}
+
+function FinderCard(props: { haro: HaroSurface }): NeonNode {
 	const h = props.haro;
 	const finder = (): AgentFinderView => h.agentFinder() ?? { filter: "", picked: 0 };
 	const sessions = (): FoundSession[] => foundSessions(h.hosts(), finder().filter);
@@ -138,25 +145,24 @@ export function AgentFinder(props: { haro: HaroSurface }): NeonNode {
 			<AgentLine agent={r().agent as SidebarAgent} picked={r().at == picked()}
 				onPress={(): void => { choose(found()[r().at]); }} />
 		</Show>;
-	return <Show when={h.agentFinder() !== null}>
+	return <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}>
+		<Pressable style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
+			onPress={close} />
 		<View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0,
-			alignItems: "center", paddingTop: CARD_TOP }}
-			onPointerDown={(e: NeonEvent): void => { if (e.button == 1) { close(); } }}>
+			alignItems: "center", paddingTop: CARD_TOP, pointerEvents: "box-none" }}>
 			<View style={{ width: CARD_WIDTH, maxWidth: "90%", padding: CARD_PADDING, gap: 10,
 				borderRadius: CARD_RADIUS, borderWidth: 1, borderColor: CHROME_BORDER,
 				backgroundColor: CHROME_PANEL, overflow: "hidden" }}
-				onPointerDown={(e: NeonEvent): void => { e.stopPropagation(); }}
 				onKeyDown={key}>
 				<View style={{ flexDirection: "row", alignItems: "center" }}>
 					<View style={{ flexGrow: 1 }}>
 						<Text numberOfLines={1} style={{ fontFamily: CHROME_FONT_FAMILY, fontSize: 15,
 							height: 20 }} spans={[{ text: "Go to agent", style: { color: CHROME_STRONG } }]} />
 					</View>
-					<View style={{ paddingLeft: 6, paddingRight: 6, paddingTop: 2, paddingBottom: 2,
-						borderRadius: 5 }}
-						onPointerDown={(e: NeonEvent): void => { if (e.button == 1) { close(); } }}>
+					<Pressable style={{ paddingLeft: 6, paddingRight: 6, paddingTop: 2, paddingBottom: 2,
+						borderRadius: 5 }} onPress={close}>
 						<ChromeCaption text="Esc" color={CHROME_MUTED} />
-					</View>
+					</Pressable>
 				</View>
 				<View style={{ flexDirection: "row", alignItems: "center", height: 36, flexShrink: 0,
 					paddingLeft: 10, paddingRight: 10, borderRadius: 9, borderWidth: 1,
@@ -184,7 +190,7 @@ export function AgentFinder(props: { haro: HaroSurface }): NeonNode {
 				</ScrollView>
 			</View>
 		</View>
-	</Show>;
+	</View>;
 }
 
 test "rows put each session's head above its agents and number only the agents" {

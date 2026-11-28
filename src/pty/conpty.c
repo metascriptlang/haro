@@ -511,7 +511,9 @@ int64_t ptyTreeNames(int id, uint8_t* buf, int64_t cap) {
 				order[queued++] = i;
 			}
 		}
-		int n = WideCharToMultiByte(CP_UTF8, 0, all[order[head]].szExeFile, -1, (char*)buf + used, (int)(cap - used), NULL, NULL);
+		int n = used < cap
+			? WideCharToMultiByte(CP_UTF8, 0, all[order[head]].szExeFile, -1, (char*)buf + used, (int)(cap - used), NULL, NULL)
+			: 0;
 		if (n <= 0) {
 			used = PTY_TREE_TRUNCATED;
 			break;

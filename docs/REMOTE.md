@@ -125,7 +125,7 @@ let in every identified user and tagged device.
 `build.ms` is the pipeline. `msc build serverInstall` builds the bundle `out/haro-server/<platform>/`
 (`linux-x64`, `linux-arm64`, `macos-arm64`, `macos-x64`) for the machine it runs on: on macOS
 `Haro Server.app` with its assets and std in `Contents/Resources`, elsewhere the plain directory.
-`msc build` (the `app` node) makes `out/app/Haro.app`, carrying every bundle under
+`msc build` (the `app` node) makes `out/app/Haro.app` with the window and server built ReleaseSafe unless `-Doptimize=` says otherwise, carrying every bundle under
 `out/haro-server/` whose `version` matches, in `Contents/Resources/servers/<platform>/`.
 `-Dversion=` overrides the version, which defaults to the commit `build.ms` reads from `.git`;
 `-DsignIdentity=` signs both apps with a keychain identity, ad-hoc by default. Measured

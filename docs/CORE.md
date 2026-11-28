@@ -7,7 +7,7 @@ were rejected.
 
 ## libghostty-vt
 
-- Pinned as the submodule `vendor/ghostty` (`git submodule status`), built by
+- Pinned as the submodule `vendor/ghostty` (`git submodule status`; a fresh checkout runs `git submodule update --init vendor/ghostty` first, and `vt` refuses a source that is not a git checkout), built by
   the `vt` node of `build.ms` with Zig 0.16 into `ghostty-vt-static.lib`, linked with `GHOSTTY_STATIC`.
   Moving the pin is its own commit, with the build and the gate re-run: upstream marks the C API
   unstable. The web build takes the same pin through the `vtWasm` node, which applies

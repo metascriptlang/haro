@@ -1,3 +1,5 @@
+import { readFile } from "std/fs";
+import { cwd } from "std/process";
 import { KeyMod, NO_MODS, modSet, modsMask } from "../keys/keys";
 
 export enum Action {
@@ -656,4 +658,16 @@ test "every workspace action has a name a keybind can give, and no default moves
 		assert b.action != Action.MoveTabRight && b.action != Action.RenameTab;
 		assert b.action != Action.AddRemoteHost && b.action != Action.RemoveRemoteHost;
 	}
+}
+
+test "the Keybind.action union of the published api names the same actions as the bindings table" {
+	const api = readFile(`${cwd()}/assets/haro/index.ms`);
+	assert api.ok;
+	const text = api.ok ? api.value : "";
+	const from = text.indexOf("action?:");
+	const to = text.indexOf(";", from);
+	const union = text.slice(from, to).split("\n").map((l: string): string => l.trim())
+		.filter((l: string): boolean => l.startsWith("| \""))
+		.map((l: string): string => l.slice(3, l.length - 1));
+	assert union.slice().sort().join(", ") == actionNames().split(", ").sort().join(", "), `${union.join(", ")} != ${actionNames()}`;
 }

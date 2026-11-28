@@ -55,6 +55,7 @@ export interface Keybind {
 		| "toggle_sidebar"
 		| "new_tab_on_host"
 		| "add_remote_host"
+		| "remove_remote_host"
 		| "find_agent";
 	mode?: "alt" | "~alt";
 }

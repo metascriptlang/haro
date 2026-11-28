@@ -12,7 +12,7 @@ import {
 import {
 	AppCommand, AppCommandKind, HaroSurface, HostId, TabRenameView, SidebarAgent, SidebarHost,
 	SidebarTab, TabId, CARD_RADIUS, CHROME_ALERT, CHROME_DONE, CHROME_IDLE, CHROME_HAIRLINE, CHROME_SELECTED, ProgramNeed, SPINNER_FRAMES, StateMark,
-	ProgramState, TitleStrip,
+	PaneId, ProgramState, TitleStrip,
 } from "../../../../surface/surface";
 import { eventNodes, mockSurface } from "../../../surfaceTestSupport";
 import {
@@ -27,6 +27,8 @@ import { DEFAULT_FONT } from "../../../../../../void/src/void2d/font";
 import { registerChromeFont } from "../../ui/chromeText";
 import { GridNavigation } from "../../layout/gridNavigation";
 import { PixelRatio } from "../../../../../../neon/src/api/pixelRatio";
+import { publishScale } from "../../../../../../neon/src/api/dimensions";
+import { PaneFrame, paneHeaderHeight } from "./paneFrame";
 
 function machine(id: int32, shown: boolean): SidebarHost {
 	const tabs: SidebarTab[] = [
@@ -325,6 +327,59 @@ test "window resize gives spare pixels to both sides of navigation and whole row
 			}
 		}
 	} finally { dispose(); }
+}
+
+test "the first tab starts at the snapped pane border and sits halfway from window top to pane top" {
+	registerChromeFont();
+	const scale = PixelRatio.get();
+	const fontScale = PixelRatio.getFontScale();
+	publishScale(2, fontScale);
+	const [inset, setInset] = createSignal<float64>(0);
+	const base = mockSurface();
+	const h: HaroSurface = { ...base,
+		titleBar: accessor((): TitleStrip => ({ height: 32, leading: 69 })),
+		hosts: accessor((): SidebarHost[] => [machine(7, true)]),
+		metrics: { ...base.metrics, rowHeight: accessor((): float64 => 19.5) },
+		frame: accessor(() => ({ ...base.frame(), inset: inset(), layout: { ...base.frame().layout,
+			cols: 204, rows: 53, divider: { cols: 1, rows: 2 },
+			panes: [{ id: 1 as PaneId, rect: { x: 0, y: 0, cols: 204, rows: 53 } }] } })),
+	};
+	const vh = createVoidHostWith(Scene2D.create(rgba(0.0, 0.0, 0.0, 1.0)), DEFAULT_FONT);
+	const header = paneHeaderHeight(h.frame(), h.metrics);
+	const dispose = render(element(<View style={{ flexGrow: 1 }}>
+		<GridNavigation rowHeight={h.metrics.rowHeight} reserved={header + 2 * inset()}
+			paneInset={(): float64 => inset()}
+			bar={() => <TopBar haro={h} />}
+			body={() => <View style={{ flexGrow: 1, flexDirection: "row" }}>
+				<View style={{ width: 160 }} />
+				<View style={{ flexGrow: 1, marginRight: PANE_MARGIN }}>
+					<View style={{ height: header }} />
+					<PaneFrame haro={h} remainderAtLeft={() => true} pane={() => <View />} />
+				</View>
+			</View>} />
+		<StatusBar haro={h} />
+	</View>), vh.host, vh.root);
+	try {
+		for (const padding of [0, 4]) {
+			setInset(padding);
+			flush();
+			for (const extra of [0, 1, 3]) {
+				const width = 1800 + 2 * padding + extra;
+				const height = 1129 + 3 * padding + extra;
+				vh.layout(width as float32, height as float32, 2);
+				const tabs = vh.tree.nodes.flatMap((n) => n !== null &&
+					n.style?.borderRadius == TAB_RADIUS ? [vh.describe(n)] : []);
+				const panes = vh.tree.nodes.flatMap((n) => n !== null &&
+					n.style?.pointerEvents == "none" && n.style?.borderWidth == 1 ? [vh.describe(n)] : []);
+				assert tabs.length == 2 && panes.length == 1;
+				const t = tabs[0];
+				const p = panes[0];
+				const below = p.y - t.y - t.h;
+				assert t.x == p.x && t.y == below,
+					`${width}x${height}: left ${t.x}/${p.x}; above/below ${t.y}/${below}`;
+			}
+		}
+	} finally { dispose(); publishScale(scale, fontScale); }
 }
 
 test "the top bar keeps the traffic lights clear and drags the window only from its bare strip" {

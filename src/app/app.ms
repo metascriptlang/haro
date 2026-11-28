@@ -97,10 +97,10 @@ export function App(v: WorkspaceView, views: UserViews | null = null): NeonNode 
 		flexDirection: "column" }}>
 		<View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, flexDirection: "column" }}
 			onPointerUp={(e: NeonEvent): void => { v.giveKeyboardToPane(); }}>
-			<GridNavigation rowHeight={h.metrics.rowHeight}
+			<GridNavigation rowHeight={h.metrics.rowHeight} paneInset={(): float64 => h.frame().inset}
 				reserved={paneHeaderHeight(h.frame(), h.metrics) + 2 * h.frame().inset}
 				bar={(): NeonNode => <Overridable views={views} name="topBar" box={BAR_BOX} fallback={(): NeonNode =>
-				<TopBar haro={h} brand={(): NeonNode =>
+				<TopBar haro={h} leftSidebar={(): boolean => v.chrome().sidebarLeft} brand={(): NeonNode =>
 					<Overridable views={views} name="brand" fallback={(): NeonNode => <Brand />} />} />} />}
 				body={(): NeonNode => <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0,
 				flexDirection: "row" }}

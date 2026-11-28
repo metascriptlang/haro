@@ -179,8 +179,12 @@ function stripPress(h: HaroSurface): StripPress {
 	};
 }
 
-export function TabBar(props: { haro: HaroSurface }): NeonNode {
+export function TabBar(props: {
+	haro: HaroSurface;
+	gridWidth?: () => float64;
+}): NeonNode {
 	const h = props.haro;
+	const basis = (): float64 => props.gridWidth?.() ?? 0;
 	const strip = stripPress(h);
 	let previous: HostTab | null = null;
 	let clickedAt: float64 = 0;
@@ -243,7 +247,7 @@ export function TabBar(props: { haro: HaroSurface }): NeonNode {
 		</View>;
 	return <View style={{
 		flexDirection: "row", alignItems: "center", height: TAB_HEIGHT,
-		flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0,
+		flexGrow: basis() > 0 ? 0 : 1, flexShrink: 1, flexBasis: basis(), minWidth: 0,
 		paddingLeft: h.frame().inset, paddingRight: PANE_MARGIN + h.frame().inset,
 		backgroundColor: h.theme().background,
 	}}>
@@ -290,10 +294,23 @@ export function Brand(): NeonNode {
 export function TopBar(props: {
 	haro: HaroSurface;
 	brand?: (() => NeonNode) | null;
+	leftSidebar?: () => boolean;
 }): NeonNode {
 	const h = props.haro;
 	const brand = props.brand ?? ((): NeonNode => <Brand />);
 	const lead = (): float64 => h.titleBar().leading + EDGE;
+	const gridWidth = (): float64 => {
+		if (!h.sidebarShown() || !(props.leftSidebar?.() ?? true)) { return 0; }
+		const frame = h.frame();
+		if (frame.layout.cols <= 0) { return 0; }
+		return frame.layout.cols * h.metrics.cellWidth() + 2 * frame.inset + PANE_MARGIN;
+	};
+	const leadingWidth = (): float64 => {
+		const controls = lead() + TOGGLE_WIDTH + 8;
+		if (gridWidth() > 0) { return controls; }
+		const sidebar = h.sidebarShown() ? sidebarPixels(h.sidebarCols(), h.metrics.cellWidth()) : SIDEBAR_RAIL_WIDTH;
+		return Math.max(controls, sidebar);
+	};
 	const height = (): float64 => h.titleBar().height > 0
 		? Math.max(h.titleBar().height, TAB_HEIGHT) : TAB_HEIGHT + 2 * PANE_MARGIN;
 	const strip = stripPress(h);
@@ -301,10 +318,8 @@ export function TopBar(props: {
 		height: height(), flexShrink: 0, backgroundColor: h.theme().background }}>
 		<View style={{ flexDirection: "row", alignItems: "center", flexShrink: 0,
 			alignSelf: "stretch", paddingLeft: lead(), paddingRight: 8,
-			width: Math.max(
-				props.haro.sidebarShown() ? sidebarPixels(h.sidebarCols(), h.metrics.cellWidth()) : SIDEBAR_RAIL_WIDTH,
-				lead() + TOGGLE_WIDTH + 8,
-			) }}>
+			flexGrow: gridWidth() > 0 ? 1 : 0,
+			width: leadingWidth() }}>
 			<View style={{ flexDirection: "row", alignItems: "center", alignSelf: "stretch",
 				flexGrow: 1, minWidth: 0 }} onPointerDown={strip.down} onPointerUp={strip.up}>
 				<Show when={props.haro.sidebarShown() && !sidebarRailed(h.sidebarCols(), h.metrics.cellWidth())}>
@@ -319,7 +334,7 @@ export function TopBar(props: {
 				<ChromeIcon icon={ICON_PANEL_LEFT} color={CHROME_MUTED} />
 			</View>
 		</View>
-		<TabBar haro={h} />
+		<TabBar haro={h} gridWidth={gridWidth} />
 	</View>;
 }
 

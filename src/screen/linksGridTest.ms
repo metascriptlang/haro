@@ -56,3 +56,37 @@ test "a wide character before the URL moves its cells, not its text" {
 		assert at(vt, 4, 0) == "http://a.io @ 0:2-13";
 	});
 }
+
+test "the right half of a wide character before a URL is not part of the URL" {
+	assert withVt(30, 3, (vt: Vt): void => {
+		vt.writeText("中https://a.com");
+		assert vt.update().ok;
+		assert at(vt, 0, 0) == "<none>";
+		assert at(vt, 1, 0) == "<none>";
+		assert at(vt, 2, 0) == "https://a.com @ 0:1-14";
+	});
+}
+
+test "both halves of a wide character that ends a URL are part of it" {
+	assert withVt(30, 3, (vt: Vt): void => {
+		vt.writeText("https://a.com/中 x");
+		assert vt.update().ok;
+		const link = "https://a.com/中 @ 0:0-15";
+		assert at(vt, 14, 0) == link;
+		assert at(vt, 15, 0) == link;
+		assert at(vt, 16, 0) == "<none>";
+	});
+}
+
+test "Vietnamese letters, precomposed or with combining marks, keep one cell each before a URL" {
+	assert withVt(30, 3, (vt: Vt): void => {
+		vt.writeText("ệ http://a.io\r\nự http://a.io\r\nệ http://a.io");
+		assert vt.update().ok;
+		assert at(vt, 0, 0) == "<none>";
+		assert at(vt, 2, 0) == "http://a.io @ 0:2-13";
+		assert at(vt, 0, 1) == "<none>";
+		assert at(vt, 2, 1) == "http://a.io @ 1:4-15";
+		assert at(vt, 0, 2) == "<none>";
+		assert at(vt, 2, 2) == "http://a.io @ 2:4-15";
+	});
+}

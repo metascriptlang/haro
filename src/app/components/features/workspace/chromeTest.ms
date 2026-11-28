@@ -347,15 +347,15 @@ test "the first tab starts at the snapped pane border and sits halfway from wind
 				{ id: 2 as PaneId, rect: { x: 102, y: 0, cols: 102, rows: 53 } }] } })),
 	};
 	const vh = createVoidHostWith(Scene2D.create(rgba(0.0, 0.0, 0.0, 1.0)), DEFAULT_FONT);
-	const header = paneHeaderHeight(h.frame(), h.metrics);
+	const header = (): float64 => paneHeaderHeight(h.frame(), h.metrics);
 	const dispose = render(element(<View style={{ flexGrow: 1 }}>
-		<GridNavigation rowHeight={h.metrics.rowHeight} reserved={header + 2 * inset()}
+		<GridNavigation rowHeight={h.metrics.rowHeight} reserved={header() + 2 * inset()}
 			paneInset={(): float64 => inset()}
 			bar={() => <TopBar haro={h} />}
 			body={() => <View style={{ flexGrow: 1, flexDirection: "row" }}>
 				<View style={{ width: 160 }} />
 				<View style={{ flexGrow: 1, marginRight: paneRightMargin(h) }}>
-					<View style={{ height: header }} />
+					<View style={{ height: header() }} />
 					<PaneFrame haro={h} remainderAtLeft={() => true} pane={() => <View />} />
 				</View>
 			</View>} />

@@ -120,7 +120,7 @@ import {
 	SidebarTab,
 	ViewTheme,
 } from "../surface/surface";
-import { focusedAgentAt, foundAgents, foundSessions } from "../surface/finder";
+import { focusedAgent, foundAgents, foundSessions, paneOf, pickedAt } from "../surface/finder";
 import {
 	CloseAsk,
 	Closing,
@@ -1664,16 +1664,19 @@ export function run(this v: WorkspaceView, c: AppCommand): void {
 		},
 		AppCommandKind.FindAgent => {
 			v.setAgentFinder({ filter: "",
-				picked: focusedAgentAt(foundAgents(foundSessions(v.tabs(), ""))) });
+				picked: focusedAgent(foundAgents(foundSessions(v.tabs(), ""))) });
 		},
 		AppCommandKind.FilterAgents => {
-			if (v.agentFinder() !== null) { v.setAgentFinder({ filter: c.filter, picked: 0 }); }
+			if (v.agentFinder() !== null) { v.setAgentFinder({ filter: c.filter, picked: null }); }
 		},
 		AppCommandKind.StepAgent => {
 			const f = v.agentFinder();
 			if (f !== null) {
-				const count = foundAgents(foundSessions(v.tabs(), f.filter)).length as int32;
-				v.setAgentFinder({ ...f, picked: steppedPick(f.picked, c.by, count) });
+				const found = foundAgents(foundSessions(v.tabs(), f.filter));
+				if (found.length > 0) {
+					const at = steppedPick(pickedAt(found, f.picked), c.by, found.length as int32);
+					v.setAgentFinder({ ...f, picked: paneOf(found[at]) });
+				}
 			}
 		},
 		AppCommandKind.ChooseAgent => {

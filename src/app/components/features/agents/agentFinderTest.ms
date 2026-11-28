@@ -54,7 +54,7 @@ test "the finder lists agents by session and its keys and presses dispatch typed
 	const dispose = render(element(<AgentFinder haro={h} />), mockHost(), root as unknown as HostNode);
 	try {
 		assert !mockToString(root).includes("Go to agent");
-		setFinder({ filter: "", picked: 1 });
+		setFinder({ filter: "", picked: { host: 0 as HostId, pane: 2 as PaneId } });
 		flush();
 		const shown = mockToString(root);
 		assert shown.includes("Go to agent") && shown.includes("haro · build");
@@ -97,7 +97,7 @@ test "the finder lists agents by session and its keys and presses dispatch typed
 		press(eventNodes(root, "onPress")[0]);
 		assert commands[6].kind == AppCommandKind.DismissAgentFinder;
 
-		setFinder({ filter: "nothing", picked: 0 });
+		setFinder({ filter: "nothing", picked: null });
 		flush();
 		assert mockToString(root).includes("No agent matches");
 		key(card, "Enter");

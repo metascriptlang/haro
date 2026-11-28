@@ -1939,6 +1939,7 @@ function lost(this v: WorkspaceView, h: LinkedHost, link: ServerLink | null, why
 		return;
 	}
 	h.link = null;
+	link.detach();
 	h.inbox = [];
 	v.host.report.note(`server ${v.labelOf(h)}: ${why}`);
 	if (h.dial === null) {

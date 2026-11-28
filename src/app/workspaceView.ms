@@ -1871,8 +1871,8 @@ async function dialHost(this v: WorkspaceView, h: LinkedHost): Promise<void> {
 	};
 	const got = await linkTo(dial, uploading, vtBuild(), v.cols, v.rows, ATTACH_TIMEOUT_MS);
 	h.dialing = false;
-	if (got.ok && v.quitting) {
-		got.value.link.detach();
+	if (v.quitting || h.dial === null || !v.hosts.includes(h)) {
+		if (got.ok) { got.value.link.detach(); }
 		return;
 	}
 	if (got.ok) {

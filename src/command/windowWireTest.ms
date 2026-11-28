@@ -89,9 +89,9 @@ test "window requests refuse invalid shapes and identifier domains" {
 	}
 }
 
-test "Session request ids and names are checked without defaults" {
+test "Session request ids and names are validated, and a null host or name asks for the default" {
+	assert readWindowRequest('{"kind":"Run","command":{"kind":"NewSession","host":null}}').ok;
 	for (const command of [
-		'{"kind":"NewSession","host":null}',
 		'{"kind":"NewSession","host":-1,"name":null}',
 		'{"kind":"NewSession","host":null,"name":" "}',
 		'{"kind":"SelectSession","session":{"host":0,"session":0}}',

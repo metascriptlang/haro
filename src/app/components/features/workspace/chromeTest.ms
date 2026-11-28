@@ -16,7 +16,7 @@ import {
 } from "../../../../surface/surface";
 import { eventNodes, mockSurface } from "../../../surfaceTestSupport";
 import {
-	EDGE, ICON_GLYPH_RISE, PANE_MARGIN, StatusBar, tabRowCentredOnTrafficLights, TAB_HEIGHT, TAB_PADDING_BOTTOM, TAB_PADDING_TOP, TAB_RADIUS, TABS_TO_PANES,
+	EDGE, ICON_GLYPH_RISE, PANE_MARGIN, StatusBar, TAB_HEIGHT, TAB_RADIUS,
 	TabBar, TopBar,
 } from "./chrome";
 import { createVoidHostWith } from "../../../../../../neon/src/platform/void/host";
@@ -25,6 +25,8 @@ import { create } from "../../../../../../void/src/void2d/scene";
 import { rgba } from "../../../../../../void/src/void2d/types";
 import { DEFAULT_FONT } from "../../../../../../void/src/void2d/font";
 import { registerChromeFont } from "../../ui/chromeText";
+import { GridNavigation } from "../../layout/gridNavigation";
+import { PixelRatio } from "../../../../../../neon/src/api/pixelRatio";
 
 function machine(id: int32, shown: boolean): SidebarHost {
 	const tabs: SidebarTab[] = [
@@ -150,9 +152,7 @@ test "chrome uses compact proportional labels and muted selection" {
 		assert all.some((s: Style): boolean =>
 			s.backgroundColor == CHROME_SELECTED && s.borderRadius == TAB_RADIUS &&
 			s.borderWidth == 1 && s.borderColor == CHROME_HAIRLINE &&
-			s.height == TAB_HEIGHT && s.paddingTop == TAB_PADDING_TOP &&
-			s.paddingBottom == TAB_PADDING_BOTTOM);
-		assert TAB_PADDING_TOP - TAB_PADDING_BOTTOM == 2 * ICON_GLYPH_RISE && TAB_HEIGHT == 26;
+			s.height == TAB_HEIGHT && s.paddingTop == 3 && s.paddingBottom == 3);
 		const text = mockToString(r.root);
 		assert text.includes('numberOfLines="1" ellipsizeMode="tail"');
 	} finally { r.dispose(); }
@@ -225,15 +225,14 @@ test "machine changes refresh bars without terminal ownership or implicit comman
 	} finally { r.dispose(); }
 }
 
-test "the top bar leaves more room below its tabs than above them" {
+test "without a native title strip the top bar leaves one margin on both sides of the tabs" {
 	const root = mockNode("root");
 	const dispose = render(element(<TopBar haro={mockSurface()} />),
 		mockHost(), root as unknown as HostNode);
 	try {
-		assert TABS_TO_PANES > PANE_MARGIN;
 		assert styles(root).some((s: Style): boolean =>
-			s.height == PANE_MARGIN + TAB_HEIGHT + TABS_TO_PANES &&
-			s.paddingTop == PANE_MARGIN && s.paddingBottom == TABS_TO_PANES);
+			s.height == TAB_HEIGHT + 2 * PANE_MARGIN && s.alignItems == "center" &&
+			s.paddingTop == s.paddingBottom);
 	} finally { dispose(); }
 }
 
@@ -271,18 +270,60 @@ test "the bars lay out on a Void host, whose paragraphs hold one font size each"
 	} finally { dispose(); }
 }
 
-test "under macOS's 32-point overlay titlebar the tab row is centred on the traffic lights, with the panes as far below" {
-	const haro: HaroSurface = { ...mockSurface(),
-		titleBar: accessor((): TitleStrip => ({ height: 32, leading: 69 })) };
-	const root = mockNode("root");
-	const dispose = render(element(<TopBar haro={haro} />),
-		mockHost(), root as unknown as HostNode);
-	const top = 16 - TAB_HEIGHT / 2;
+test "tab pills, close, add and sidebar controls share the bar's vertical centre as it resizes" {
+	registerChromeFont();
+	const [strip, setStrip] = createSignal<TitleStrip>({ height: 32, leading: 69 });
+	const haro: HaroSurface = { ...mockSurface(), titleBar: strip,
+		hosts: accessor((): SidebarHost[] => [machine(7, true)]) };
+	const vh = createVoidHostWith(Scene2D.create(rgba(0.0, 0.0, 0.0, 1.0)), DEFAULT_FONT);
+	const dispose = render(element(<View><TopBar haro={haro} /></View>), vh.host, vh.root);
 	try {
-		assert styles(root).some((s: Style): boolean =>
-			s.paddingTop == top && s.paddingBottom == TABS_TO_PANES && s.height == top + TAB_HEIGHT + TABS_TO_PANES);
-		const tall = tabRowCentredOnTrafficLights({ height: 60, leading: 69 });
-		assert tall.top + TAB_HEIGHT / 2 == 30 && tall.top + TAB_HEIGHT + tall.bottom == 60;
+		for (const height of [32, 60, 39]) {
+			setStrip({ height: height, leading: 69 });
+			flush();
+			vh.layout(900.0, 100.0, 2.0);
+			let count: int32 = 0;
+			for (const node of vh.tree.nodes) {
+				if (node === null) { continue; }
+				const s = node.style;
+				if (s === null || !(s.borderRadius == TAB_RADIUS ||
+					(s.width == 24 && s.height == 24) || (s.width == 20 && s.height == 20))) { continue; }
+				const box = vh.describe(node);
+				assert box.y * 2 + box.h == height, `bar ${height}: y=${box.y}, h=${box.h}`;
+				count++;
+			}
+			assert count >= 5, `only ${count} tab controls measured`;
+		}
+	} finally { dispose(); }
+}
+
+test "window resize gives spare pixels to both sides of navigation and whole rows to the terminal" {
+	const vh = createVoidHostWith(Scene2D.create(rgba(0.0, 0.0, 0.0, 1.0)), DEFAULT_FONT);
+	const [bar, setBar] = createSignal<float64>(32);
+	const [row, setRow] = createSignal<float64>(20);
+	const dispose = render(element(<GridNavigation rowHeight={row} reserved={14}
+		bar={() => <View style={{ width: 33, height: bar() }} />}
+		body={() => <View style={{ flexGrow: 1, paddingTop: 14 }}>
+			<View style={{ width: 37, flexGrow: 1 }} /></View>} />), vh.host, vh.root);
+	try {
+		const scale = PixelRatio.get();
+		for (const base of [32, 57]) {
+			setBar(base);
+			for (const cell of [16, 20]) {
+				setRow(cell);
+				for (const room of [200, 201, 217, 220, 199]) {
+					flush();
+					vh.layout(300.0, (base + 14 + room) as float32, scale as float32);
+					const boxes = vh.tree.nodes.flatMap((n) => n !== null &&
+						(n.style?.width == 33 || n.style?.width == 37) ? [vh.describe(n)] : []);
+					assert boxes.length == 2;
+					const [nav, terminal] = boxes;
+					const below = terminal.y - 14 - (nav.y + nav.h);
+					assert Math.abs(nav.y - below) * scale <= 1, `padding ${nav.y} vs ${below}`;
+					assert terminal.h == room - room % cell, `grid ${terminal.h} of ${room}`;
+				}
+			}
+		}
 	} finally { dispose(); }
 }
 

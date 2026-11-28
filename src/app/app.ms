@@ -13,13 +13,13 @@ import { Notice } from "./components/features/notice/notice";
 import { PasteDialog } from "./components/features/paste/pasteDialog";
 import { cancelDialog, confirmDialog } from "./components/features/terminal/paneEvents";
 import { TerminalPane } from "./components/features/terminal/terminalPane";
-import { PaneFrame } from "./components/features/workspace/paneFrame";
+import { PaneFrame, paneHeaderHeight } from "./components/features/workspace/paneFrame";
 import { Brand, PANE_MARGIN, StatusBar, TopBar } from "./components/features/workspace/chrome";
 import { Overridable, UserViews } from "./userViews";
-import { paneHeaderRows } from "../surface/frame";
 import { Sidebar, SidebarDrag, SidebarEdge } from "./components/features/sidebar/sidebar";
 import { ConfirmClose } from "./components/features/confirm/confirmClose";
 import { HostDialog } from "./components/features/hosts/hostDialog";
+import { GridNavigation } from "./components/layout/gridNavigation";
 import { CursorTrail } from "./components/content/cursor";
 import {
 	WorkspaceView,
@@ -97,10 +97,12 @@ export function App(v: WorkspaceView, views: UserViews | null = null): NeonNode 
 		flexDirection: "column" }}>
 		<View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, flexDirection: "column" }}
 			onPointerUp={(e: NeonEvent): void => { v.giveKeyboardToPane(); }}>
-			<Overridable views={views} name="topBar" box={BAR_BOX} fallback={(): NeonNode =>
+			<GridNavigation rowHeight={h.metrics.rowHeight}
+				reserved={paneHeaderHeight(h.frame(), h.metrics) + 2 * h.frame().inset}
+				bar={(): NeonNode => <Overridable views={views} name="topBar" box={BAR_BOX} fallback={(): NeonNode =>
 				<TopBar haro={h} brand={(): NeonNode =>
-					<Overridable views={views} name="brand" fallback={(): NeonNode => <Brand />} />} />} />
-			<View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0,
+					<Overridable views={views} name="brand" fallback={(): NeonNode => <Brand />} />} />} />}
+				body={(): NeonNode => <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0,
 				flexDirection: "row" }}
 				onPointerMove={(e: NeonEvent): void => { drag.dragged(h, v.chrome().sidebarLeft, e); }}
 				onPointerUp={(e: NeonEvent): void => { drag.held = false; }}>
@@ -111,7 +113,7 @@ export function App(v: WorkspaceView, views: UserViews | null = null): NeonNode 
 					flexDirection: "column",
 					marginLeft: besideSidebar(true), marginRight: besideSidebar(false) }}>
 					<View style={{ flexShrink: 0,
-						height: paneHeaderRows(h.frame()) * h.metrics.rowHeight() }} />
+						height: paneHeaderHeight(h.frame(), h.metrics) }} />
 					<View
 						style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}
 						onLayout={(e: NeonEvent): void => { v.laidOut(e); }}>
@@ -128,7 +130,7 @@ export function App(v: WorkspaceView, views: UserViews | null = null): NeonNode 
 				<Show when={v.sidebarShown()}>
 					<SidebarEdge haro={h} left={v.chrome().sidebarLeft} drag={drag} />
 				</Show>
-			</View>
+			</View>} />
 			<Overridable views={views} name="statusBar" box={BAR_BOX}
 				fallback={(): NeonNode => <StatusBar haro={h} />} />
 			<HostDialog haro={v.surface()} />

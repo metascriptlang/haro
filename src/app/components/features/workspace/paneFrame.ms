@@ -57,6 +57,10 @@ function headerGap(v: FrameView, m: CellMetrics): float64 {
 		paneHeaderRows(v) * m.rowHeight());
 }
 
+export function paneHeaderHeight(v: FrameView, m: CellMetrics): float64 {
+	return paneHeaderRows(v) * m.rowHeight() - headerGap(v, m);
+}
+
 function segmentBox(s: Segment, v: FrameView, m: CellMetrics): Box {
 	if (underHeader(s, v)) {
 		const gap = headerGap(v, m);
@@ -197,8 +201,7 @@ export function PaneFrame(props: PaneFrameProps): NeonNode {
 	const frame = (): FrameLayoutView => h.frame().layout;
 	const look = (): FrameLook => h.frame().look;
 	const drag: Drag = { line: null, host: 0 as HostId, origin: 0 };
-	const headerHeight = (): float64 => paneHeaderRows(h.frame()) * m.rowHeight() -
-		headerGap(h.frame(), m);
+	const headerHeight = (): float64 => paneHeaderHeight(h.frame(), m);
 	const atLeft = (): boolean => props.remainderAtLeft?.() ?? false;
 	const paneView = (item: Accessor<FramePane>): NeonNode => {
 		const at = untrack((): HostPane => ({ host: h.frame().host, pane: item().id }));

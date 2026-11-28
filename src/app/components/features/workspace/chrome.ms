@@ -14,18 +14,15 @@ import {
 	SidebarSession, SidebarTab, TabId, TabMark, CHROME_ALERT, CHROME_BORDER, CHROME_IDLE, CHROME_HAIRLINE,
 	CHROME_SELECTED, CHROME_FOREGROUND, CHROME_MUTED, ProgramState, counted,
 	machineName,
-	SIDEBAR_RAIL_WIDTH, TitleStrip, sidebarPixels, sidebarRailed,
+	SIDEBAR_RAIL_WIDTH, sidebarPixels, sidebarRailed,
 } from "../../../../surface/surface";
 
 export const EDGE: float64 = 14;
 export const PANE_MARGIN: float64 = 6;
 const TAB_PADDING: float64 = 3;
 export const ICON_GLYPH_RISE: float64 = 1;
-export const TAB_PADDING_TOP: float64 = TAB_PADDING + ICON_GLYPH_RISE;
-export const TAB_PADDING_BOTTOM: float64 = TAB_PADDING - ICON_GLYPH_RISE;
 export const TAB_HEIGHT: float64 = 20 + 2 * TAB_PADDING;
 export const TAB_RADIUS: float64 = 7;
-export const TABS_TO_PANES: float64 = 8;
 const ICON_COLUMN: float64 = 16;
 const ICON_GAP: float64 = 8;
 
@@ -194,7 +191,7 @@ export function TabBar(props: { haro: HaroSurface }): NeonNode {
 		<View style={{
 			flexDirection: "row", alignItems: "center", flexShrink: 0,
 			height: TAB_HEIGHT, maxWidth: 200, marginRight: 2,
-			paddingTop: TAB_PADDING_TOP, paddingBottom: TAB_PADDING_BOTTOM,
+			paddingTop: TAB_PADDING, paddingBottom: TAB_PADDING,
 			paddingLeft: 12, paddingRight: item().active ? 6 : 14,
 			borderRadius: TAB_RADIUS, borderWidth: 1, borderColor: CHROME_HAIRLINE,
 			backgroundColor: item().active ? CHROME_SELECTED : h.theme().background,
@@ -290,12 +287,6 @@ export function Brand(): NeonNode {
 	</View>;
 }
 
-export function tabRowCentredOnTrafficLights(strip: TitleStrip): { top: float64; bottom: float64 } {
-	if (strip.height <= 0) { return { top: PANE_MARGIN, bottom: TABS_TO_PANES }; }
-	const top = Math.max(0, strip.height / 2 - TAB_HEIGHT / 2);
-	return { top: top, bottom: Math.max(TABS_TO_PANES, strip.height - top - TAB_HEIGHT) };
-}
-
 export function TopBar(props: {
 	haro: HaroSurface;
 	brand?: (() => NeonNode) | null;
@@ -303,11 +294,11 @@ export function TopBar(props: {
 	const h = props.haro;
 	const brand = props.brand ?? ((): NeonNode => <Brand />);
 	const lead = (): float64 => h.titleBar().leading + EDGE;
-	const row = (): { top: float64; bottom: float64 } => tabRowCentredOnTrafficLights(h.titleBar());
+	const height = (): float64 => h.titleBar().height > 0
+		? Math.max(h.titleBar().height, TAB_HEIGHT) : TAB_HEIGHT + 2 * PANE_MARGIN;
 	const strip = stripPress(h);
 	return <View style={{ flexDirection: "row", alignItems: "center",
-		height: row().top + TAB_HEIGHT + row().bottom, paddingTop: row().top,
-		paddingBottom: row().bottom, flexShrink: 0, backgroundColor: h.theme().background }}>
+		height: height(), flexShrink: 0, backgroundColor: h.theme().background }}>
 		<View style={{ flexDirection: "row", alignItems: "center", flexShrink: 0,
 			alignSelf: "stretch", paddingLeft: lead(), paddingRight: 8,
 			width: Math.max(

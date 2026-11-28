@@ -13,9 +13,10 @@ import { Direction } from "../workspace/workspace";
 import { Hit, vtOf } from "./controls";
 import { nativeSnapshot, pwd, snapshot, title } from "../vt/vt";
 import { fileUri, isLocalHost } from "../term/pwd";
-import { isDir } from "std/fs";
+import { exists, isDir } from "std/fs";
 import { hostname } from "std/os";
 import { cwd, execPath } from "std/process";
+import { localServerPath } from "../server/paths";
 import { ProgramReport, clear } from "../vt/programStatus";
 import {
 	Drained,
@@ -88,7 +89,9 @@ export const SERVER_BIN_ENV = "HARO_SERVER_BIN";
 
 function paneEnv(paneId: int32 | null): string[] {
 	if (paneId === null) { return []; }
-	return [`${PANE_ID_ENV}=${paneId}`, `${SERVER_BIN_ENV}=${execPath}`];
+	const installed = localServerPath();
+	const server = exists(installed) ? installed : execPath;
+	return [`${PANE_ID_ENV}=${paneId}`, `${SERVER_BIN_ENV}=${server}`];
 }
 
 class Spawned { id: int32 = -1; }

@@ -5,6 +5,7 @@ import { homeDir, tmpDir } from "std/os";
 import { close as closeFd, recvAsync } from "std/net";
 import { Connection } from "../server/transport";
 import { PROTOCOL_VERSION } from "../server/protocol";
+import { SERVER_PATH, localServerPath } from "../server/paths";
 import { HARO_BUILD } from "../server/buildVersion";
 import { Dial, DialError, Failure, offline, refused } from "./link";
 import { installMacosBundle, installPlainServer } from "./serverInstall";
@@ -117,7 +118,7 @@ export function serverVersion(): string {
 }
 
 export function serverPath(): string {
-	return `.haro/bin/haro-server`;
+	return SERVER_PATH;
 }
 
 function serverCommand(): string {
@@ -188,16 +189,21 @@ export function serversDir(): string {
 	return exists(beside) || !exists(bundled) ? beside : bundled;
 }
 
-export async function localServer(): Promise<Result<string, string>> {
+export async function localServer(reuseCurrentBuild: boolean = false): Promise<Result<string, string>> {
+	const validate = async (exe: string): Promise<boolean> => {
+		const v = await runInstall([exe, "version"]);
+		return v.ok && v.value.code == 0 && answersVersion(v.value.out);
+	};
+	const canonical = localServerPath();
+	if (reuseCurrentBuild && env.get("HARO_SERVERS") == "" &&
+		exists(canonical) && await validate(canonical)) {
+		return Result.ok(canonical);
+	}
 	const uname = try await runInstall(["uname", "-sm"]);
 	const platform = uname.code == 0 ? platformOf(uname.out) : null;
 	if (platform === null) { return Result.err(`no Haro server is built for ${uname.out.trim()}`); }
 	const carried = join(serversDir(), platform);
 	const haroDir = join(homeDir(), ".haro");
-	const validate = async (exe: string): Promise<boolean> => {
-		const v = await runInstall([exe, "version"]);
-		return v.ok && v.value.code == 0 && answersVersion(v.value.out);
-	};
 	when (macos) {
 		return await installMacosBundle(carried, haroDir, validate);
 	} else when (!windows) {

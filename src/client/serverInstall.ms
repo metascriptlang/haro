@@ -1,13 +1,14 @@
 import { chmod, ensureDir, exists, remove, removeAll, rename, symlink } from "std/fs";
 import { join } from "std/fs/path";
+import { BIN_ENTRY, BIN_SUBDIR } from "../server/paths";
 import { run } from "./serverProcess";
+
+export { BIN_ENTRY, BIN_SUBDIR } from "../server/paths";
 
 export const BUNDLE_SUBPATH = "Haro Server.app";
 export const BUNDLE_EXECUTABLE = "Contents/MacOS/haro-server";
 export const ACTIVE_SUBDIR = "active";
 export const VERSIONS_SUBDIR = "versions";
-export const BIN_SUBDIR = "bin";
-export const BIN_ENTRY = "haro-server";
 
 when (macos) {
 	@include("fcntl.h");

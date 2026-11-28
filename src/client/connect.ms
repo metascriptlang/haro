@@ -5,8 +5,7 @@ import { localServer, run } from "./ssh";
 
 const CONNECT_TIMEOUT_MS: int32 = 2000;
 
-async function startServer(): Promise<Result<void, string>> {
-	const server = try await localServer();
+async function startServer(server: string): Promise<Result<void, string>> {
 	if (!exists(server)) {
 		return Result.err(
 			`no Haro server at ${server}: build one with 'msc build serverInstall' and name out/haro-server with HARO_SERVERS`,
@@ -19,8 +18,13 @@ async function startServer(): Promise<Result<void, string>> {
 
 export async function connectLocal(path: string): Promise<Result<Connection, string>> {
 	const first = await connectToUnix(path, CONNECT_TIMEOUT_MS);
-	if (first.ok) { return Result.ok(first.value); }
-	const started = await startServer();
+	const installed = await localServer(true);
+	if (first.ok) {
+		if (!installed.ok) { console.error(`Haro could not install its server: ${installed.error}`); }
+		return Result.ok(first.value);
+	}
+	const started: Result<void, string> = installed.ok ? await startServer(installed.value) :
+		Result.err(installed.error);
 	const again = await connectToUnix(path, CONNECT_TIMEOUT_MS);
 	if (again.ok) { return Result.ok(again.value); }
 	return Result.err(started.ok ? `the Haro server started but never answered at ${path}` : started.error);

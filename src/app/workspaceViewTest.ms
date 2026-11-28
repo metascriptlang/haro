@@ -1328,3 +1328,28 @@ test "a host added from the window is kept, comes back with its panes in the nex
 	cleanUp(remotePath);
 	cleanUp(notes.book);
 }
+
+test "an in-process host whose last pane closed stays live, so a new tab on it opens and renames" {
+	const remotePath = freshPath();
+	const remote = fakeWithTwoPanes(remotePath);
+	const notes = new Notes();
+	const v = WorkspaceView.open(hostOf(notes), defaults(), "", null, null, null);
+	try {
+		v.connect();
+		const local = v.primary();
+		assert await until((): boolean => local.panes.running.length == 1);
+		const far = v.addRemote("far", dialUnix(remotePath));
+		v.retryNow(far);
+		assert await until((): boolean => far.state == LinkState.Connected && far.w.tabs.length > 0);
+		v.sendTo(local, { kind: CommandKind.ClosePane, pane: local.panes.running[0].id });
+		assert await until((): boolean => local.w.tabs.length == 0);
+		assert local.state == LinkState.InProcess, local.state.toString();
+		v.newTabOn(local.id);
+		assert await until((): boolean => local.panes.running.length == 1 && v.shownHost().id == local.id);
+		flush();
+		const s = v.surface();
+		const at = { host: local.id, tab: local.w.tabs[0].id };
+		s.run({ kind: AppCommandKind.SetTabTitle, tab: at, title: "again" });
+		assert await until((): boolean => local.w.tabs[0].title == "again");
+	} finally { await v.quit(); remote.close(); cleanUp(remotePath); }
+}

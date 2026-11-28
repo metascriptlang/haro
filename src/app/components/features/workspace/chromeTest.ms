@@ -16,7 +16,7 @@ import {
 } from "../../../../surface/surface";
 import { eventNodes, mockSurface } from "../../../surfaceTestSupport";
 import {
-	EDGE, ICON_GLYPH_RISE, PANE_MARGIN, StatusBar, TAB_HEIGHT, TAB_RADIUS,
+	EDGE, ICON_GLYPH_RISE, PANE_MARGIN, paneRightMargin, StatusBar, TAB_HEIGHT, TAB_RADIUS,
 	TabBar, TopBar,
 } from "./chrome";
 import { createVoidHostWith } from "../../../../../../neon/src/platform/void/host";
@@ -335,14 +335,16 @@ test "the first tab starts at the snapped pane border and sits halfway from wind
 	const fontScale = PixelRatio.getFontScale();
 	publishScale(2, fontScale);
 	const [inset, setInset] = createSignal<float64>(0);
+	const [cell, setCell] = createSignal<float64>(8);
 	const base = mockSurface();
 	const h: HaroSurface = { ...base,
 		titleBar: accessor((): TitleStrip => ({ height: 32, leading: 69 })),
 		hosts: accessor((): SidebarHost[] => [machine(7, true)]),
-		metrics: { ...base.metrics, rowHeight: accessor((): float64 => 19.5) },
-		frame: accessor(() => ({ ...base.frame(), inset: inset(), layout: { ...base.frame().layout,
-			cols: 204, rows: 53, divider: { cols: 1, rows: 2 },
-			panes: [{ id: 1 as PaneId, rect: { x: 0, y: 0, cols: 204, rows: 53 } }] } })),
+		metrics: { ...base.metrics, cellWidth: cell, rowHeight: accessor((): float64 => 19.5) },
+		frame: accessor(() => ({ ...base.frame(), inset: inset(), look: { ...base.frame().look, gapPixels: 4 },
+			layout: { ...base.frame().layout, cols: 204, rows: 53, divider: { cols: 1, rows: 2 },
+			panes: [{ id: 1 as PaneId, rect: { x: 0, y: 0, cols: 101, rows: 53 } },
+				{ id: 2 as PaneId, rect: { x: 102, y: 0, cols: 102, rows: 53 } }] } })),
 	};
 	const vh = createVoidHostWith(Scene2D.create(rgba(0.0, 0.0, 0.0, 1.0)), DEFAULT_FONT);
 	const header = paneHeaderHeight(h.frame(), h.metrics);
@@ -352,7 +354,7 @@ test "the first tab starts at the snapped pane border and sits halfway from wind
 			bar={() => <TopBar haro={h} />}
 			body={() => <View style={{ flexGrow: 1, flexDirection: "row" }}>
 				<View style={{ width: 160 }} />
-				<View style={{ flexGrow: 1, marginRight: PANE_MARGIN }}>
+				<View style={{ flexGrow: 1, marginRight: paneRightMargin(h) }}>
 					<View style={{ height: header }} />
 					<PaneFrame haro={h} remainderAtLeft={() => true} pane={() => <View />} />
 				</View>
@@ -360,18 +362,25 @@ test "the first tab starts at the snapped pane border and sits halfway from wind
 		<StatusBar haro={h} />
 	</View>), vh.host, vh.root);
 	try {
-		for (const padding of [0, 4]) {
+		for (const padding of [0, 4, 16]) {
 			setInset(padding);
 			flush();
 			for (const extra of [0, 1, 3]) {
-				const width = 1800 + 2 * padding + extra;
+				setCell(8 + extra / 2.0);
+				flush();
+				const width = 160 + 204 * cell() + padding + Math.max(padding as float64, cell() + 4) + extra;
 				const height = 1129 + 3 * padding + extra;
 				vh.layout(width as float32, height as float32, 2);
 				const tabs = vh.tree.nodes.flatMap((n) => n !== null &&
 					n.style?.borderRadius == TAB_RADIUS ? [vh.describe(n)] : []);
 				const panes = vh.tree.nodes.flatMap((n) => n !== null &&
 					n.style?.pointerEvents == "none" && n.style?.borderWidth == 1 ? [vh.describe(n)] : []);
-				assert tabs.length == 2 && panes.length == 1;
+				assert tabs.length == 2 && panes.length == 2;
+				panes.sort((a, b) => a.x - b.x);
+				const split = panes[1].x - panes[0].x - panes[0].w;
+				const edge = width - panes[1].x - panes[1].w;
+				assert split == cell() + 4 && edge == Math.max(padding as float32, split),
+					`cell ${cell()}, padding ${padding}: split ${split}, right edge ${edge}`;
 				const t = tabs[0];
 				const p = panes[0];
 				const below = p.y - t.y - t.h;

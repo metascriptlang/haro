@@ -179,6 +179,12 @@ function stripPress(h: HaroSurface): StripPress {
 	};
 }
 
+export function paneRightMargin(h: HaroSurface): float64 {
+	const f = h.frame();
+	const split = f.layout.divider.cols * h.metrics.cellWidth() + f.look.gapPixels;
+	return Math.max(0, split - f.inset);
+}
+
 export function TabBar(props: {
 	haro: HaroSurface;
 	gridWidth?: () => float64;
@@ -248,7 +254,8 @@ export function TabBar(props: {
 	return <View style={{
 		flexDirection: "row", alignItems: "center", height: TAB_HEIGHT,
 		flexGrow: basis() > 0 ? 0 : 1, flexShrink: 1, flexBasis: basis(), minWidth: 0,
-		paddingLeft: h.frame().inset, paddingRight: PANE_MARGIN + h.frame().inset,
+		paddingLeft: h.frame().inset,
+		paddingRight: h.frame().inset + (basis() > 0 || !h.sidebarShown() ? paneRightMargin(h) : PANE_MARGIN),
 		backgroundColor: h.theme().background,
 	}}>
 		<View style={{ flexShrink: 1, minWidth: 0,
@@ -303,7 +310,7 @@ export function TopBar(props: {
 		if (!h.sidebarShown() || !(props.leftSidebar?.() ?? true)) { return 0; }
 		const frame = h.frame();
 		if (frame.layout.cols <= 0) { return 0; }
-		return frame.layout.cols * h.metrics.cellWidth() + 2 * frame.inset + PANE_MARGIN;
+		return frame.layout.cols * h.metrics.cellWidth() + 2 * frame.inset + paneRightMargin(h);
 	};
 	const leadingWidth = (): float64 => {
 		const controls = lead() + TOGGLE_WIDTH + 8;

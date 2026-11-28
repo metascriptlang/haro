@@ -14,7 +14,7 @@ import { PasteDialog } from "./components/features/paste/pasteDialog";
 import { cancelDialog, confirmDialog } from "./components/features/terminal/paneEvents";
 import { TerminalPane } from "./components/features/terminal/terminalPane";
 import { PaneFrame, paneHeaderHeight } from "./components/features/workspace/paneFrame";
-import { Brand, PANE_MARGIN, StatusBar, TopBar } from "./components/features/workspace/chrome";
+import { Brand, PANE_MARGIN, StatusBar, TopBar, paneRightMargin } from "./components/features/workspace/chrome";
 import { Overridable, UserViews } from "./userViews";
 import { Sidebar, SidebarDrag, SidebarEdge } from "./components/features/sidebar/sidebar";
 import { ConfirmClose } from "./components/features/confirm/confirmClose";
@@ -73,7 +73,7 @@ function SidebarOf(props: { view: WorkspaceView; views: UserViews | null }): Neo
 function HostFrame(props: { view: WorkspaceView }): NeonNode {
 	const v = props.view;
 	return <PaneFrame haro={v.surface()}
-		remainderAtLeft={(): boolean => v.sidebarShown() && v.chrome().sidebarLeft}
+		remainderAtLeft={(): boolean => !v.sidebarShown() || v.chrome().sidebarLeft}
 		pane={(at: HostPane): NeonNode => <PaneView view={v} at={at} />}
 	/>;
 }
@@ -91,8 +91,7 @@ export function App(v: WorkspaceView, views: UserViews | null = null): NeonNode 
 	);
 	v.begin();
 	const drag: SidebarDrag = { held: false, from: 0, width: 0 };
-	const besideSidebar = (left: boolean): float64 =>
-		v.sidebarShown() && v.chrome().sidebarLeft == left ? 0 : PANE_MARGIN;
+	const rightSidebar = (): boolean => v.sidebarShown() && !v.chrome().sidebarLeft;
 	return <Void style={{ backgroundColor: h.theme().background,
 		flexDirection: "column" }}>
 		<View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, flexDirection: "column" }}
@@ -111,7 +110,8 @@ export function App(v: WorkspaceView, views: UserViews | null = null): NeonNode 
 				</Show>
 				<View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0,
 					flexDirection: "column",
-					marginLeft: besideSidebar(true), marginRight: besideSidebar(false) }}>
+					marginLeft: v.sidebarShown() && v.chrome().sidebarLeft ? 0 : PANE_MARGIN,
+					marginRight: rightSidebar() ? 0 : paneRightMargin(h) }}>
 					<View style={{ flexShrink: 0,
 						height: paneHeaderHeight(h.frame(), h.metrics) }} />
 					<View

@@ -158,10 +158,14 @@ export async function askFocus(socket: string, from: PaneId, direction: Directio
 		a.conn.close();
 		return Result.err(`the server at ${socket} speaks protocol ${a.version}, too old to move the focus from a pane; stop it and let Haro start this version`);
 	}
-	const _sent = a.conn.send(bytes.value);
-	a.say({ kind: MessageKind.Bye });
-	a.conn.finish();
-	return Result.ok(null);
+	let written = false;
+	if (a.conn.send(bytes.value)) {
+		a.conn.whenIdle((): void => { written = true; });
+		const _ended = await a.waitFor((): boolean => written || a.closed, ANSWER_MS);
+	}
+	a.conn.close();
+	return written ? Result.ok(null) :
+		Result.err(`could not send the focus request to ${socket}`);
 }
 
 export async function askAgent(

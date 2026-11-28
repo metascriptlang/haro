@@ -8,6 +8,7 @@ import {
 	create as decoder,
 	encode,
 	push,
+	refusesVersion,
 } from "./protocol";
 import { CloseReason, Connection, PeerProgram, connectToUnix, peerProgram } from "./transport";
 import { CommandKind, Direction } from "../workspace/workspace";
@@ -70,7 +71,7 @@ async function dialed(socket: string): Promise<Asker | null> {
 		const a = await dialedSpeaking(socket, version);
 		const first: Message | null = a !== null && a.got.length > 0 ? a.got[0] : null;
 		if (a === null || first === null || first.kind != MessageKind.Refused ||
-			version == OLDEST_PROTOCOL) { return a; }
+			!refusesVersion(first.reason) || version == OLDEST_PROTOCOL) { return a; }
 		a.conn.close();
 		version -= 1;
 	}

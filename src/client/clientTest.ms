@@ -127,6 +127,44 @@ test "a window an older server refuses attaches again speaking that server's pro
 	cleanUp(path);
 }
 
+test "a window attaches to an older server whose layout carries pane contexts" {
+	const path = freshPath();
+	const fake = fakeWithTwoPanes(path, ScreenFormat.Native);
+	fake.contexts = [{
+		pane: 1 as PaneId, cwd: "/work", root: "/work", folder: "work", repo: "r", branch: "b",
+		programs: [], turns: 5, seen: 3, foreground: ["vim"], error: "",
+	}];
+	for (let v = OLDEST_PROTOCOL; v <= PROTOCOL_VERSION; v++) {
+		fake.onlySpeaks = v;
+		const first = await connectToUnix(path, 2000);
+		assert first.ok;
+		if (!first.ok) { return; }
+		const got = await attachFrom(first.value, dialUnix(path), (): void => {}, vtBuild(), 80, 24, 5000);
+		assert got.ok, `attach to a server of protocol ${v}`;
+		if (!got.ok) { continue; }
+		assert got.value.link.version == v;
+		assert got.value.attached.layout.contexts.length == 1;
+		got.value.link.detach();
+	}
+	fake.close();
+	cleanUp(path);
+}
+
+test "a window does not step down for a refusal that is not about the protocol version" {
+	const path = freshPath();
+	const fake = fakeWithTwoPanes(path, ScreenFormat.Native);
+	fake.refusal = "the server is stopping";
+	const first = await connectToUnix(path, 2000);
+	assert first.ok;
+	if (!first.ok) { return; }
+	const got = await attachFrom(first.value, dialUnix(path), (): void => {}, vtBuild(), 80, 24, 5000);
+	assert !got.ok;
+	if (!got.ok) { assert got.error.why.includes("stopping"); }
+	assert fake.hellos == 1;
+	fake.close();
+	cleanUp(path);
+}
+
 test "the fake server sends a layout before the events of a command, as the real server does" {
 	const path = freshPath();
 	const fake = fakeWithTwoPanes(path, ScreenFormat.Native);

@@ -238,6 +238,17 @@ export function focusesFrom(version: uint32): boolean {
 	return version >= FOCUS_FROM_PROTOCOL;
 }
 
+const VERSION_REFUSAL_HEAD = "protocol version ";
+const VERSION_REFUSAL_MARK = " refused: ";
+
+export function versionRefusal(asked: uint32, because: string): string {
+	return `${VERSION_REFUSAL_HEAD}${asked}${VERSION_REFUSAL_MARK}${because}`;
+}
+
+export function refusesVersion(reason: string): boolean {
+	return reason.startsWith(VERSION_REFUSAL_HEAD) && reason.includes(VERSION_REFUSAL_MARK);
+}
+
 export function greet(
 	version: uint32,
 	serverPid: int32,
@@ -246,8 +257,10 @@ export function greet(
 	if (!spoken(version)) {
 		return {
 			kind: MessageKind.Refused,
-			reason: `protocol version ${version} refused: ` +
+			reason: versionRefusal(
+				version,
 				`this server speaks ${OLDEST_PROTOCOL} to ${PROTOCOL_VERSION}`,
+			),
 		};
 	}
 	return {
@@ -1221,7 +1234,7 @@ function frame(
 	bytes: uint8[],
 	at: int32,
 	out: Message[],
-	version: uint32,
+	d: Decoder,
 ): Result<int32, ProtocolError> {
 	if (bytes.length - at < HEADER_BYTES) { return Result.ok(at); }
 	const size = bigEndian(bytes, at);
@@ -1236,24 +1249,27 @@ function frame(
 	const start = at + HEADER_BYTES;
 	const end = start + (size as int32);
 	if (bytes.length < end) { return Result.ok(at); }
-	let r: Reader = { bytes: bytes, at: start, end: end, version: version };
+	let r: Reader = { bytes: bytes, at: start, end: end, version: d.version };
 	if ((bytes[at + 4] & PACKED) != 0) {
 		const payload = try unpacked(bytes, start, end);
-		r = { bytes: payload, at: 0, end: payload.length, version: version };
+		r = { bytes: payload, at: 0, end: payload.length, version: d.version };
 	}
-	out.push(try r.message(kind));
+	const m = try r.message(kind);
 	if (r.at != r.end) { return Result.err(ProtocolError.TrailingBytes); }
+	out.push(m);
+	if (m.kind == MessageKind.Hello && spoken(m.version)) { d.version = m.version; }
+	if (m.kind == MessageKind.Welcome && spoken(m.version)) { d.version = m.version; }
 	return Result.ok(end);
 }
 
 function drain(
 	bytes: uint8[],
 	out: Message[],
-	version: uint32,
+	d: Decoder,
 ): Result<int32, ProtocolError> {
 	let at: int32 = 0;
 	while (true) {
-		const next = try frame(bytes, at, out, version);
+		const next = try frame(bytes, at, out, d);
 		if (next == at) { return Result.ok(at); }
 		at = next;
 	}
@@ -1269,7 +1285,7 @@ export function push(
 	if (held) { d.pending.append(chunk); }
 	const bytes = held ? d.pending : chunk;
 	const out: Message[] = [];
-	const drained = drain(bytes, out, d.version);
+	const drained = drain(bytes, out, d);
 	if (!drained.ok) {
 		d.failed = drained.error;
 		return Result.err(drained.error);

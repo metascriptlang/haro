@@ -9,6 +9,8 @@ import {
 	create,
 	encode,
 	push,
+	refusesVersion,
+	versionRefusal,
 } from "../server/protocol";
 import { append } from "../pty/bytes";
 import { PaneId, panes } from "../workspace/tree";
@@ -302,9 +304,10 @@ export async function attach(
 		return Result.err(offline(`the server answered hello with ${greeted.kind.toString()}`));
 	}
 	if (greeted.version != version) {
-		return Result.err(refused(
-			`the server speaks protocol ${greeted.version}, this window asked for ${version}`,
-		));
+		return Result.err(refused(versionRefusal(
+			version,
+			`the server speaks protocol ${greeted.version}`,
+		)));
 	}
 	link.version = version;
 	link.send({ kind: MessageKind.Attach });
@@ -361,7 +364,8 @@ export async function attachFrom(
 		const got = await attach(link, vtBuild, cols, rows, timeoutMs, version);
 		if (got.ok) { return Result.ok({ link: link, attached: got.value }); }
 		link.connection.close();
-		if (got.error.failure != Failure.Refused || version == OLDEST_PROTOCOL) {
+		if (got.error.failure != Failure.Refused || !refusesVersion(got.error.why) ||
+			version == OLDEST_PROTOCOL) {
 			return Result.err(got.error);
 		}
 		version -= 1;

@@ -38,11 +38,13 @@ import {
 	Role,
 	SCREEN_FORMATS,
 	ScreenFormat,
+	countsSeenTurns,
 	create,
 	encode,
 	encodeOutput,
 	greet,
 	packed,
+	refusesVersion,
 	push,
 	screenFormat,
 } from "./protocol";
@@ -758,6 +760,60 @@ test "commands retain their wire format except at their negotiated version bound
 			assert older.value.length == newer.value.length, c.kind.toString();
 		}
 	}
+}
+
+function withContext(): Message {
+	const m = layout();
+	if (m.kind != MessageKind.Layout) { throw new Error("layout() is not a layout"); }
+	m.contexts.push({
+		pane: pane(2), cwd: "/work", root: "/work", folder: "work", repo: "r", branch: "b",
+		programs: [], turns: 5, seen: 3, foreground: ["vim", "a.txt"], error: "",
+	});
+	return m;
+}
+
+test "a layout with contexts decodes in each protocol a server speaks when the decoder speaks it too" {
+	for (let v = OLDEST_PROTOCOL; v <= PROTOCOL_VERSION; v++) {
+		const bytes = encode(withContext(), v);
+		assert bytes.ok, `encode at ${v}`;
+		if (!bytes.ok) { continue; }
+		const d = Decoder.create();
+		d.version = v;
+		const got = d.push(bytes.value);
+		assert got.ok, `decode at ${v}`;
+		if (!got.ok || got.value.length != 1) { continue; }
+		const back = got.value[0];
+		assert back.kind == MessageKind.Layout;
+		if (back.kind == MessageKind.Layout) {
+			assert back.contexts.length == 1 && back.contexts[0].cwd == "/work";
+			assert countsSeenTurns(v) == (back.contexts[0].turns == 5);
+		}
+	}
+}
+
+test "a decoder follows the version a Hello or a Welcome settles, for the frames behind it in the same read" {
+	const older = OLDEST_PROTOCOL;
+	assert older < PROTOCOL_VERSION;
+	const hello: Message = {
+		kind: MessageKind.Hello, version: older, role: Role.Window, cols: 80, rows: 24, vtBuild: "b",
+	};
+	const welcome = greet(older, 7, "b");
+	for (const first of [hello, welcome]) {
+		const a = encode(first, older);
+		const b = encode(withContext(), older);
+		assert a.ok && b.ok;
+		if (!a.ok || !b.ok) { continue; }
+		const got = Decoder.create().push([...a.value, ...b.value]);
+		assert got.ok, first.kind.toString();
+		if (got.ok) { assert got.value.length == 2; }
+	}
+}
+
+test "only a refusal of the protocol version is one" {
+	const hello = greet(PROTOCOL_VERSION + 1, 77, "b1");
+	assert hello.kind == MessageKind.Refused;
+	if (hello.kind == MessageKind.Refused) { assert refusesVersion(hello.reason); }
+	assert !refusesVersion("malformed stream: TrailingBytes");
 }
 
 test "a hello of another version is refused and this version welcomed" {

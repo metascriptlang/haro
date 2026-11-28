@@ -9,6 +9,7 @@ import {
 	Decoder,
 	Message,
 	MessageKind,
+	PROTOCOL_VERSION,
 	ScreenFormat,
 	create,
 	encode,
@@ -52,6 +53,9 @@ export class FakeServer {
 	byes: int32 = 0;
 	latest: Connection | null = null;
 	onlySpeaks: uint32 | null = null;
+	refusal: string = "";
+	hellos: int32 = 0;
+	speaking: uint32 = PROTOCOL_VERSION;
 	busyPanes: PaneId[] = [];
 	contexts: PaneContext[] = [];
 
@@ -77,14 +81,13 @@ export class FakeServer {
 				return;
 			}
 			for (const m of got.value) {
-				if (m.kind == MessageKind.Hello) { decoder.version = m.version; }
 				this.handle(c, m);
 			}
 		}, (reason: CloseReason): void => {});
 	}
 
 	send(c: Connection, m: Message): void {
-		const bytes = encode(m);
+		const bytes = encode(m, this.speaking);
 		if (bytes.ok) { const _sent = c.send(bytes.value); }
 	}
 
@@ -181,6 +184,12 @@ export class FakeServer {
 
 	handle(c: Connection, m: Message): void {
 		if (m.kind == MessageKind.Hello) {
+			this.hellos += 1;
+			if (this.refusal != "") {
+				this.send(c, { kind: MessageKind.Refused, reason: this.refusal });
+				c.finish();
+				return;
+			}
 			const only = this.onlySpeaks;
 			if (only !== null && m.version != only) {
 				this.send(c, { kind: MessageKind.Refused,
@@ -189,6 +198,7 @@ export class FakeServer {
 				return;
 			}
 			this.send(c, greet(m.version, 0, vtBuild()));
+			this.speaking = m.version;
 		} else if (m.kind == MessageKind.Attach) {
 			this.layoutTo(c, this.screens());
 		} else if (m.kind == MessageKind.Command) {

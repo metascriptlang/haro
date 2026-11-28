@@ -78,7 +78,7 @@ export function heldAfter(held: KeyEvent | null, e: KeyEvent): KeyEvent | null {
 	let kept: KeyEvent = { ...e, text: "" };
 	if (e.action == KeyAction.Release) {
 		if (held === null) { return null; }
-		if (held.key == e.key) { kept = { ...kept, key: "" }; }
+		kept = held.key == e.key ? { ...kept, key: "" } : { ...held, mods: e.mods };
 	}
 	if (kept.key == "" && kept.mods.isEmpty()) { return null; }
 	return kept;
@@ -245,6 +245,21 @@ test "the key still held is the last one pressed, until its release leaves only 
 	assert left !== null && left.key == "" && left.mods == ctrl;
 	assert heldAfter(held, keyEvent(KeyAction.Release, "KeyA", empty)) === null;
 	assert heldAfter(null, keyEvent(KeyAction.Release, "KeyA", ctrl)) === null;
+}
+
+test "releasing another key keeps the held one, and only its own release clears it" {
+	const a = keyEvent(KeyAction.Press, "KeyA", NO_MODS);
+	const b = keyEvent(KeyAction.Press, "KeyB", NO_MODS);
+	const afterB = heldAfter(heldAfter(null, a), b);
+	const kept = heldAfter(afterB, keyEvent(KeyAction.Release, "KeyA", NO_MODS));
+	assert kept !== null && kept.key == "KeyB" && kept.action == KeyAction.Press;
+	const sent = kept === null ? "" : releasesOf(kept).map((e: KeyEvent): string => e.key).join(" ");
+	assert sent == "KeyB";
+	assert heldAfter(kept, keyEvent(KeyAction.Release, "KeyB", NO_MODS)) === null;
+	const shift = NO_MODS.incl(KeyMod.Shift);
+	const mod = heldAfter(heldAfter(null, keyEvent(KeyAction.Press, "KeyA", NO_MODS)), keyEvent(KeyAction.Press, "ShiftLeft", shift));
+	const rest = heldAfter(mod, keyEvent(KeyAction.Release, "KeyA", shift));
+	assert rest !== null && rest.key == "ShiftLeft" && rest.mods == shift;
 }
 
 test "a focus loss releases the held key, then each held modifier on both sides" {

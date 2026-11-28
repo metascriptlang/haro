@@ -2,9 +2,14 @@ import { chmod, ensureDir, exists, mkdirExclusive, readDir, readFile, realpath, 
 import { dirname, join } from "std/fs/path";
 import { tmpDir } from "std/os";
 import { ChildProcess, ChildStream, env, spawn } from "std/process";
+import { ServerLink, attach } from "../../src/client/link";
 import { run } from "../../src/client/serverProcess";
 import { platformOf, serverIn, versionOf } from "../../src/client/ssh";
 import { resourceRootOf } from "../../src/server/haroServer";
+import { Message, MessageKind } from "../../src/server/protocol";
+import { connectToUnix } from "../../src/server/transport";
+import { Axis, PaneId } from "../../src/workspace/tree";
+import { CommandKind, EventKind } from "../../src/workspace/workspace";
 
 const RESOURCES = ["assets/shell/probe", "assets/haro/probe", "metascript/std/probe"];
 
@@ -160,6 +165,75 @@ test "localServer carrier override still returns a canonical executable that sur
 	assert removeAll(servers).ok;
 	assert (await command([bin, "marker"])) == "B";
 	console.log(`local witness: override returned canonical=${bin}, latest=B still executable after carrier deletion`);
+}
+
+async function until(ready: () => boolean): Promise<boolean> {
+	const began = performance.now();
+	while (!ready() && performance.now() - began < 5000) { await sleepAsync(10); }
+	return ready();
+}
+
+test "local connect installs a control binary that moves focus on the running server" {
+	const root = realpath(tmpDir()) + `/haro-c-${Date.now()}`;
+	assert mkdirExclusive(root).ok;
+	defer removeAll(root);
+	const home = join(root, "isolated-home");
+	assert ensureDir(home).ok;
+	const bin = join(home, ".haro/bin/haro-server");
+	const cli = artifact("HARO_INSTALL_CLI");
+	const connector = join(root, "connect");
+	const _copied = await command(["/bin/cp", artifact("HARO_INSTALL_LOCAL"), connector]);
+	assert chmod(connector, 0o755).ok;
+	const platform = platformOf(await command(["uname", "-sm"]));
+	assert platform !== null;
+	const servers = join(root, "servers");
+	await payload(join(servers, platform), "connect", cli);
+	const envArgs = isolated(root, home, ["HARO_SERVERS=", "SHELL=/bin/sh"]);
+	const server = spawn(envArgs[0], [...envArgs.slice(1), cli, "run"]);
+	assert server.ok;
+	const child = server.value;
+	defer child.close();
+	try {
+		const socket = join(root, "probe.sock");
+		assert await until((): boolean => exists(socket));
+		assert !exists(bin);
+		const status = [...envArgs, cli, "status"];
+		assert (await command(status)).includes(`pid ${child.pid}\n`);
+		const connect = [...envArgs, connector, home, "connect"];
+		assert (await command(connect)) == bin;
+		assert (await command([bin, "version"])) == (await command([cli, "version"]));
+		assert removeAll(servers).ok;
+		const again = await run(connect);
+		assert again.ok && again.value.code == 0 && again.value.err == "";
+		assert again.value.out.trim() == bin;
+		const connected = await connectToUnix(socket, 2000);
+		assert connected.ok;
+		defer connected.value.close();
+		const link = new ServerLink(connected.value);
+		link.begin();
+		const attached = await attach(link, "", 80, 24, 5000);
+		assert attached.ok;
+		const first = 1 as PaneId;
+		const second = 2 as PaneId;
+		let focused = first;
+		link.listen((messages: Message[]): void => {
+			for (const m of messages) {
+				if (m.kind == MessageKind.Event && m.event.kind == EventKind.FocusChanged) {
+					focused = m.event.pane;
+				}
+			}
+		}, (_why: string): void => {});
+		link.command({ kind: CommandKind.Split, pane: first, axis: Axis.SideBySide, before: false });
+		assert await until((): boolean => focused == second);
+		const _moved = await command([...envArgs, bin, "focus", "left", "--pane", "2"]);
+		assert await until((): boolean => focused == first), "focus CLI exited before moving focus";
+		assert (await command(status)).includes(`pid ${child.pid}\n`);
+		console.log(`local connect witness: installed and reused canonical binary; moved focus on unchanged pid ${child.pid}`);
+	} finally {
+		const _stopped = await run([...envArgs, cli, "stop"]);
+		const ended = child.wait(3000);
+		if (!ended.ok) { const _killed = child.kill(); }
+	}
 }
 
 const SSH_FIXTURE = `#!/bin/sh

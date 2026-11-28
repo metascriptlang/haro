@@ -11,6 +11,7 @@ import {
 	MAX_SCREEN_BYTES,
 	Message,
 	MessageKind,
+	OLDEST_PROTOCOL,
 	PROTOCOL_VERSION,
 	Role,
 	ScreenFormat,
@@ -44,6 +45,7 @@ when (!windows) {
 		heardTimes: float64[] = [];
 		closed: boolean = false;
 		broken: string = "";
+		version: uint32 = PROTOCOL_VERSION;
 
 		constructor(conn: Connection) { this.conn = conn; }
 	}
@@ -110,15 +112,15 @@ when (!windows) {
 	}
 
 	function say(p: Peer, m: Message): void {
-		const bytes = encode(m);
+		const bytes = encode(m, p.version);
 		if (!bytes.ok) { throw new Error(`encode refused: ${bytes.error}`); }
 		if (!p.conn.send(bytes.value)) { throw new Error(`${m.kind} not sent`); }
 	}
 
-	function hello(build: string): Message {
+	function hello(build: string, version: uint32 = PROTOCOL_VERSION): Message {
 		return {
 			kind: MessageKind.Hello,
-			version: PROTOCOL_VERSION,
+			version: version,
 			role: Role.Window,
 			cols: COLS,
 			rows: ROWS,
@@ -141,9 +143,10 @@ when (!windows) {
 		say(p, { kind: MessageKind.Input, pane: FIRST, bytes: [...text.asBytes()] });
 	}
 
-	async function attached(socket: string, build: string): Promise<Peer> {
+	async function attached(socket: string, build: string, version: uint32 = PROTOCOL_VERSION): Promise<Peer> {
 		const p = await dial(socket);
-		say(p, hello(build));
+		p.version = version;
+		say(p, hello(build, version));
 		say(p, { kind: MessageKind.Attach });
 		if (!(await until((): boolean => screenFor(p, FIRST) !== null))) {
 			throw new Error(`no screen: ${kinds(p)}`);
@@ -291,6 +294,31 @@ when (!windows) {
 		), `${textOf(screenFor(a, FIRST), "")} | ${printed(a, FIRST)} | ${kinds(a)}`;
 		await stopped(s, ended);
 		cleanUp(socket);
+	}
+
+	test "a client of an older protocol receives layouts with contexts it can decode" {
+		const socket = socketIn();
+		const logged = new Logged();
+		const s = await serving(setupAt(socket, logged));
+		const ended = ending(s);
+		try {
+			for (let v = OLDEST_PROTOCOL; v < PROTOCOL_VERSION; v++) {
+				const a = await attached(socket, vtBuild(), v);
+				const second = (v - OLDEST_PROTOCOL + 2) as PaneId;
+				say(a, { kind: MessageKind.Command, command: {
+					kind: CommandKind.Split, pane: FIRST, axis: Axis.SideBySide, before: false,
+				} });
+				assert await until((): boolean => a.broken != "" || a.got.some((m: Message): boolean =>
+					m.kind == MessageKind.Layout &&
+					m.contexts.some((c: PaneContext): boolean => c.pane == second))),
+					`protocol ${v}: ${kinds(a)}`;
+				assert a.broken == "", `protocol ${v}: ${a.broken}`;
+				a.conn.close();
+			}
+		} finally {
+			await stopped(s, ended);
+			cleanUp(socket);
+		}
 	}
 
 	test "a split from one client reaches every attached client as an event" {

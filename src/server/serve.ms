@@ -38,6 +38,7 @@ import {
 	MAX_SCREEN_BYTES,
 	Message,
 	MessageKind,
+	PROTOCOL_VERSION,
 	ScreenFormat,
 	create as decoder,
 	encode,
@@ -173,6 +174,7 @@ class Client {
 	readonly identity: string;
 	decoder: Decoder = Decoder.create();
 	greeted: boolean = false;
+	version: uint32 = PROTOCOL_VERSION;
 	attached: boolean = false;
 	vtBuild: string = "";
 	cols: int32 = 0;
@@ -287,7 +289,7 @@ async function runJobs(this s: Server): Promise<void> {
 }
 
 function sendTo(this s: Server, c: Client, m: Message): void {
-	const bytes = encode(m);
+	const bytes = encode(m, c.version);
 	if (!bytes.ok) {
 		s.log(`${m.kind.toString()} not sent: ${bytes.error.toString()}`);
 		return;
@@ -337,16 +339,8 @@ function broadcastEvent(this s: Server, event: WorkspaceEvent): void {
 }
 
 function broadcast(this s: Server, m: Message): void {
-	const bytes = encode(m);
-	if (!bytes.ok) {
-		s.log(`${m.kind.toString()} not sent: ${bytes.error.toString()}`);
-		return;
-	}
 	for (const c of s.clients) {
-		if (c.attached) {
-			s.flushPaced(c);
-			const _sent = c.conn.send(s.packedFor(c, bytes.value));
-		}
+		if (c.attached) { s.sendTo(c, m); }
 	}
 }
 
@@ -686,7 +680,7 @@ function hello(this s: Server, c: Client, m: Message): void {
 		return;
 	}
 	c.greeted = true;
-	c.decoder.version = m.version;
+	c.version = m.version;
 	c.vtBuild = m.vtBuild;
 	c.cols = m.cols;
 	c.rows = m.rows;

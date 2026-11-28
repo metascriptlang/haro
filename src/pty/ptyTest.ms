@@ -28,6 +28,7 @@ import { tmpDir } from "std/os";
 import { bash5OnPath, drainText, withPty } from "./ptyRig";
 
 @include("unistd.h");
+@include("sys/stat.h");
 
 extern function getpid(): int32;
 
@@ -267,6 +268,18 @@ when (!windows) {
 	extern function dup(fd: int32): int32;
 	extern function dup2(from: int32, to: int32): int32;
 	extern function closeFd(fd: int32): int32 from "close";
+	extern function chmod(path: cstring, mode: int32): int32;
+
+	test "a directory that exists but cannot be entered fails the open and runs no shell elsewhere" {
+		const dir = normalize(tmpDir()) + "/haro-noentry-" + `${Date.now()}`;
+		ensureDir(dir);
+		assert chmod(dir as cstring, 0) == 0;
+		const spawned = NativePty.spawn(ECHO_HELLO, 80, 24, dir);
+		assert chmod(dir as cstring, 0o755) == 0;
+		remove(dir);
+		assert !spawned.ok;
+		if (!spawned.ok) { assert spawned.error == PtyError.OpenExecFailed; }
+	}
 
 	test "a child does not inherit a descriptor the app holds without close-on-exec" {
 		const leaked = 200;

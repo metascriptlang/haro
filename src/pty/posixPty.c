@@ -303,16 +303,14 @@ static void execChild(char** argv, char** env, const char* cwd, int failed, int 
 	for (int fd = STDERR_FILENO + 1; fd < fdLimit; fd++) {
 		if (fd != failed) close(fd);
 	}
+	int err = 0;
 	if (cwd[0] != '\0' && chdir(cwd) != 0) {
-		size_t kept = 0;
-		for (size_t i = 0; env[i] != NULL; i++) {
-			if (strncmp(env[i], "PWD=", 4) != 0) env[kept++] = env[i];
-		}
-		env[kept] = NULL;
+		err = errno;
+	} else {
+		environ = env;
+		execvp(argv[0], argv);
+		err = errno;
 	}
-	environ = env;
-	execvp(argv[0], argv);
-	int err = errno;
 	ssize_t _wrote = write(failed, &err, sizeof err);
 	(void)_wrote;
 	_exit(127);

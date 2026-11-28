@@ -197,6 +197,7 @@ export function open(
 const PTY_OPEN_TABLE_FULL: int32 = -1;
 const PTY_OPEN_BLANK_COMMAND: int32 = -2;
 const PTY_OPEN_BAD_ENV: int32 = -3;
+const PTY_OPEN_RESOURCES: int32 = -4;
 const PTY_OPEN_FORK_FAILED: int32 = -5;
 const PTY_OPEN_EXEC_FAILED: int32 = -6;
 const PTY_OPEN_THREAD_FAILED: int32 = -7;
@@ -206,6 +207,7 @@ function openError(code: int32): PtyError {
 		PTY_OPEN_TABLE_FULL => PtyError.OpenTableFull,
 		PTY_OPEN_BLANK_COMMAND => PtyError.OpenBlankCommand,
 		PTY_OPEN_BAD_ENV => PtyError.OpenBadEnv,
+		PTY_OPEN_RESOURCES => PtyError.OpenFailed,
 		PTY_OPEN_FORK_FAILED => PtyError.OpenForkFailed,
 		PTY_OPEN_EXEC_FAILED => PtyError.OpenExecFailed,
 		PTY_OPEN_THREAD_FAILED => PtyError.OpenThreadFailed,

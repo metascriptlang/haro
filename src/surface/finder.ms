@@ -1,11 +1,9 @@
 import { ProgramNeed, ProgramState } from "../vt/programStatus";
-import { HostId, HostPane } from "../workspace/hosted";
-import { PaneId } from "../workspace/tree";
 import { SidebarAgent, SidebarHost } from "./sidebar";
 
 export struct AgentFinderView {
 	filter: string;
-	picked: HostPane | null;
+	picked: int32;
 }
 
 export struct FoundSession {
@@ -72,21 +70,8 @@ export function foundAgents(sessions: FoundSession[]): FoundAgent[] {
 	return out;
 }
 
-export function paneOf(f: FoundAgent): HostPane {
-	return { host: f.host as HostId, pane: f.agent.pane as PaneId };
-}
-
-export function focusedAgent(found: FoundAgent[]): HostPane | null {
-	const focused = found.find((f: FoundAgent): boolean => f.agent.focused);
-	if (focused !== null) { return paneOf(focused); }
-	return found.length > 0 ? paneOf(found[0]) : null;
-}
-
-export function pickedAt(found: FoundAgent[], picked: HostPane | null): int32 {
-	if (picked === null) { return 0; }
-	const p = picked as HostPane;
-	return Math.max(0, found.findIndex((f: FoundAgent): boolean =>
-		f.host == (p.host as int32) && f.agent.pane == (p.pane as int32))) as int32;
+export function focusedAgentAt(found: FoundAgent[]): int32 {
+	return Math.max(0, found.findIndex((f: FoundAgent): boolean => f.agent.focused)) as int32;
 }
 
 function agent(pane: int32, session: int32, name: string, state: ProgramState): SidebarAgent {
@@ -139,27 +124,11 @@ test "a machine that is not connected offers no agents" {
 	assert foundSessions([down], "").length == 0;
 }
 
-test "the finder opens on the focused agent, else on the first, and none when there is none" {
+test "the finder opens on the focused agent, else on the first" {
 	const local = machine(0, "local", true, [
 		agent(1, 1, "haro", ProgramState.Idle), agent(2, 1, "haro", ProgramState.Idle),
 	]);
-	const first = focusedAgent(foundAgents(foundSessions([local], "")));
-	assert first !== null && first.pane == (1 as PaneId);
+	assert focusedAgentAt(foundAgents(foundSessions([local], ""))) == 0;
 	local.agents[1].focused = true;
-	const focused = focusedAgent(foundAgents(foundSessions([local], "")));
-	assert focused !== null && focused.pane == (2 as PaneId);
-	assert focusedAgent([]) === null;
-}
-
-test "the picked agent keeps its place by identity when the list re-sorts" {
-	const local = machine(0, "local", true, [
-		agent(1, 1, "haro", ProgramState.Idle), agent(2, 2, "neon", ProgramState.Idle),
-	]);
-	const picked: HostPane = { host: 0 as HostId, pane: 2 as PaneId };
-	assert pickedAt(foundAgents(foundSessions([local], "")), picked) == 1;
-	local.agents[1].state = ProgramState.Blocked;
-	const resorted = foundAgents(foundSessions([local], ""));
-	assert resorted[0].agent.pane == 2 && pickedAt(resorted, picked) == 0;
-	assert pickedAt(resorted, { host: 4 as HostId, pane: 2 as PaneId }) == 0;
-	assert pickedAt(resorted, null) == 0;
+	assert focusedAgentAt(foundAgents(foundSessions([local], ""))) == 1;
 }

@@ -12,7 +12,7 @@ import {
 	CHROME_MUTED, CHROME_PANEL, CHROME_SELECTED, CHROME_STRONG, ChromeCaption, ChromeIcon,
 	ChromeText, FoundAgent, FoundSession, HaroSurface, HostId, ICON_SEARCH, PaneId, ProgramNeed,
 	ProgramState,
-	SidebarAgent, StateMark, foundAgents, foundSessions, pickedAt,
+	SidebarAgent, StateMark, foundAgents, foundSessions,
 } from "../../../../surface/surface";
 import { CHROME_FONT_FAMILY } from "../../../theme";
 import { avatarColor, avatarInitial } from "../sidebar/sidebar";
@@ -107,11 +107,11 @@ export function AgentFinder(props: { haro: HaroSurface }): NeonNode {
 
 function FinderCard(props: { haro: HaroSurface }): NeonNode {
 	const h = props.haro;
-	const finder = (): AgentFinderView => h.agentFinder() ?? { filter: "", picked: null };
+	const finder = (): AgentFinderView => h.agentFinder() ?? { filter: "", picked: 0 };
 	const sessions = (): FoundSession[] => foundSessions(h.hosts(), finder().filter);
 	const rows = (): FinderRow[] => finderRows(sessions());
 	const found = (): FoundAgent[] => foundAgents(sessions());
-	const picked = (): int32 => pickedAt(found(), finder().picked);
+	const picked = (): int32 => Math.min(finder().picked, (found().length as int32) - 1) as int32;
 	const choose = (f: FoundAgent): void => {
 		h.run({ kind: AppCommandKind.ChooseAgent,
 			pane: { host: f.host as HostId, pane: f.agent.pane as PaneId } });

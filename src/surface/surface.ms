@@ -6,7 +6,7 @@ export {
 } from "./sidebar";
 export { ProgramNeed, ProgramState } from "../vt/programStatus";
 export {
-	AgentFinderView, FoundAgent, FoundSession, focusedAgent, foundAgents, foundSessions, paneOf, pickedAt,
+	AgentFinderView, FoundAgent, FoundSession, focusedAgentAt, foundAgents, foundSessions,
 } from "./finder";
 
 export { AppCommand, AppCommandKind, FontChange } from "../command/command";

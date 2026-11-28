@@ -51,15 +51,15 @@ test "the finder on the void host survives a hovered row leaving, keys and a pre
 		commands.push(c);
 		const f = finder();
 		match (c.kind) {
-			AppCommandKind.FilterAgents => { setFinder({ filter: c.filter, picked: null }); },
-			AppCommandKind.StepAgent => {},
+			AppCommandKind.FilterAgents => { setFinder({ filter: c.filter, picked: 0 }); },
+			AppCommandKind.StepAgent => { if (f !== null) { setFinder({ ...f, picked: f.picked + c.by }); } },
 			AppCommandKind.ChooseAgent | AppCommandKind.DismissAgentFinder => { setFinder(null); },
 			_ => {},
 		}
 	};
 	const vh = createVoidHostWith(Scene2D.create(rgba(0.0, 0.0, 0.0, 1.0)), DEFAULT_FONT);
 	render(element(<View style={{ flexGrow: 1 }}><AgentFinder haro={h} /></View>), vh.host, vh.root);
-	setFinder({ filter: "", picked: null });
+	setFinder({ filter: "", picked: 0 });
 	flush();
 	vh.layout(900.0, 600.0);
 	const docs = textNode(vh.snapshot(), "docs");
@@ -104,7 +104,7 @@ test "the finder on the void host survives a hovered row leaving, keys and a pre
 
 test "a press on a row closes the finder while another pressable lives beside it" {
 	registerChromeFont();
-	const [finder, setFinder] = createSignal<AgentFinderView | null>({ filter: "", picked: null });
+	const [finder, setFinder] = createSignal<AgentFinderView | null>({ filter: "", picked: 0 });
 	const h = mockSurface();
 	h.hosts = accessor((): SidebarHost[] => [{
 		id: 0, label: "local", state: "", latency: "", reason: "", header: false,

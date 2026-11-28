@@ -1195,34 +1195,19 @@ test "the agent finder opens on the focused agent, filters, steps around and clo
 		assert h.agentFinder() === null;
 		v.run({ kind: AppCommandKind.FindAgent });
 		flush();
-		const pickedPane = (): int32 => {
-			const f = h.agentFinder();
-			const at = f === null ? null : f.picked;
-			return at === null ? -1 : at.pane as int32;
-		};
-		assert pickedPane() == 2 && h.agentFinder()?.filter == "";
+		assert h.agentFinder()?.picked == 1 && h.agentFinder()?.filter == "";
 		h.run({ kind: AppCommandKind.StepAgent, by: 2 });
 		flush();
-		assert pickedPane() == 1;
+		assert h.agentFinder()?.picked == 0;
 		h.run({ kind: AppCommandKind.StepAgent, by: -1 });
 		flush();
-		assert pickedPane() == 3;
-		v.setTabs([{
-			id: 0, label: "local", state: "", latency: "", reason: "", header: true,
-			shown: true, live: true, tabs: [], sessions: [], metadataError: "", home: "",
-			agents: [agent(1, "tests", false), agent(2, "docs", true),
-				{ ...agent(3, "build", false), session: 2, sessionName: "Ops", state: ProgramState.Blocked }],
-		}]);
-		flush();
-		h.run({ kind: AppCommandKind.StepAgent, by: 1 });
-		flush();
-		assert pickedPane() == 1;
+		assert h.agentFinder()?.picked == 2;
 		h.run({ kind: AppCommandKind.FilterAgents, filter: "t" });
 		flush();
-		assert h.agentFinder()?.filter == "t" && pickedPane() == -1;
+		assert h.agentFinder()?.filter == "t" && h.agentFinder()?.picked == 0;
 		h.run({ kind: AppCommandKind.StepAgent, by: 1 });
 		flush();
-		assert pickedPane() == 1;
+		assert h.agentFinder()?.picked == 0;
 		h.run({ kind: AppCommandKind.DismissAgentFinder });
 		flush();
 		assert h.agentFinder() === null;

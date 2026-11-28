@@ -6,7 +6,7 @@ import { Show } from "../../../neon/src/macros/ui/flow";
 import { View } from "../../../neon/src/components/primitives";
 import { Style } from "../../../neon/src/render/style";
 import { Accessor, Setter, createSignal, untrack } from "../../../neon/src/core/signal";
-import { createEffect } from "../../../neon/src/core/effect";
+import { createEffect, onSettled } from "../../../neon/src/core/effect";
 import { Cleanup } from "../../../neon/src/core/types";
 import {
 	Diagnostic,
@@ -266,6 +266,14 @@ export function reload(this v: UserViews): Result<string[], string> {
 	const names = text == "" ? [] : text.split(",");
 	v.setNames(names);
 	return Result.ok(names);
+}
+
+// A load writes the names signal, so one asked for from a component body waits until the body has settled.
+export function reloadSettled(this v: UserViews, done: (loaded: Result<string[], string>) => void): void {
+	onSettled((): Cleanup | null => {
+		done(v.reload());
+		return null;
+	});
 }
 
 // The slot gets a View of its own: a GuestSlot whose markers share a parent with a Show's markers makes the

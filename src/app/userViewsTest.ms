@@ -12,7 +12,7 @@ import { NeonNode } from "../../../neon/src/render/node";
 import { createSignal } from "../../../neon/src/core/signal";
 import { createRoot } from "../../../neon/src/core/owner";
 import { Dispose } from "../../../neon/src/core/types";
-import { Overridable, UserViews, ViewSources, close, reload, watch } from "./userViews";
+import { Overridable, UserViews, ViewSources, close, reload, reloadSettled, watch } from "./userViews";
 import { AppCommand, AppCommandKind, SidebarHost } from "../surface/surface";
 import { mockSurface } from "./surfaceTestSupport";
 
@@ -184,4 +184,19 @@ test "with no views.ms the compiled view shows and no guest opens" {
 	assert loaded.ok, loaded.ok ? "" : loaded.error;
 	assert views.runner === null && views.compiler === null;
 	assert mockToString(shown(views)).includes("compiled brand");
+}
+
+test "the first views load runs after the component body, where a signal write is allowed" {
+	const s = sourcesIn("firstLoad");
+	const views = new UserViews(s);
+	let first: Result<string[], string> | null = null;
+	const dispose = createRoot((d: Dispose): Dispose => {
+		views.reloadSettled((loaded: Result<string[], string>): void => { first = loaded; });
+		return d;
+	});
+	assert first === null;
+	flush();
+	const loaded = first;
+	assert loaded !== null && loaded.ok;
+	dispose();
 }

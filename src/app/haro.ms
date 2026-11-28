@@ -39,7 +39,7 @@ import { appendFile, ensureDir, exists, fileSize, readFile, removeAll, rename, w
 import { dirname } from "std/fs/path";
 import { homeDir } from "std/os";
 import { App } from "./app";
-import { UserViews, reload } from "./userViews";
+import { UserViews, reload, reloadSettled } from "./userViews";
 import { Pace, Slot } from "./pace";
 import { Stats, empty, mark, noteWake } from "./stats";
 import { logStatsEverySecond } from "./statsLog";
@@ -432,21 +432,23 @@ async function openWindow(
 					note(`views.ms: ${error}`);
 					handler({ outcome: ConfigOutcome.Refused, error: `views.ms: ${error}` });
 				};
-				const reloadViews = (): Result<string[], string> => {
-					const reloaded = views.reload();
+				const shown = (reloaded: Result<string[], string>): Result<string[], string> => {
 					if (reloaded.ok && reloaded.value.length > 0) { note(`views.ms shows ${reloaded.value.join(", ")}`); }
 					return reloaded;
 				};
+				const reloadViews = (): Result<string[], string> => shown(views.reload());
 				views.onError = viewsRefused;
-				const firstViews = reloadViews();
-				if (config.error != "" || !firstViews.ok) {
-					const error = config.error;
+				const firstError = config.error;
+				if (firstError != "") {
 					onSettled((): Cleanup | null => {
-						if (error != "") { handler({ outcome: ConfigOutcome.Refused, error: error }); }
-						if (!firstViews.ok) { viewsRefused(firstViews.error); }
+						handler({ outcome: ConfigOutcome.Refused, error: firstError });
 						return null;
 					});
 				}
+				views.reloadSettled((first: Result<string[], string>): void => {
+					const loaded = shown(first);
+					if (!loaded.ok) { viewsRefused(loaded.error); }
+				});
 				const apply = (c: Config | null, error: string): void => {
 					const reloaded = reloadViews();
 					if (!reloaded.ok) { viewsRefused(reloaded.error); }

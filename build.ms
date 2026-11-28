@@ -13,6 +13,7 @@ import { testSuite } from "./tools/build/testSuite";
 import { zigLibrary } from "./tools/build/zigLibrary";
 
 const optimize = standardOptimizeOption();
+const shipped = option("optimize", "Debug, ReleaseSafe or ReleaseFast; the window and server default to ReleaseSafe") == null ? Optimize.ReleaseSafe : optimize;
 const version = option("version", "the build a window and its server share", headCommit(path(".").resolved()));
 const signIdentity = option("signIdentity", "codesign identity for Haro and Haro Server (macOS)", "-");
 const objdump = option("objdump", "the llvm-objdump that checks the wasm libghostty-vt", "llvm-objdump");
@@ -56,8 +57,8 @@ export const vtWasm = zigLibrary({
 	},
 });
 
-export const server = executable({ entry: path("src/server/haroServer.ms"), optimize, defines });
-export const window = executable({ entry: path("src/app/haro.ms"), optimize, defines });
+export const server = executable({ entry: path("src/server/haroServer.ms"), optimize: shipped, defines });
+export const window = executable({ entry: path("src/app/haro.ms"), optimize: shipped, defines });
 server.deps.push(vt);
 window.deps.push(vt);
 

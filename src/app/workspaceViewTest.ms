@@ -1337,6 +1337,7 @@ test "an in-process host whose last pane closed stays live, so a new tab on it o
 	try {
 		v.connect();
 		const local = v.primary();
+		v.newTabOn(local.id);
 		assert await until((): boolean => local.panes.running.length == 1);
 		const far = v.addRemote("far", dialUnix(remotePath));
 		v.retryNow(far);
@@ -1352,4 +1353,38 @@ test "an in-process host whose last pane closed stays live, so a new tab on it o
 		s.run({ kind: AppCommandKind.SetTabTitle, tab: at, title: "again" });
 		assert await until((): boolean => local.w.tabs[0].title == "again");
 	} finally { await v.quit(); remote.close(); cleanUp(remotePath); }
+}
+
+test "a host removed while its dial is still attaching has the new link detached, not attached" {
+	const t = await twoHosts();
+	const v = t.v;
+	const path = freshPath();
+	const slow = fakeWithTwoPanes(path);
+	let released = false;
+	const inner = dialUnix(path);
+	const gone = v.addRemote("gone", async (uploading: () => void): Promise<Result<Connection, DialError>> => {
+		while (!released) { await sleepAsync(2); }
+		return await inner(uploading);
+	});
+	v.retryNow(gone);
+	assert await until((): boolean => gone.dialing);
+	await v.removeHost(gone.id);
+	released = true;
+	assert await until((): boolean => slow.byes == 1);
+	assert gone.link === null && gone.panes.running.length == 0;
+	assert !v.hosts.includes(gone);
+	slow.close();
+	cleanUp(path);
+	await closeAll(t);
+}
+
+test "a server's goodbye detaches the old link, so its connection ends beside the redialled one" {
+	const t = await twoHosts();
+	const b = t.build;
+	assert await until((): boolean => b.state == LinkState.Connected && b.panes.running.length == 2);
+	const old = t.remote.latest;
+	assert old !== null;
+	if (old !== null) { t.remote.send(old, { kind: MessageKind.Bye }); }
+	assert await until((): boolean => t.remote.byes == 1);
+	await closeAll(t);
 }

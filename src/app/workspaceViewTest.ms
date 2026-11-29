@@ -1216,6 +1216,12 @@ test "the agent finder opens on the focused agent, filters, steps around and clo
 		h.run({ kind: AppCommandKind.StepAgent, by: 1 });
 		flush();
 		assert h.agentFinder() === null;
+		v.run({ kind: AppCommandKind.FindAgent });
+		flush();
+		assert h.agentFinder() !== null;
+		v.run({ kind: AppCommandKind.FindAgent });
+		flush();
+		assert h.agentFinder() === null, "the finder's own key closes it";
 		assert notes.fatal == "";
 	} finally { await v.quit(); }
 }

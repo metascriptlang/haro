@@ -1663,6 +1663,10 @@ export function run(this v: WorkspaceView, c: AppCommand): void {
 			if (v.hostDialog.ask() == HostAsk.Add) { v.hostDialog.setAddress(c.address); }
 		},
 		AppCommandKind.FindAgent => {
+			if (v.agentFinder() !== null) {
+				v.agentFinderShut();
+				return;
+			}
 			v.setAgentFinder({ filter: "",
 				picked: focusedAgentAt(foundAgents(foundSessions(v.tabs(), ""))) });
 		},

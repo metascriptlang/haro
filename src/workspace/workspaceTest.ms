@@ -5,6 +5,7 @@ import {
 	PaneId,
 	TabId,
 	cellRect,
+	paneWith,
 } from "./tree";
 import {
 	CommandKind,
@@ -70,6 +71,22 @@ function close(w: Workspace, n: int32): WorkspaceEvent[] {
 
 function focus(w: Workspace, n: int32): void {
 	must(w, { kind: CommandKind.FocusPane, pane: pane(n) });
+}
+
+test "swap exchanges nested pane slots without closing shells or moving focus" {
+	const w = opened();
+	split(w, 1, Axis.SideBySide);
+	split(w, 2, Axis.Stacked);
+	const before = w.tabWith(tab(1))!.root;
+	const original = before.paneWith(pane(1))!.rect;
+	const other = before.paneWith(pane(3))!.rect;
+	const events = must(w, { kind: CommandKind.SwapPanes, pane: pane(1), active: pane(3) });
+	assert events.length == 2;
+	for (const e of events) { assert e.kind == EventKind.PaneResized; }
+	assert before.paneWith(pane(1))!.rect == other;
+	assert before.paneWith(pane(3))!.rect == original;
+	assert w.focusedPane()! == pane(3);
+	assert refusal(w, { kind: CommandKind.SwapPanes, pane: pane(3), active: pane(1) }) == WorkspaceError.UnknownPane;
 }
 
 function toward(w: Workspace, d: Direction): WorkspaceEvent[] {

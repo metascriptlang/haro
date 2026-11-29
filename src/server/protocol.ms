@@ -27,7 +27,7 @@ import {
 import { deflateRaw } from "std/compress/deflate";
 import { CompressFormat, InflateStream, createInflate, inflateFeed, inflateFinish } from "std/compress/inflate";
 
-export const PROTOCOL_VERSION: uint32 = 7;
+export const PROTOCOL_VERSION: uint32 = 8;
 export const OLDEST_PROTOCOL: uint32 = 4;
 const SPLIT_SIDE_PROTOCOL: uint32 = 5;
 const SEEN_TURNS_PROTOCOL: uint32 = 6;
@@ -208,6 +208,7 @@ export const COMMAND_KINDS: CommandKind[] = [
 	CommandKind.SelectSession,
 	CommandKind.RenameSession,
 	CommandKind.SelectTab,
+	CommandKind.SwapPanes,
 ];
 export const EVENT_KINDS: EventKind[] = [
 	EventKind.PaneClosed,
@@ -230,6 +231,8 @@ export function splitsBefore(version: uint32): boolean {
 export function countsSeenTurns(version: uint32): boolean {
 	return version >= SEEN_TURNS_PROTOCOL;
 }
+
+export function swapsPanes(version: uint32): boolean { return version >= 8; }
 
 export function focusesFrom(version: uint32): boolean {
 	return version >= FOCUS_FROM_PROTOCOL;
@@ -408,6 +411,10 @@ function command(this w: Writer, c: WorkspaceCommand): void {
 		} else if (c.from !== null) {
 			w.newerThanPeer = true;
 		}
+	} else if (c.kind == CommandKind.SwapPanes) {
+		if (!swapsPanes(w.version)) { w.newerThanPeer = true; }
+		w.pane(c.pane);
+		w.pane(c.active);
 	} else if (c.kind == CommandKind.Resize) {
 		w.u8(c.direction as uint8);
 		w.i32(c.cells);
@@ -866,6 +873,12 @@ function command(this r: Reader): Result<WorkspaceCommand, ProtocolError> {
 		CommandKind.ClosePane => {
 			const id = try r.pane();
 			Result.ok({ kind: CommandKind.ClosePane, pane: id })
+		},
+		CommandKind.SwapPanes => {
+			if (!swapsPanes(r.version)) { return Result.err(ProtocolError.UnknownCommand); }
+			const id = try r.pane();
+			const active = try r.pane();
+			Result.ok({ kind: CommandKind.SwapPanes, pane: id, active: active })
 		},
 		CommandKind.FocusPane => {
 			const id = try r.pane();

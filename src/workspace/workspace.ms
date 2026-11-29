@@ -17,6 +17,7 @@ import {
 	firstCells,
 	leaf,
 	paneWith,
+	swapLeaves,
 	panes,
 	place,
 	resizeLimits,
@@ -96,6 +97,7 @@ export enum CommandKind {
 	SelectSession,
 	RenameSession,
 	SelectTab,
+	SwapPanes,
 }
 
 export struct WorkspaceCommand = match (kind: CommandKind) {
@@ -118,6 +120,7 @@ export struct WorkspaceCommand = match (kind: CommandKind) {
 	CommandKind.SelectSession => { session: SessionId },
 	CommandKind.RenameSession => { session: SessionId, name: string },
 	CommandKind.SelectTab => { tab: TabId },
+	CommandKind.SwapPanes => { pane: PaneId, active: PaneId },
 };
 
 export struct TabEntry {
@@ -659,6 +662,15 @@ function run(
 	}
 	if (c.kind == CommandKind.ClosePane) {
 		return w.closePane(c.pane, cols, rows);
+	}
+	if (c.kind == CommandKind.SwapPanes) {
+		const tab = w.activeTab();
+		if (tab === null || tab.focused != c.active) { return Result.err(WorkspaceError.UnknownPane); }
+		const a = tab.root.paneWith(c.active);
+		const b = tab.root.paneWith(c.pane);
+		if (a === null || b === null) { return Result.err(WorkspaceError.UnknownPane); }
+		tab.root = tab.root.swapLeaves(a, b);
+		return Result.ok(null);
 	}
 	if (c.kind == CommandKind.FocusPane) { return w.focusPane(c.pane); }
 	if (c.kind == CommandKind.MoveDivider) {

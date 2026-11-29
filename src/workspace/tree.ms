@@ -227,6 +227,17 @@ export function withSplit(
 	return n;
 }
 
+export function swapLeaves(this n: Node, a: Pane, b: Pane): Node {
+	if (n.kind == NodeKind.Pane) {
+		if (n.pane.id == a.id) { return leaf(b); }
+		if (n.pane.id == b.id) { return leaf(a); }
+		return n;
+	}
+	n.split.first = n.split.first.swapLeaves(a, b);
+	n.split.second = n.split.second.swapLeaves(a, b);
+	return n;
+}
+
 export function without(this n: Node, id: PaneId): Node | null {
 	if (n.kind == NodeKind.Pane) { return n.pane.id == id ? null : n; }
 	const first = n.split.first.without(id);

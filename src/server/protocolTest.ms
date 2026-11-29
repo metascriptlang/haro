@@ -254,6 +254,7 @@ function commands(): WorkspaceCommand[] {
 			by: -4,
 		},
 		{ kind: CommandKind.ToggleZoom },
+		{ kind: CommandKind.SwapPanes, pane: 1 as PaneId, active: 2 as PaneId },
 		{ kind: CommandKind.Fit },
 		{ kind: CommandKind.NewSession, name: NO_TITLE },
 		{ kind: CommandKind.NewSession, name: TITLE },
@@ -360,7 +361,7 @@ test "each decode table lists its enum in ordinal order" {
 	for (let i: int32 = 0; i < COMMAND_KINDS.length; i++) {
 		assert COMMAND_KINDS[i] as int32 == i;
 	}
-	assert COMMAND_KINDS.length == (CommandKind.SelectTab as int32) + 1;
+	assert COMMAND_KINDS.length == (CommandKind.SwapPanes as int32) + 1;
 	for (let i: int32 = 0; i < EVENT_KINDS.length; i++) {
 		assert EVENT_KINDS[i] as int32 == i;
 	}
@@ -733,7 +734,7 @@ test "a focus move from a named pane reaches a current server, and a window cann
 	assert !named.ok && named.error == ProtocolError.NewerThanPeer;
 }
 
-test "every message but a split, a look and a focus move encodes alike in each protocol a server speaks" {
+test "commands retain their wire format except at their negotiated version boundaries" {
 	for (const m of messages()) {
 		if (m.kind == MessageKind.Looked) { continue; }
 		const older = encode(m, OLDEST_PROTOCOL);
@@ -744,6 +745,11 @@ test "every message but a split, a look and a focus move encodes alike in each p
 		}
 	}
 	for (const c of commands()) {
+		if (c.kind == CommandKind.SwapPanes) {
+			const old = encode({ kind: MessageKind.Command, command: c }, 7);
+			assert !old.ok && old.error == ProtocolError.NewerThanPeer;
+			continue;
+		}
 		if (c.kind == CommandKind.Split || c.kind == CommandKind.FocusDirection) { continue; }
 		const older = encode({ kind: MessageKind.Command, command: c }, OLDEST_PROTOCOL);
 		const newer = encode({ kind: MessageKind.Command, command: c }, PROTOCOL_VERSION);

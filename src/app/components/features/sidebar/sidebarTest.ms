@@ -227,6 +227,7 @@ test "every sidebar control runs one typed, host-qualified command" {
 		flush();
 		const all = rows(r.root);
 		assert all.length == 4;
+		assert mockToString(all[3]).includes(">work item<"), mockToString(all[3]);
 		for (const row of all) {
 			press(row, 2);
 			press(row, 3);

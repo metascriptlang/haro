@@ -213,7 +213,7 @@ export function agentRows(hosts: SidebarHost[], ages: AgentAges): SidebarRow[] {
 			}
 			rows.push({
 				key: key, kind: RowKind.Agent, host: h.id, id: agent.pane,
-				text: agent.sessionName, detail: h.id == 0 ? "" : h.label,
+				text: agent.title, detail: h.id == 0 ? "" : h.label,
 				role: !h.live ? RowRole.Dim :
 					h.shown && agent.focused ? RowRole.Selected : RowRole.Normal,
 				state: agent.state, live: h.live, collapsed: false, app: agent.app,
@@ -562,6 +562,8 @@ test "repository headings do not pull later Agents out of pane order" {
 	assert order.join(",") == "haro,0:1,neon,0:2,haro,0:3,other,0:4,neon,1:5", order.join(",");
 	const keys = rows.map((r: SidebarRow): string => r.key);
 	for (let i = 0; i < keys.length; i++) { assert keys.indexOf(keys[i]) == i; }
+	const titles = rows.filter((r: SidebarRow): boolean => r.kind == RowKind.Agent).map((r: SidebarRow): string => r.text);
+	assert titles.join(",") == "task 1,task 2,task 3,task 4,task 5", titles.join(",");
 	assert rows[0].kind == RowKind.Group && rows[1].kind == RowKind.Agent;
 	assert rows[3].state == ProgramState.Blocked;
 	assert agentRows([host(0, "local", [])], readAges(null)).length == 0;

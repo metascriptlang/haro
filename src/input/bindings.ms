@@ -159,6 +159,7 @@ when (macos) {
 }
 
 const BINDINGS: Readonly<Vec<Binding>> = [
+	{ code: "Enter", mods: CTRL, action: Action.TogglePaneZoom, screen: Screen.Any },
 	{ code: "KeyC", mods: CLIPBOARD_MODS, action: Action.Copy, screen: Screen.Any },
 	{ code: "KeyV", mods: CLIPBOARD_MODS, action: Action.Paste, screen: Screen.Any },
 	{ code: "KeyA", mods: CLIPBOARD_MODS, action: Action.SelectAll, screen: Screen.Any },
@@ -380,6 +381,11 @@ export function resolve(code: string, mods: BitSet<KeyMod>, altScreen: boolean):
 const CAPS_LOCK = modSet(KeyMod.CapsLock);
 const NUM_LOCK = modSet(KeyMod.NumLock);
 const SHIFT_RIGHT = modSet(KeyMod.ShiftRight);
+
+test "control enter zooms the pane on both terminal screens" {
+	assert resolve("Enter", CTRL, false) == Action.TogglePaneZoom;
+	assert resolve("Enter", CTRL, true) == Action.TogglePaneZoom;
+}
 
 test "copy and paste take cmd on macos, and ctrl shift or the insert pair elsewhere" {
 	assert resolve("KeyC", CLIPBOARD_MODS, false) == Action.Copy;

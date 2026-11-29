@@ -193,34 +193,28 @@ export function duration(ms: float64): string {
 }
 
 export function agentRows(hosts: SidebarHost[], ages: AgentAges): SidebarRow[] {
-	const repos: string[] = [];
+	const rows: SidebarRow[] = [];
+	let previous = "";
 	for (const h of hosts) {
 		for (const agent of h.agents) {
 			const repo = agent.repo == "" ? OTHER_REPO : agent.repo;
-			if (!repos.includes(repo)) { repos.push(repo); }
-		}
-	}
-	const rows: SidebarRow[] = [];
-	for (const repo of repos) {
-		rows.push({
-			key: `repo:${repo}`, kind: RowKind.Group, host: 0, id: 0,
-			text: repo, detail: "", role: RowRole.Dim,
-			state: ProgramState.Idle, live: true, collapsed: false, app: "", since: 0,
-		});
-		for (const h of hosts) {
-			for (const agent of h.agents) {
-				if ((agent.repo == "" ? OTHER_REPO : agent.repo) != repo) { continue; }
+			const key = `${h.id}:pane:${agent.pane}:agent:${agent.id}`;
+			if (repo != previous) {
 				rows.push({
-					key: `${h.id}:pane:${agent.pane}:agent:${agent.id}`,
-					kind: RowKind.Agent, host: h.id, id: agent.pane,
-					text: agent.sessionName,
-					detail: h.id == 0 ? "" : h.label,
-					role: !h.live ? RowRole.Dim :
-						h.shown && agent.focused ? RowRole.Selected : RowRole.Normal,
-					state: agent.state, live: h.live, collapsed: false, app: agent.app,
-						since: sinceOf(ages, agentKey(h, agent)),
+					key: `repo:${key}`, kind: RowKind.Group, host: 0, id: 0,
+					text: repo, detail: "", role: RowRole.Dim,
+					state: ProgramState.Idle, live: true, collapsed: false, app: "", since: 0,
 				});
+				previous = repo;
 			}
+			rows.push({
+				key: key, kind: RowKind.Agent, host: h.id, id: agent.pane,
+				text: agent.sessionName, detail: h.id == 0 ? "" : h.label,
+				role: !h.live ? RowRole.Dim :
+					h.shown && agent.focused ? RowRole.Selected : RowRole.Normal,
+				state: agent.state, live: h.live, collapsed: false, app: agent.app,
+				since: sinceOf(ages, agentKey(h, agent)),
+			});
 		}
 	}
 	return rows;
@@ -554,7 +548,7 @@ test "an offline machine dims its Sessions and names its state" {
 	assert agentRows([down], readAges(null)).length == 0;
 }
 
-test "Agents group by repository in order of first report" {
+test "repository headings do not pull later Agents out of pane order" {
 	let local = host(0, "local", [tab(1, true, [pane(1, "zsh", true)])]);
 	local.agents = [agent(1, ProgramState.Working, "haro"),
 		agent(2, ProgramState.Blocked, "neon"), agent(3, ProgramState.Done, "haro"),
@@ -562,10 +556,12 @@ test "Agents group by repository in order of first report" {
 	let remote = host(1, "build", [tab(1, false, [])]);
 	remote.agents = [agent(5, ProgramState.Working, "neon")];
 	const rows = agentRows([local, remote], readAges(null));
-	const text = rows.map((r: SidebarRow): string => `${r.text}|${r.detail}`);
-	assert text.join(",") == "haro|,s1|,s3|,neon|,s2|,s5|build,other|,s4|", text.join(",");
+	const order = rows.map((r: SidebarRow): string => r.kind == RowKind.Group ? r.text : `${r.host}:${r.id}`);
+	assert order.join(",") == "haro,0:1,neon,0:2,haro,0:3,other,0:4,neon,1:5", order.join(",");
+	const keys = rows.map((r: SidebarRow): string => r.key);
+	for (let i = 0; i < keys.length; i++) { assert keys.indexOf(keys[i]) == i; }
 	assert rows[0].kind == RowKind.Group && rows[1].kind == RowKind.Agent;
-	assert rows[4].state == ProgramState.Blocked;
+	assert rows[3].state == ProgramState.Blocked;
 	assert agentRows([host(0, "local", [])], readAges(null)).length == 0;
 }
 

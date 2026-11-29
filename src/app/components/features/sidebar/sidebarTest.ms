@@ -23,6 +23,7 @@ import {
 	ICON_MONITOR,
 	ICON_SERVER,
 	PaneId,
+	SidebarAgent,
 	SidebarHost,
 	SidebarTab,
 	ProgramNeed,
@@ -196,6 +197,27 @@ test "the shipped sidebar imports only the surface and Neon" {
 		assert line.includes('from "../../../../surface/surface"') ||
 			line.includes('from "../../../../../../neon/'), line;
 	}
+}
+
+test "mounted Agent rows move with the panes and keep their click targets" {
+	const r = rig();
+	try {
+		const h = withAgent(host(7, "first"));
+		const a = h.agents[0];
+		const b: SidebarAgent = { ...a, pane: 2, repo: "neon" };
+		const c: SidebarAgent = { ...a, pane: 3 };
+		for (const order of [[a, b, c], [c, a, b]]) {
+			r.setHosts([{ ...h, agents: order }]);
+			flush();
+			const buttons = rows(r.root);
+			assert buttons.length == 6;
+			for (let i = 0; i < order.length; i++) {
+				press(buttons[3 + i], 1);
+				const command = r.commands[r.commands.length - 1];
+				assert command.kind == AppCommandKind.FocusPane && command.pane.pane == (order[i].pane as PaneId);
+			}
+		}
+	} finally { r.dispose(); }
 }
 
 test "every sidebar control runs one typed, host-qualified command" {

@@ -137,6 +137,11 @@ test "an agent row reads the agent's session name, else a named tab, else its fo
 	assert agentLabel(null, 1, report, "[web] login", "codex", "haro") == "[web] login";
 	assert agentLabel(null, 1, report, "\u4fee\u6b63 login", "codex", "haro") == "\u4fee\u6b63 login";
 	assert agentLabel(null, 1, report, "", "claude-code", "") == "Claude Code";
+	assert agentLabel(null, 1, report, "\u03c0 - haro-sub - haro", "pi", "haro") == "haro-sub";
+	assert agentLabel(null, 1, report, "\u280b \u03c0 - haro-sub - haro", "pi", "haro") == "haro-sub";
+	assert agentLabel(null, 1, report, "\u03c0 - haro", "pi", "haro") == "haro";
+	assert agentLabel("named work", 1, report, "\u03c0 - haro", "pi", "haro") == "named work";
+	assert agentLabel(null, 1, report, "Fix login - part 2", "codex", "haro") == "Fix login - part 2";
 }
 
 test "an agent's finished turn reads done until it is seen" {

@@ -72,6 +72,17 @@ export function sessionTitle(title: string): string {
 	return text.startsWith("[ ! ] ") || text.startsWith("[ . ] ") ? text.slice(6).trim() : text;
 }
 
+function withoutFrame(title: string, app: string, folder: string): string {
+	const parts = title.split(" - ");
+	if (parts.length > 1 && folder != "" && parts[parts.length - 1].trim() == folder) { parts.pop(); }
+	if (parts.length > 0) {
+		const lead = parts[0].trim();
+		if ((lead.length == 1 && lead.charCodeAt(0) >= 0x80) || lead.toLowerCase() == app.toLowerCase() ||
+			lead.toLowerCase() == appLabel(app).toLowerCase()) { parts.shift(); }
+	}
+	return parts.join(" - ").trim();
+}
+
 export function agentLabel(
 	namedTab: string | null,
 	count: int32,
@@ -82,7 +93,7 @@ export function agentLabel(
 ): string {
 	const reported = sessionTitle(report.title);
 	if (reported != "") { return reported; }
-	const title = usefulTitle(sessionTitle(terminalTitle), app);
+	const title = usefulTitle(withoutFrame(sessionTitle(terminalTitle), app, folder), app);
 	if (title != "") { return title; }
 	if (count == 1 && namedTab !== null && namedTab.trim() != "") { return namedTab; }
 	if (folder != "") { return folder; }

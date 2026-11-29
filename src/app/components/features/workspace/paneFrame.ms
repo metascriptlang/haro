@@ -22,6 +22,7 @@ export interface PaneFrameProps {
 	haro: HaroSurface;
 	pane: (at: HostPane) => NeonNode;
 	remainderAtLeft?: () => boolean;
+	contextMenu?: (at: HostPane, x: number, y: number) => void;
 }
 
 interface Drag {
@@ -153,8 +154,7 @@ function HeaderButton(props: { haro: HaroSurface; icon: Accessor<string>; comman
 		onHoverIn={(e: NeonEvent): void => { setHot(true); }}
 		onHoverOut={(e: NeonEvent): void => { setHot(false); }}>
 		<View onPointerDown={(e: NeonEvent): void => {
-			e.stopPropagation();
-			if (e.button == 1 || e.button == 3) { props.haro.run(props.command); }
+			if (e.button == 1 || e.button == 3) { e.stopPropagation(); props.haro.run(props.command); }
 		}}>
 			<ChromeIcon icon={props.icon()} color={hot() ? CHROME_STRONG : CHROME_MUTED} />
 		</View>
@@ -220,7 +220,12 @@ export function PaneFrame(props: PaneFrameProps): NeonNode {
 				overflow: "visible",
 			}}
 			onPointerDown={(e: NeonEvent): void => {
-				if (at.pane != frame().focused) { h.run({ kind: AppCommandKind.FocusPane, pane: at }); }
+				if (e.button != 2 && at.pane != frame().focused) { h.run({ kind: AppCommandKind.FocusPane, pane: at }); }
+			}}
+			onPointerUp={(e: NeonEvent): void => {
+				if (e.button == 2 && props.contextMenu !== null) {
+					e.stopPropagation(); props.contextMenu?.(at, e.x, e.y);
+				}
 			}}>
 			<View style={{ position: "absolute", left: 0, top: 0,
 				right: 0, bottom: 0, borderRadius: CARD_RADIUS,

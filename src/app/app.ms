@@ -13,6 +13,7 @@ import { Notice } from "./components/features/notice/notice";
 import { PasteDialog } from "./components/features/paste/pasteDialog";
 import { cancelDialog, confirmDialog } from "./components/features/terminal/paneEvents";
 import { TerminalPane } from "./components/features/terminal/terminalPane";
+import { PaneMenu } from "./components/features/workspace/paneMenu";
 import { PaneFrame, paneHeaderHeight } from "./components/features/workspace/paneFrame";
 import { Brand, PANE_MARGIN, StatusBar, TopBar, paneRightMargin } from "./components/features/workspace/chrome";
 import { Overridable, UserViews } from "./userViews";
@@ -25,10 +26,12 @@ import {
 	WorkspaceView,
 	begin,
 	connect,
+	dismissPaneMenu,
 	laidOut,
 	paneAt,
 	relayout,
 	surface,
+	swapPane,
 } from "./workspaceView";
 
 function PaneView(props: { view: WorkspaceView; at: HostPane }): NeonNode {
@@ -70,9 +73,9 @@ function SidebarOf(props: { view: WorkspaceView; views: UserViews | null }): Neo
 		fallback={(): NeonNode => <Sidebar haro={v.surface()} />} />;
 }
 
-function HostFrame(props: { view: WorkspaceView }): NeonNode {
+function HostFrame(props: { view: WorkspaceView; menu: (at: HostPane, x: number, y: number) => void }): NeonNode {
 	const v = props.view;
-	return <PaneFrame haro={v.surface()}
+	return <PaneFrame haro={v.surface()} contextMenu={props.menu}
 		remainderAtLeft={(): boolean => !v.sidebarShown() || v.chrome().sidebarLeft}
 		pane={(at: HostPane): NeonNode => <PaneView view={v} at={at} />}
 	/>;
@@ -90,6 +93,9 @@ export function App(v: WorkspaceView, views: UserViews | null = null): NeonNode 
 		},
 	);
 	v.begin();
+	const openMenu = (at: HostPane, x: number, y: number): void => {
+		v.setPaneMenu({ at: at, x: x, y: y, active: h.frame().layout.focused });
+	};
 	const drag: SidebarDrag = { held: false, from: 0, width: 0 };
 	const rightSidebar = (): boolean => v.sidebarShown() && !v.chrome().sidebarLeft;
 	return <Void style={{ backgroundColor: h.theme().background,
@@ -120,7 +126,7 @@ export function App(v: WorkspaceView, views: UserViews | null = null): NeonNode 
 						<For each={[v.shown()]}
 							keyed={(h: HostId): number => h as int32}>
 							{(shown: Accessor<HostId>): NeonNode =>
-								<HostFrame view={v} />}
+								<HostFrame view={v} menu={openMenu} />}
 						</For>
 					</View>
 				</View>
@@ -133,6 +139,8 @@ export function App(v: WorkspaceView, views: UserViews | null = null): NeonNode 
 			</View>} />
 			<Overridable views={views} name="statusBar" box={BAR_BOX}
 				fallback={(): NeonNode => <StatusBar haro={h} />} />
+			<PaneMenu haro={h} menu={v.paneMenu} dismiss={(): void => { v.dismissPaneMenu(); }}
+				swap={(at, active): void => { v.swapPane(at, active); }} />
 			<HostDialog haro={v.surface()} />
 			<ConfirmClose haro={v.surface()} />
 		</View>

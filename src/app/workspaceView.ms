@@ -1,3 +1,4 @@
+import { PaneMenuTarget } from "./components/features/workspace/paneMenu";
 import { Accessor, Setter, accessor, createSignal } from "../../../neon/src/core/signal";
 import { flush } from "../../../neon/src/core/runtime";
 import { createEffect } from "../../../neon/src/core/effect";
@@ -27,7 +28,7 @@ import { Axis, DividerCells, Pane, PaneId, panes } from "../workspace/tree";
 import { HostId, HostPane, HostTab } from "../workspace/hosted";
 import { homeDir } from "std/os";
 import {
-	Message, MessageKind, countsSeenTurns, splitsBefore,
+	Message, MessageKind, countsSeenTurns, splitsBefore, swapsPanes,
 } from "../server/protocol";
 import { Attached, Dial, DialError, Failure, ServerLink, linkTo } from "../client/link";
 import { destinationOf } from "../client/destination";
@@ -248,6 +249,8 @@ export interface WorkspaceView {
 	font: CellFont;
 	confirm: ConfirmModel;
 	hostDialog: HostDialogModel;
+	paneMenu: Accessor<PaneMenuTarget | null>;
+	setPaneMenu: Setter<PaneMenuTarget | null>;
 	tabRename: Accessor<TabRenameView | null>;
 	setTabRename: Setter<TabRenameView | null>;
 	kept: RemoteHost[];
@@ -365,6 +368,7 @@ export function open(
 	const font = CellFont.open(started, host.fontFamily);
 	const [layout, setLayout] = createSignal<FrameLayout>(emptyFrame(divider));
 	const [tabs, setTabs] = createSignal<SidebarHost[]>([]);
+	const [paneMenu, setPaneMenu] = createSignal<PaneMenuTarget | null>(null);
 	const [tabRename, setTabRename] = createSignal<TabRenameView | null>(null);
 	const [shown, setShown] = createSignal<HostId>(0 as HostId);
 	const [sidebar, setSidebar] = createSignal<boolean>(started.sidebarVisible);
@@ -392,6 +396,7 @@ export function open(
 		font: font,
 		confirm: ConfirmModel.open(),
 		hostDialog: HostDialogModel.open(),
+		paneMenu: paneMenu, setPaneMenu: setPaneMenu,
 		tabRename: tabRename,
 		setTabRename: setTabRename,
 		kept: [],
@@ -1128,6 +1133,7 @@ export function redraw(this v: WorkspaceView): void {
 	if (h !== null && !(h.id == v.shown())) { v.show(h.id); }
 	const tab = h?.w.activeTab() ?? null;
 	if (h === null || tab === null) {
+		v.setPaneMenu(null);
 		v.showHosts();
 		return;
 	}
@@ -1138,6 +1144,10 @@ export function redraw(this v: WorkspaceView): void {
 		h.w.dividerCells,
 		(id: PaneId): string => v.paneTitle(h, id),
 	);
+	const menu = v.paneMenu();
+	if (menu !== null && (menu.at.host != h.id || !f.panes.some((p): boolean => p.pane.id == menu.at.pane))) {
+		v.setPaneMenu(null);
+	}
 	v.setLayout(f);
 	v.showHosts();
 	for (const p of f.panes) {
@@ -1153,7 +1163,7 @@ export function redraw(this v: WorkspaceView): void {
 
 export function giveKeyboardToPane(this v: WorkspaceView): void {
 	if (!v.confirm.visible() && !v.hostDialog.visible() &&
-		v.tabRename() === null) { v.focusedModel()?.grid?.focus(); }
+		v.tabRename() === null && v.paneMenu() === null) { v.focusedModel()?.grid?.focus(); }
 }
 
 function exited(this v: WorkspaceView, id: HostPane, code: int32): void {
@@ -1346,6 +1356,23 @@ function split(this v: WorkspaceView, axis: Axis, before: boolean, at: HostPane 
 		return;
 	}
 	v.sendTo(h, { kind: CommandKind.Split, pane: id, axis: axis, before: before });
+}
+
+export function dismissPaneMenu(this v: WorkspaceView): void {
+	v.setPaneMenu(null);
+	flush();
+	v.giveKeyboardToPane();
+}
+
+export function swapPane(this v: WorkspaceView, at: HostPane, active: PaneId): void {
+	const h = v.hostOf(at.host);
+	if (h === null) { return; }
+	const link = h.link;
+	if (link !== null && !swapsPanes(link.version)) {
+		v.focusedModel()?.notify(`Swap requires a newer Haro server (current protocol ${link.version}).`);
+		return;
+	}
+	v.sendTo(h, { kind: CommandKind.SwapPanes, pane: at.pane, active: active });
 }
 
 function resized(this v: WorkspaceView, direction: Direction): void {

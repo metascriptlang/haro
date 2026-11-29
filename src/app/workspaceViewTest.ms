@@ -64,6 +64,8 @@ import {
 	sidebarHosts,
 	surface,
 	windowAction,
+	swapPane,
+	dismissPaneMenu,
 } from "./workspaceView";
 
 const WAIT_MS: float64 = 10000;
@@ -582,6 +584,35 @@ test "a screen in the middle of a pane's output replaces its terminal, answers n
 	await v.detachPanes();
 	fake.close();
 	cleanUp(path);
+}
+
+test "a pane menu keeps keyboard focus on redraw and swaps live panes by identity" {
+	const path = freshPath();
+	const fake = fakeWithTwoPanes(path);
+	const link = await linked(path);
+	const got = await attach(link, vtBuild(), 80, 24, 5000);
+	assert got.ok;
+	if (!got.ok) { return; }
+	const v = WorkspaceView.open(hostOf(new Notes()), defaults(), "", null, null, null, link, got.value);
+	v.connect();
+	await v.attachTo(link, got.value);
+	try {
+		const at: HostPane = { host: v.primary().id, pane: 1 as PaneId };
+		const model = v.focusedModel()!;
+		let takes = 0;
+		const grid = mockHost();
+		grid.focus = (n: HostNode, focused: boolean): void => { if (focused) { takes++; } };
+		model.grid = new ViewHandle(grid, mockNode("view") as unknown as HostNode, (): boolean => true);
+		v.setPaneMenu({ at: at, active: 2 as PaneId, x: 50, y: 80 }); flush();
+		v.redraw();
+		assert takes == 0 && v.paneMenu() !== null;
+		v.dismissPaneMenu();
+		assert takes > 0;
+		v.swapPane(at, 2 as PaneId);
+		assert await until((): boolean => treeIds(v) == "2,1");
+		assert takes > 0 && focusedIs(v, 2) && runningIds(v) == "1,2";
+		assert await shows(v, 1, "one-marker") && await shows(v, 2, "two-marker");
+	} finally { await v.detachPanes(); fake.close(); cleanUp(path); }
 }
 
 test "closing a server pane asks first only when the server says its shell runs a program" {

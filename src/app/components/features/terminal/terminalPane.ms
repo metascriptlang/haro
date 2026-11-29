@@ -64,9 +64,9 @@ export function TerminalPane(props: {
 		onKeyUp={(e: NeonEvent): void => { m.keyReleased(e); }}
 		onTextInput={(e: NeonEvent): void => { m.committed(e); }}
 		onPreedit={(e: NeonEvent): void => { m.preedit.setText(e.text); }}
-		onPointerDown={(e: NeonEvent): void => { m.pressed(e); }}
-		onPointerMove={(e: NeonEvent): void => { m.dragged(e); }}
-		onPointerUp={(e: NeonEvent): void => { m.released(e); }}
+		onPointerDown={(e: NeonEvent): void => { if (e.button != 2) { m.pressed(e); } }}
+		onPointerMove={(e: NeonEvent): void => { if (e.button != 2) { m.dragged(e); } }}
+		onPointerUp={(e: NeonEvent): void => { if (e.button != 2) { m.released(e); } }}
 		onFocus={(e: NeonEvent): void => { m.focusChanged(true); }}
 		onBlur={(e: NeonEvent): void => { m.focusChanged(false); }}
 		onWheel={(e: NeonEvent): void => { m.wheeled(e); }}>

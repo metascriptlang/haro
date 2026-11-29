@@ -1,11 +1,11 @@
 import { Accessor, untrack } from "../../../../../../neon/src/core/signal";
-import { createEffect } from "../../../../../../neon/src/core/effect";
+import { createEffect, onSettled } from "../../../../../../neon/src/core/effect";
 import { Cleanup } from "../../../../../../neon/src/core/types";
 import { ForKeyedBy, Show } from "../../../../../../neon/src/macros/ui/flow";
 import { NeonNode } from "../../../../../../neon/src/render/node";
 import { NeonEvent } from "../../../../../../neon/src/render/event";
 import {
-	Pressable, ScrollView, ScrollViewHandle, Text, TextInput, View,
+	Pressable, ScrollView, ScrollViewHandle, Text, TextInput, TextInputHandle, View,
 } from "../../../../../../neon/src/components/primitives";
 import {
 	AgentFinderView, AgentIcon, AppCommandKind, CARD_RADIUS, CHROME_BORDER, CHROME_FOREGROUND,
@@ -131,6 +131,11 @@ function FinderCard(props: { haro: HaroSurface }): NeonNode {
 		e.stopPropagation();
 	};
 	let list: ScrollViewHandle | null = null;
+	let search: TextInputHandle | null = null;
+	onSettled((): Cleanup | null => {
+		search?.focus();
+		return null;
+	});
 	let from: float64 = 0;
 	createEffect(
 		(): float64 => scrolledTo(rows(), picked(), untrack((): float64 => from)),
@@ -168,7 +173,7 @@ function FinderCard(props: { haro: HaroSurface }): NeonNode {
 					paddingLeft: 10, paddingRight: 10, borderRadius: 9, borderWidth: 1,
 					borderColor: h.theme().accent, backgroundColor: h.theme().background }}>
 					<View style={{ marginRight: 8 }}><ChromeIcon icon={ICON_SEARCH} color={CHROME_MUTED} /></View>
-					<TextInput autoFocus={true} value={finder().filter}
+					<TextInput ref={(field: TextInputHandle): void => { search = field; }} value={finder().filter}
 						placeholder="Agent, session, repository or machine"
 						style={{ flexGrow: 1, height: 22, fontFamily: CHROME_FONT_FAMILY, fontSize: 13,
 							color: CHROME_STRONG, backgroundColor: h.theme().background }}

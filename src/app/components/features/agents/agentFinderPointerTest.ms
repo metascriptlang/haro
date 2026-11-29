@@ -79,6 +79,8 @@ test "the finder on the void host survives a hovered row leaving, keys and a pre
 	}
 	vh.textInput("t");
 	flush();
+	assert commands.some((c: AppCommand): boolean => c.kind == AppCommandKind.FilterAgents && c.filter == "t"),
+		commands.map((c: AppCommand): string => c.kind.toString()).join(", ");
 	vh.layout(900.0, 600.0);
 	vh.pointerMove(x + 1.0, y, 0, false);
 	flush();

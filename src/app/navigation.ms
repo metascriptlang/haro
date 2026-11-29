@@ -56,19 +56,37 @@ function usefulTitle(title: string, app: string): string {
 	return text;
 }
 
+function startsTitle(c: int32): boolean {
+	if (c < 0x80) {
+		return (c >= "0".code && c <= "9".code) || (c >= "A".code && c <= "Z".code) ||
+			(c >= "a".code && c <= "z".code) || c == "~".code || c == "/".code ||
+			c == "\\".code || c == "[".code || c == "(".code || c == "\"".code || c == "'".code;
+	}
+	return c != 0xb7 && !(c >= 0x2000 && c <= 0x2bff);
+}
+
+export function sessionTitle(title: string): string {
+	let at = 0;
+	while (at < title.length && !startsTitle(title.charCodeAt(at))) { at += 1; }
+	const text = title.slice(at).trim();
+	return text.startsWith("[ ! ] ") || text.startsWith("[ . ] ") ? text.slice(6).trim() : text;
+}
+
 export function agentLabel(
 	namedTab: string | null,
 	count: int32,
 	report: ProgramReport,
 	terminalTitle: string,
 	app: string,
+	folder: string,
 ): string {
-	if (count == 1 && namedTab !== null && namedTab.trim() != "") {
-		return namedTab;
-	}
-	if (report.title.trim() != "") { return report.title.trim(); }
-	const title = usefulTitle(terminalTitle, app);
-	return title != "" ? title : app != "" ? appLabel(app) : "Agent";
+	const reported = sessionTitle(report.title);
+	if (reported != "") { return reported; }
+	const title = usefulTitle(sessionTitle(terminalTitle), app);
+	if (title != "") { return title; }
+	if (count == 1 && namedTab !== null && namedTab.trim() != "") { return namedTab; }
+	if (folder != "") { return folder; }
+	return app != "" ? appLabel(app) : "Agent";
 }
 
 export function sidebarAgents(
@@ -94,7 +112,7 @@ export function sidebarAgents(
 			agents.push({
 				id: "", pane: c.pane as int32,
 				session: session.id as int32, sessionName: name, repo: c.repo,
-				title: agentLabel(tab.title, roots.length as int32, report, titleOf(c.pane), app),
+				title: agentLabel(tab.title, roots.length as int32, report, titleOf(c.pane), app, c.folder),
 				app: appLabel(app),
 				state: shownState(report.state, c.turns, c.seen),
 				need: report.need,

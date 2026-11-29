@@ -3,7 +3,7 @@ import {
 } from "../workspace/workspace";
 import { Axis, PaneId } from "../workspace/tree";
 import { PaneContext, empty } from "../workspace/paneContext";
-import { ProgramNeed, ProgramState } from "../vt/programStatus";
+import { ProgramNeed, ProgramReport, ProgramState } from "../vt/programStatus";
 import {
 	agentLabel, firstContext, sessionDetail, sessionLabel, sidebarAgents, tabLabel,
 } from "./navigation";
@@ -98,7 +98,7 @@ test "only a program's own report makes an Agent row, its subtasks stay inside i
 	assert w.apply({ kind: CommandKind.RenameTab,
 		tab: w.tabs[0].id, title: "named work" }, 80, 24).ok;
 	const one = sidebarAgents(w, [context], true, (): string => "user@host:~");
-	assert one.length == 1 && one[0].title == "named work";
+	assert one.length == 1 && one[0].title == "build system";
 	assert one[0].sessionName == "compiler" && one[0].focused;
 	context.programs.push({
 		id: "subagents/a1", state: ProgramState.Blocked, need: ProgramNeed.Question,
@@ -109,13 +109,34 @@ test "only a program's own report makes an Agent row, its subtasks stay inside i
 		progress: -1, app: "pi-subagents", title: "scout", message: "Running",
 	});
 	const still = sidebarAgents(w, [context], false, (): string => "user@host:~");
-	assert still.length == 1 && still[0].title == "named work";
+	assert still.length == 1 && still[0].title == "build system";
 	assert still[0].app == "Pi" && still[0].state == ProgramState.Working;
 	assert !still[0].focused;
 	context.programs = context.programs.slice(1, context.programs.length);
 	assert sidebarAgents(w, [context], true, (): string => "").length == 0;
 	assert agentLabel(null, 1, { ...context.programs[0], title: "" },
-		"user@host:~", "pi") == "Pi";
+		"user@host:~", "pi", "") == "Pi";
+}
+
+test "an agent row reads the agent's session name, else a named tab, else its folder" {
+	const report: ProgramReport = {
+		id: "", state: ProgramState.Idle, need: ProgramNeed.None,
+		progress: -1, app: "claude-code", title: "", message: "",
+	};
+	assert agentLabel(null, 1, report, "\u2733 haro-main", "claude-code", "haro") == "haro-main";
+	assert agentLabel(null, 1, report, "\u2802 Fix the login", "claude-code", "haro") == "Fix the login";
+	assert agentLabel(null, 1, report, "[ ! ] review the diff", "codex", "haro") == "review the diff";
+	assert agentLabel(null, 1, report, "\u2733 Claude Code", "claude-code", "haro") == "haro";
+	assert agentLabel(null, 1, report, "~/metascript/haro", "claude-code", "haro") == "haro";
+	assert agentLabel(null, 1, report, "user@box:~", "claude-code", "haro") == "haro";
+	assert agentLabel("named work", 1, report, "", "claude-code", "haro") == "named work";
+	assert agentLabel("named work", 2, report, "", "claude-code", "haro") == "haro";
+	assert agentLabel("named work", 1, report, "\u2733 haro-main", "claude-code", "haro") == "haro-main";
+	assert agentLabel(null, 1, { ...report, title: "\u2726 build system" }, "\u2733 haro-main", "pi", "haro")
+		== "build system";
+	assert agentLabel(null, 1, report, "[web] login", "codex", "haro") == "[web] login";
+	assert agentLabel(null, 1, report, "\u4fee\u6b63 login", "codex", "haro") == "\u4fee\u6b63 login";
+	assert agentLabel(null, 1, report, "", "claude-code", "") == "Claude Code";
 }
 
 test "an agent's finished turn reads done until it is seen" {

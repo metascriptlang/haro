@@ -1,6 +1,7 @@
 import {
 	CommandKind, Workspace, apply, create,
 } from "../workspace/workspace";
+import { Axis, PaneId } from "../workspace/tree";
 import { PaneContext, empty } from "../workspace/paneContext";
 import { ProgramNeed, ProgramState } from "../vt/programStatus";
 import {
@@ -62,6 +63,27 @@ test "Session detail is the checkout branch, main included, and empty outside Gi
 	context.branch = "";
 	assert sessionDetail("compiler", context) == "";
 	assert sessionDetail("compiler", null) == "";
+}
+
+test "Agents follow moved tabs and nested pane slots instead of report arrival" {
+	const w = workspace();
+	const first = w.tabs[0].focused;
+	assert w.apply({ kind: CommandKind.Split, pane: first, axis: Axis.SideBySide, before: true }, 80, 24).ok;
+	assert w.apply({ kind: CommandKind.Split, pane: first, axis: Axis.Stacked, before: true }, 80, 24).ok;
+	assert w.apply({ kind: CommandKind.NewTab }, 80, 24).ok;
+	const contexts = [3, 4, 1, 2].map((id: int32): PaneContext => {
+		let c = PaneContext.empty(id as PaneId);
+		c.programs = [{ id: "", state: ProgramState.Working, need: ProgramNeed.None,
+			progress: -1, app: "pi", title: "task", message: "" }];
+		return c;
+	});
+	const order = (): string => sidebarAgents(w, contexts, true, (): string => "").map((a): int32 => a.pane).join(",");
+	assert order() == "2,3,1,4", order();
+	assert w.apply({ kind: CommandKind.MoveTab, by: -1 }, 80, 24).ok;
+	contexts[0].programs[0].state = ProgramState.Blocked;
+	assert order() == "4,2,3,1", order();
+	contexts[0].programs = [];
+	assert order() == "4,2,1", order();
 }
 
 test "only a program's own report makes an Agent row, its subtasks stay inside it" {

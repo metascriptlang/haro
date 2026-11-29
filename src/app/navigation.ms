@@ -1,5 +1,5 @@
 import { Session, Tab, Workspace } from "../workspace/workspace";
-import { Pane, PaneId, panes } from "../workspace/tree";
+import { PaneId, panes } from "../workspace/tree";
 import { PaneContext } from "../workspace/paneContext";
 import { SidebarAgent } from "../surface/sidebar";
 import { ProgramReport, appOf } from "../vt/programStatus";
@@ -82,10 +82,11 @@ export function sidebarAgents(
 		const session = workspace.sessions.find((s: Session): boolean =>
 			s.id == tab.session);
 		if (session === null) { throw new Error("tab has no session"); }
-		const paneIds = tab.root.panes();
-		const inTab = contexts.filter((c: PaneContext): boolean =>
-			paneIds.some((p: Pane): boolean => p.id == c.pane));
-		const roots = inTab.filter((c: PaneContext): boolean => rootOf(c) !== null);
+		const roots: PaneContext[] = [];
+		for (const pane of tab.root.panes()) {
+			const c = contexts.find((item: PaneContext): boolean => item.pane == pane.id);
+			if (c !== null && rootOf(c) !== null) { roots.push(c); }
+		}
 		const name = sessionLabel(session, workspace.tabs, contexts);
 		for (const c of roots) {
 			const report = rootOf(c)!;

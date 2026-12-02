@@ -350,7 +350,7 @@ export function Sidebar(props: { haro: HaroSurface }): NeonNode {
 			</View>
 		</View>;
 	const avatar = (item: Accessor<SidebarRow>): NeonNode =>
-		<View style={{ width: AVATAR_SIZE, height: AVATAR_SIZE, borderRadius: 5,
+		<View style={{ width: AVATAR_SIZE, height: AVATAR_SIZE, borderRadius: 4,
 			alignItems: "center", justifyContent: "center", backgroundColor:
 			item().role == RowRole.Dim ? CHROME_BORDER : avatarColor(item().host, item().id) }}>
 			<ChromeText color="#ffffff" text={avatarInitial(item().text)} />

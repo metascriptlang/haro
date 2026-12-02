@@ -397,6 +397,7 @@ test "a session avatar is drawn larger than the icon column" {
 		const walk = (n: MockNode): void => {
 			const style = n.style;
 			if (style !== null && style.width == AVATAR_SIZE && style.height == AVATAR_SIZE) {
+				if (style.borderRadius != 4) { throw new Error("expected a 4 pt session avatar radius"); }
 				all.push(mockToString(n));
 			}
 			for (const child of n.children) { walk(child); }

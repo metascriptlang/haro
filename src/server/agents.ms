@@ -167,11 +167,15 @@ export function hookRecord(json: string): HookRecord {
 	return { action: HookAction.Record, session: session };
 }
 
-export function runsShell(foreground: string[]): boolean {
-	if (foreground.length == 0) { return false; }
+export function programName(foreground: string[]): string {
+	if (foreground.length == 0) { return ""; }
 	const first = foreground[0];
 	const name = first.slice(first.lastIndexOf("/") + 1);
-	return SHELLS.includes(name.startsWith("-") ? name.slice(1) : name);
+	return name.startsWith("-") ? name.slice(1) : name;
+}
+
+export function runsShell(foreground: string[]): boolean {
+	return SHELLS.includes(programName(foreground));
 }
 
 test "a record types its agent's resume command, or the last session without an id" {
@@ -207,6 +211,8 @@ test "an agent's flags are kept without its session flags, its prompt or unsafe 
 test "only a shell in the foreground takes a resume" {
 	assert runsShell(["-zsh"]) && runsShell(["/bin/bash", "-l"]) && runsShell(["fish"]);
 	assert !runsShell(["claude", "--resume", "x"]) && !runsShell([]) && !runsShell(["nvim"]);
+	assert programName(["-zsh"]) == "zsh" && programName(["/opt/homebrew/bin/nvim", "notes.md"]) == "nvim" &&
+		programName([]) == "";
 }
 
 test "a session hook records its session, a person's exit clears it, and a sub-agent or a shutdown is skipped" {

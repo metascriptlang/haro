@@ -81,6 +81,7 @@ export struct Config {
 	sidebarVisible: boolean;
 	sidebarWidth: int64;
 	confirmClose: boolean;
+	agentResume: boolean;
 	newPaneCwd: PaneCwd;
 	serverTailnet: boolean;
 	serverTailnetPort: int32;
@@ -154,6 +155,7 @@ export function defaults(): Config {
 		sidebarVisible: true,
 		sidebarWidth: SIDEBAR_WIDTH,
 		confirmClose: true,
+		agentResume: true,
 		newPaneCwd: PaneCwd.Focused,
 		serverTailnet: false,
 		serverTailnetPort: SERVER_TAILNET_PORT,
@@ -550,6 +552,7 @@ export function parse(json: string): Result<Config, string> {
 				}
 			},
 			"confirmClose" => { if (given) { c.confirmClose = try readBool(v, key); } },
+			"agentResume" => { if (given) { c.agentResume = try readBool(v, key); } },
 			"newPaneCwd" => { if (given) { c.newPaneCwd = try paneCwdOf(try readString(v, key)); } },
 			"serverTailnet" => { if (given) { c.serverTailnet = try readBool(v, key); } },
 			"serverTailnetPort" => {
@@ -604,6 +607,7 @@ test "an empty config keeps every default" {
 	assert c.value.sidebarVisible;
 	assert c.value.sidebarWidth == 22;
 	assert c.value.confirmClose;
+	assert c.value.agentResume;
 	assert c.value.newPaneCwd == PaneCwd.Focused;
 }
 
@@ -611,7 +615,7 @@ test "the pane, sidebar and close fields a config gives replace the defaults" {
 	const c = parse(
 		`{"dividerStyle":"line","dividerColor":"#414868","focusedDividerColor":"#7aa2f7",` +
 			`"paneGap":4,"paneTitle":"none","paneResizeStep":5,"sidebarPosition":"right",` +
-			`"sidebarVisible":false,"sidebarWidth":30,"confirmClose":false,"newPaneCwd":"start"}`,
+			`"sidebarVisible":false,"sidebarWidth":30,"confirmClose":false,"agentResume":false,"newPaneCwd":"start"}`,
 	);
 	assert c.ok;
 	const divider: Rgb = { r: 65, g: 72, b: 104 };
@@ -628,6 +632,7 @@ test "the pane, sidebar and close fields a config gives replace the defaults" {
 	assert !c.value.sidebarVisible;
 	assert c.value.sidebarWidth == 30;
 	assert !c.value.confirmClose;
+	assert !c.value.agentResume;
 	assert c.value.newPaneCwd == PaneCwd.Start;
 }
 

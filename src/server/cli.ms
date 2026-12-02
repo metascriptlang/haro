@@ -6,6 +6,11 @@ import { TailnetChoice } from "./serve";
 import { Direction } from "../workspace/workspace";
 import { PaneId } from "../workspace/tree";
 
+export function keptWorkspacePath(socket: string): string {
+	const name = socket.split("/").pop() ?? "";
+	return `${stateDir()}/workspace-${name.replaceAll(".", "-")}.bin`;
+}
+
 export function stateDir(): string {
 	when (macos) {
 		return `${homeDir()}/Library/Logs/haro`;
@@ -23,6 +28,7 @@ export enum Verb {
 	Logs,
 	Proxy,
 	Focus,
+	Agent,
 	Version,
 	Help,
 }
@@ -36,6 +42,10 @@ export struct Invocation {
 	detach: boolean;
 	direction: Direction | null;
 	pane: PaneId | null;
+	agent: string | null;
+	session: string;
+	agentArgs: string;
+	hook: boolean;
 }
 
 export const USAGE: string = `usage: haro-server <command> [options]
@@ -49,6 +59,10 @@ commands:
   proxy    bridge stdin and stdout to the server, starting it when none answers (the window runs this over ssh)
   focus    focus the pane left, right, up or down of a pane: focus <direction> [--pane ID], the pane given by HARO_PANE_ID,
            which the server sets in every shell it starts (an editor runs this when its own window is at that edge)
+  agent    record the coding agent running in a pane, so a restarted server types its resume command there:
+           agent <claude|codex|agy|opencode|pi> [SESSION_ID] [--args FLAGS] [--pane ID]; agent clear [--pane ID] forgets it;
+           with --hook it reads the agent's session hook JSON on stdin (a Claude Code SessionStart and SessionEnd hook:
+           "$HARO_SERVER_BIN" agent claude --hook) and does nothing outside a Haro pane
   version  this binary's version, protocol version and libghostty-vt build
 
 options:
@@ -58,11 +72,13 @@ options:
 
 HARO_SOCKET names the unix socket; the config file is read as the window reads it.`;
 
-const VERBS: string[] = ["run", "start", "status", "stop", "logs", "proxy", "focus", "version", "help"];
+const VERBS: string[] = ["run", "start", "status", "stop", "logs", "proxy", "focus", "agent", "version", "help"];
 const LISTEN_TAILNET = "--listen-tailnet";
 const ALLOW_IDENTIFIED = "--tailnet-allow-identified";
 const STATE_DIR = "--state-dir";
 const PANE = "--pane";
+const ARGS = "--args";
+const HOOK = "--hook";
 const DETACH = "--detach";
 const MAX_PORT: int32 = 65535;
 
@@ -75,6 +91,7 @@ function verbOf(word: string): Verb | null {
 		"logs" => Verb.Logs,
 		"proxy" => Verb.Proxy,
 		"focus" => Verb.Focus,
+		"agent" => Verb.Agent,
 		"version" => Verb.Version,
 		"--version" => Verb.Version,
 		"help" => Verb.Help,
@@ -127,6 +144,10 @@ export function parseArgs(args: string[]): Result<Invocation, string> {
 		detach: false,
 		direction: null,
 		pane: null,
+		agent: null,
+		session: "",
+		agentArgs: "",
+		hook: false,
 	};
 	let i = 1;
 	while (i < args.length) {
@@ -141,8 +162,19 @@ export function parseArgs(args: string[]): Result<Invocation, string> {
 			got.allow = TailnetAllow.Identified;
 		} else if (verb == Verb.Focus && got.direction === null && !arg.startsWith("-")) {
 			got.direction = try directionOf(arg);
+		} else if (verb == Verb.Agent && got.agent === null && !arg.startsWith("-")) {
+			got.agent = arg == "clear" ? "" : arg;
+		} else if (verb == Verb.Agent && got.agent !== null && got.agent != "" && got.session == "" && !arg.startsWith("-")) {
+			got.session = arg;
+		} else if (arg == HOOK && verb == Verb.Agent) {
+			got.hook = true;
+		} else if (arg == ARGS) {
+			if (verb != Verb.Agent) { return Result.err(`${ARGS} belongs to agent, not ${args[0]}`); }
+			if (i >= args.length) { return Result.err(`${ARGS} needs the agent's flags`); }
+			got.agentArgs = args[i];
+			i += 1;
 		} else if (arg == PANE) {
-			if (verb != Verb.Focus) { return Result.err(`${PANE} belongs to focus, not ${args[0]}`); }
+			if (verb != Verb.Focus && verb != Verb.Agent) { return Result.err(`${PANE} belongs to focus or agent, not ${args[0]}`); }
 			if (i >= args.length) { return Result.err(`${PANE} needs a pane id`); }
 			got.pane = try paneIdOf(args[i]);
 			i += 1;
@@ -166,6 +198,9 @@ export function parseArgs(args: string[]): Result<Invocation, string> {
 	}
 	if (verb == Verb.Focus && got.direction === null) {
 		return Result.err("focus needs a direction: left, right, up or down");
+	}
+	if (verb == Verb.Agent && got.agent === null) {
+		return Result.err("agent needs the agent's name, or clear");
 	}
 	return Result.ok(got);
 }
@@ -222,8 +257,8 @@ test "a serving option on a command that does not serve is refused naming both" 
 }
 
 test "no command, an unknown command and an unknown option are refused" {
-	assert refusal([]) == "no command: one of run, start, status, stop, logs, proxy, focus, version, help";
-	assert refusal(["serve"]) == "unknown command serve: one of run, start, status, stop, logs, proxy, focus, version, help";
+	assert refusal([]) == "no command: one of run, start, status, stop, logs, proxy, focus, agent, version, help";
+	assert refusal(["serve"]) == "unknown command serve: one of run, start, status, stop, logs, proxy, focus, agent, version, help";
 	assert refusal(["proxy", "--listen-tailnet"]) == "--listen-tailnet belongs to run or start, not proxy";
 	assert refusal(["run", "--listen"]) == "unknown option --listen for run";
 }
@@ -273,5 +308,18 @@ test "focus takes a direction and an optional pane id, and refuses anything else
 	assert refusal(["focus", "left", "--pane", "0"]) == "pane id 0: a pane id is a whole number from 1";
 	assert refusal(["focus", "left", "--pane"]) == "--pane needs a pane id";
 	assert refusal(["focus", "left", "right"]) == "unknown option right for focus";
-	assert refusal(["status", "--pane", "2"]) == "--pane belongs to focus, not status";
+	assert refusal(["status", "--pane", "2"]) == "--pane belongs to focus or agent, not status";
+}
+
+test "agent records a name, a session and flags, and clear forgets" {
+	const got = parseArgs(["agent", "claude", "a1-b2", "--args", "--model opus", "--pane", "4"]);
+	assert got.ok;
+	if (got.ok) {
+		assert got.value.verb == Verb.Agent && got.value.agent == "claude" && got.value.session == "a1-b2";
+		assert got.value.agentArgs == "--model opus" && got.value.pane !== null && got.value.pane == (4 as PaneId);
+	}
+	const cleared = parseArgs(["agent", "clear"]);
+	assert cleared.ok && cleared.value.agent == "";
+	assert refusal(["agent"]) == "agent needs the agent's name, or clear";
+	assert refusal(["focus", "left", "--args", "x"]) == "--args belongs to agent, not focus";
 }

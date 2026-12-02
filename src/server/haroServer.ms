@@ -4,8 +4,12 @@ import { homeDir } from "std/os";
 import { ChildStream, argv, cwd, env, execPath, exit, spawn as spawnProcess } from "std/process";
 import { defaults, dividerCellsOf } from "../config/config";
 import { configPath, load } from "../config/source";
-import { Invocation, USAGE, Verb, paneIdOf, parseArgs, runArgs, stateDir, tailnetChoice } from "./cli";
-import { answeringPid, askFocus, askStatus, askStop, nobody } from "./control";
+import { Invocation, USAGE, Verb, keptWorkspacePath, paneIdOf, parseArgs, runArgs, stateDir, tailnetChoice } from "./cli";
+import { answeringPid, askAgent, askFocus, askStatus, askStop, nobody } from "./control";
+import { HookAction, hookRecord, recordRefusal } from "./agents";
+import { readBytes } from "std/io";
+
+const HOOK_INPUT_BYTES: int32 = 1048576;
 import { PANE_ID_ENV } from "../controller/shell";
 import { PaneId } from "../workspace/tree";
 import { PROTOCOL_VERSION } from "./protocol";
@@ -79,6 +83,7 @@ async function run(inv: Invocation): Promise<int32> {
 		shellScripts: config.shellIntegration ? `${assets}/shell` : null,
 		startIn: startIn,
 		dividerCells: dividerCellsOf(config),
+		kept: keptWorkspacePath(socketPath()),
 	}, tailnetChoice(inv, config), logged);
 }
 
@@ -160,6 +165,37 @@ async function focus(inv: Invocation): Promise<int32> {
 	return 0;
 }
 
+async function agent(inv: Invocation): Promise<int32> {
+	if (inv.hook && inv.pane === null && env.get(PANE_ID_ENV) == "") { return 0; }
+	const named = inv.pane;
+	const pane: Result<PaneId, string> = named !== null ? Result.ok(named) : paneFromEnv();
+	if (!pane.ok) {
+		logged(`haro-server agent: ${pane.error}`);
+		return 2;
+	}
+	let name = inv.agent ?? "";
+	let session = inv.session;
+	if (inv.hook && name != "") {
+		const heard = hookRecord(readBytes(HOOK_INPUT_BYTES).toString());
+		if (heard.action == HookAction.Skip) { return 0; }
+		session = heard.session;
+		if (heard.action == HookAction.Clear) { name = ""; }
+	}
+	if (name != "") {
+		const refusal = recordRefusal(name, session, inv.agentArgs);
+		if (refusal != "") {
+			logged(`haro-server agent: ${refusal}`);
+			return 2;
+		}
+	}
+	const recorded = await askAgent(socketPath(), pane.value, name, session, inv.agentArgs);
+	if (!recorded.ok) {
+		logged(`haro-server agent: ${recorded.error}`);
+		return 1;
+	}
+	return 0;
+}
+
 async function status(): Promise<int32> {
 	const got = await askStatus(socketPath());
 	if (!got.ok) {
@@ -226,6 +262,7 @@ async function main(args: string[]): Promise<int32> {
 		Verb.Start => await start(inv, say),
 		Verb.Proxy => await bridged(inv),
 		Verb.Focus => await focus(inv),
+		Verb.Agent => await agent(inv),
 		Verb.Version => version(),
 		Verb.Status => await status(),
 		Verb.Stop => await stop(),

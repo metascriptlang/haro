@@ -52,6 +52,7 @@ export interface CursorModel {
 	frame: int32 | null;
 	last: number;
 	at: Cursor | null;
+	hasVisiblePosition: boolean;
 	look: CursorLook;
 	focused: boolean;
 	blinkOn: boolean;
@@ -96,6 +97,7 @@ export function open(
 		frame: null,
 		last: 0,
 		at: null,
+		hasVisiblePosition: false,
 		look: { visible: false, shape: CursorShape.Block, blinking: false },
 		focused: true,
 		blinkOn: true,
@@ -261,6 +263,7 @@ export function paintCursor(this c: CursorModel): void {
 	c.inkCell();
 	const at = c.at;
 	if (at !== null && c.look.visible) {
+		c.hasVisiblePosition = true;
 		c.trail.moveTo(
 			c.left() + at.x * c.metrics.cellWidth(),
 			c.top() + at.y * c.metrics.rowHeight(),
@@ -348,6 +351,8 @@ export function showCursor(this c: CursorModel, at: Cursor | null, look: CursorL
 	if (at !== null) {
 		c.setCol(at.x);
 		c.setRow(at.y);
+	} else {
+		c.hasVisiblePosition = false;
 	}
 	c.at = at;
 	c.look = look;
@@ -370,7 +375,7 @@ function shown(this c: CursorModel): boolean {
 }
 
 function arriveFrom(this c: CursorModel, other: CursorModel): void {
-	if (!c.shown() || !other.shown() || !c.trail.placed) { return; }
+	if (!c.shown() || !c.trail.placed || !other.hasVisiblePosition) { return; }
 	const own = c.trail.destination;
 	const from = other.trail.destination;
 	c.trail.moveTo(from.x, from.y);
@@ -571,11 +576,10 @@ test "a cursor that gains the focus travels there from the cursor that lost it, 
 	const look: CursorLook = { visible: true, shape: CursorShape.Block, blinking: false };
 	const a = cursorFor(look);
 	const b = cursorFor(look);
-	b.at = { x: 33, y: 12, wide: false };
-	a.trail.moveTo(34, 44);
-	b.trail.moveTo(334, 244);
-	while (a.trail.animate(1.0 / 60, CursorShape.Block, 10, 20)) {}
-	while (b.trail.animate(1.0 / 60, CursorShape.Block, 10, 20)) {}
+	a.paintCursor();
+	b.showCursor({ x: 33, y: 12, wide: false }, look);
+	a.settle();
+	b.settle();
 	b.focusCursor(false);
 	b.settle();
 	a.focusCursor(false);
@@ -594,6 +598,48 @@ test "a cursor that gains the focus travels there from the cursor that lost it, 
 	a.settle();
 	a.stopBlink();
 	b.stopBlink();
+}
+
+test "a focus handoff starts at the previous cursor cell even while an editor hides it" {
+	const look: CursorLook = { visible: true, shape: CursorShape.Block, blinking: false };
+	const a = cursorFor(look);
+	const b = cursorFor(look);
+	a.showCursor({ x: 5, y: 3, wide: false }, look);
+	b.showCursor({ x: 33, y: 12, wide: false }, look);
+	b.focusCursor(false);
+	a.focusCursor(true);
+	a.settle();
+	b.settle();
+	a.showCursor({ x: 6, y: 3, wide: false }, { ...look, visible: false });
+	a.focusCursor(false);
+	b.focusCursor(true);
+	a.settle();
+	assert a.operations().length == 0;
+	const first = b.trail.shownCorners()[0];
+	assert first.x == 54 && first.y == 64, "the trail did not start at the last visible cell";
+	b.step(b.last + 16);
+	assert b.operations().length > 0;
+	b.settle();
+	const arrived = b.trail.shownCorners()[0];
+	assert arrived.x == 334 && arrived.y == 244;
+}
+
+test "focus does not animate from a cursor that left the viewport and returned hidden" {
+	const look: CursorLook = { visible: true, shape: CursorShape.Block, blinking: false };
+	const hidden: CursorLook = { ...look, visible: false };
+	const a = cursorFor(look);
+	const b = cursorFor(look);
+	a.paintCursor();
+	b.showCursor({ x: 33, y: 12, wide: false }, look);
+	a.settle();
+	b.settle();
+	a.showCursor(null, hidden);
+	a.showCursor({ x: 3, y: 2, wide: false }, hidden);
+	a.focusCursor(false);
+	b.focusCursor(true);
+	assert b.trail.resting();
+	a.settle();
+	b.settle();
 }
 
 test "a step at rest leaves the drawing and the dust alone, and clears them once when they empty" {

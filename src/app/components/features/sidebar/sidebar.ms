@@ -6,12 +6,13 @@ import { NeonNode } from "../../../../../../neon/src/render/node";
 import { NeonEvent } from "../../../../../../neon/src/render/event";
 import { View, ScrollView } from "../../../../../../neon/src/components/primitives";
 import {
-	AgentIcon, AppCommandKind, ChromeCaption, ChromeIcon, ChromeSmallIcon, ChromeText, ChromeTitle,
-	CHROME_ALERT,
+	AgentIcon, AgentStatus, AppCommandKind, CHROME_ICON_SIZE,
+	ChromeAvatarLetter, ChromeCaption, ChromeIcon,
+	ChromeSmallIcon, ChromeText, ChromeTitle, CHROME_ALERT,
 	CHROME_BORDER, CHROME_LIVE, CHROME_SELECTED, CHROME_FOREGROUND, CHROME_MUTED,
 	CHROME_STRONG, HaroSurface, HostId, ICON_BRANCH, ICON_CHEVRON_DOWN,
 	ICON_CHEVRON_RIGHT, ICON_MONITOR, ICON_PLUS, ICON_SERVER, PaneId, ProgramNeed, ProgramState,
-	SidebarAgent, SidebarHost, SidebarPane, SidebarTab, SessionId, StateMark,
+	SidebarAgent, SidebarHost, SidebarPane, SidebarTab, SessionId,
 	draggedSidebarCols, machineName, sidebarPixels, sidebarRailed,
 } from "../../../../surface/surface";
 
@@ -46,14 +47,15 @@ export struct SidebarRow {
 const AVATAR_COLORS: string[] = [
 	"#3b82f6", "#f97316", "#22a06b", "#8b5cf6", "#ec4899", "#eab308",
 ];
-export const AVATAR_SIZE: float64 = 18;
+const AVATAR_FONT_SIZE: float32 = (CHROME_ICON_SIZE * 11 / 18) as float32;
 const ROW_HEIGHT: float64 = 24;
+const AGENT_ROW_HEIGHT: float64 = 30;
+export const SIDEBAR_PADDING: float64 = 6;
+const OTHER_REPO = "other";
 
 export function avatarColor(host: int32, session: int32): string {
 	return AVATAR_COLORS[(((host as int64) + (session as int64)) % 6) as int32];
 }
-export const SIDEBAR_PADDING: float64 = 6;
-const OTHER_REPO = "other";
 
 export function lonePane(hosts: SidebarHost[]): boolean {
 	let panes = 0;
@@ -225,19 +227,22 @@ export function agentRows(hosts: SidebarHost[], ages: AgentAges): SidebarRow[] {
 }
 
 const INSET: float64 = 8;
-const ICON_COLUMN: float64 = 16;
 const ICON_GAP: float64 = 8;
+const CAPTION_SIZE: float64 = 12;
+const TEXT_SIZE: float64 = 13;
+const TITLE_SIZE: float64 = 14;
 
 function SectionLabel(props: { text: Accessor<string> }): NeonNode {
 	return <View style={{ height: 24, paddingLeft: INSET, flexShrink: 0,
 		justifyContent: "center" }}>
-		<ChromeCaption text={props.text()} color={CHROME_MUTED} />
+		<ChromeCaption size={CAPTION_SIZE} text={props.text()} color={CHROME_MUTED} />
 	</View>;
 }
 
 function IconColumn(props: { children: NeonNode }): NeonNode {
-	return <View style={{ width: ICON_COLUMN, height: ICON_COLUMN, marginRight: ICON_GAP,
-		flexShrink: 0, alignItems: "center", justifyContent: "center" }}>
+	return <View style={{ width: CHROME_ICON_SIZE, height: CHROME_ICON_SIZE,
+		marginRight: ICON_GAP, flexShrink: 0, alignItems: "center",
+		justifyContent: "center" }}>
 		{props.children}
 	</View>;
 }
@@ -322,8 +327,9 @@ export function Sidebar(props: { haro: HaroSurface }): NeonNode {
 			<IconColumn><ChromeSmallIcon icon={item().host == 0 ? ICON_MONITOR : ICON_SERVER}
 				color={CHROME_MUTED} /></IconColumn>
 			<View style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
-				<ChromeCaption text={item().detail == "" ? item().text
-					: `${item().text} · ${item().detail}`} color={CHROME_MUTED} />
+				<ChromeCaption size={CAPTION_SIZE} color={CHROME_MUTED}
+					text={item().detail == "" ? item().text
+						: `${item().text} · ${item().detail}`} />
 			</View>
 			<Show when={item().live}>
 				<View style={{ width: 20, height: 20, alignItems: "center",
@@ -350,10 +356,12 @@ export function Sidebar(props: { haro: HaroSurface }): NeonNode {
 			</View>
 		</View>;
 	const avatar = (item: Accessor<SidebarRow>): NeonNode =>
-		<View style={{ width: AVATAR_SIZE, height: AVATAR_SIZE, borderRadius: 4,
-			alignItems: "center", justifyContent: "center", backgroundColor:
-			item().role == RowRole.Dim ? CHROME_BORDER : avatarColor(item().host, item().id) }}>
-			<ChromeText color="#ffffff" text={avatarInitial(item().text)} />
+		<View style={{ width: CHROME_ICON_SIZE, height: CHROME_ICON_SIZE,
+			borderRadius: 4, alignItems: "center", justifyContent: "center",
+			backgroundColor: item().role == RowRole.Dim
+				? CHROME_BORDER : avatarColor(item().host, item().id) }}>
+			<ChromeAvatarLetter text={avatarInitial(item().text)}
+				size={AVATAR_FONT_SIZE} box={CHROME_ICON_SIZE} />
 		</View>;
 	const sessionRow = (item: Accessor<SidebarRow>): NeonNode =>
 		<View style={{
@@ -365,8 +373,8 @@ export function Sidebar(props: { haro: HaroSurface }): NeonNode {
 		}} onPointerDown={(e: NeonEvent): void => { pressed(item(), e); }}>
 			<IconColumn>{avatar(item)}</IconColumn>
 			<View style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
-				<ChromeTitle text={item().text} color={item().role == RowRole.Dim
-					? CHROME_MUTED : CHROME_STRONG} />
+				<ChromeTitle size={TITLE_SIZE} text={item().text}
+					color={item().role == RowRole.Dim ? CHROME_MUTED : CHROME_STRONG} />
 			</View>
 			<Show when={item().detail != ""}>
 				<View style={{ flexDirection: "row", alignItems: "center",
@@ -375,40 +383,43 @@ export function Sidebar(props: { haro: HaroSurface }): NeonNode {
 					<View style={{ marginRight: 3 }}>
 						<ChromeIcon icon={ICON_BRANCH} color={CHROME_MUTED} />
 					</View>
-					<ChromeCaption text={item().detail} color={CHROME_MUTED} />
+					<ChromeCaption size={CAPTION_SIZE} text={item().detail}
+						color={CHROME_MUTED} />
 				</View>
 			</Show>
 		</View>;
 	const groupRow = (item: Accessor<SidebarRow>): NeonNode =>
 		<View style={{ height: 22, marginTop: 6, paddingLeft: INSET, flexShrink: 0,
 			justifyContent: "center" }}>
-			<ChromeCaption text={item().text} color={CHROME_MUTED} />
+			<ChromeCaption size={CAPTION_SIZE} text={item().text} color={CHROME_MUTED} />
 		</View>;
 	const agentRow = (item: Accessor<SidebarRow>): NeonNode =>
 		<View style={{
-			flexDirection: "row", height: ROW_HEIGHT, marginBottom: 1,
+			flexDirection: "row", height: AGENT_ROW_HEIGHT, marginBottom: 1,
 			alignItems: "center", flexShrink: 0,
-			paddingLeft: INSET, paddingRight: 6, borderRadius: 6,
+			paddingLeft: INSET, paddingRight: 6, borderRadius: 8,
 			backgroundColor: item().role == RowRole.Selected
 				? CHROME_SELECTED : well(),
 		}} onPointerDown={(e: NeonEvent): void => { pressed(item(), e); }}>
 			<IconColumn><AgentIcon app={item().app} small={false} /></IconColumn>
 			<View style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
-				<ChromeText text={item().text} color={item().role == RowRole.Dim
-					? CHROME_MUTED : CHROME_FOREGROUND} />
+				<ChromeText size={TEXT_SIZE} text={item().text}
+					color={item().role == RowRole.Dim ? CHROME_MUTED : CHROME_FOREGROUND} />
 			</View>
 			<Show when={item().detail != ""}>
 				<View style={{ flexShrink: 1, minWidth: 0, marginLeft: 6 }}>
-					<ChromeCaption text={item().detail} color={CHROME_MUTED} />
+					<ChromeCaption size={CAPTION_SIZE} text={item().detail}
+						color={CHROME_MUTED} />
 				</View>
 			</Show>
 			<Show when={item().since > 0}>
 				<View style={{ flexShrink: 0, marginLeft: 6 }}>
-					<ChromeCaption text={duration(now() - item().since)} color={CHROME_MUTED} />
+					<ChromeCaption size={CAPTION_SIZE} color={CHROME_MUTED}
+						text={duration(now() - item().since)} />
 				</View>
 			</Show>
 			<View style={{ marginLeft: 6 }}>
-				<StateMark state={item().state} />
+				<AgentStatus state={item().state} showLabel={true} />
 			</View>
 		</View>;
 	const sessionEntry = (item: Accessor<SidebarRow>, index: Accessor<number>): NeonNode =>
@@ -430,7 +441,7 @@ export function Sidebar(props: { haro: HaroSurface }): NeonNode {
 				<Show when={item().kind == RowKind.Agent}
 					fallback={avatar(item)}>
 					<AgentIcon app={item().app} small={false} />
-					<StateMark state={item().state} />
+					<AgentStatus state={item().state} showLabel={false} />
 				</Show>
 			</View>
 		</Show>;
@@ -472,9 +483,9 @@ export function Sidebar(props: { haro: HaroSurface }): NeonNode {
 					{agentEntry}
 				</ForKeyedBy>
 				<View style={{ paddingLeft: INSET, flexShrink: 0 }}>
-					<ChromeCaption color={CHROME_MUTED} text={
-						agents().length == 0 ? "No reported agents" : ""} />
-					<ChromeCaption color={CHROME_ALERT} text={h.hosts()
+					<ChromeCaption size={CAPTION_SIZE} color={CHROME_MUTED}
+						text={agents().length == 0 ? "No reported agents" : ""} />
+					<ChromeCaption size={CAPTION_SIZE} color={CHROME_ALERT} text={h.hosts()
 						.map((host: SidebarHost): string => host.metadataError)
 						.filter((s: string): boolean => s != "").join(" · ")} />
 				</View>
@@ -558,8 +569,10 @@ test "repository headings do not pull later Agents out of pane order" {
 	let remote = host(1, "build", [tab(1, false, [])]);
 	remote.agents = [agent(5, ProgramState.Working, "neon")];
 	const rows = agentRows([local, remote], readAges(null));
-	const order = rows.map((r: SidebarRow): string => r.kind == RowKind.Group ? r.text : `${r.host}:${r.id}`);
-	assert order.join(",") == "haro,0:1,neon,0:2,haro,0:3,other,0:4,neon,1:5", order.join(",");
+	const text = rows.map((r: SidebarRow): string => `${r.text}|${r.detail}`);
+	assert text.join(",") ==
+		"haro|,task 1|,neon|,task 2|,haro|,task 3|,other|,task 4|,neon|,task 5|build",
+		text.join(",");
 	const keys = rows.map((r: SidebarRow): string => r.key);
 	for (let i = 0; i < keys.length; i++) { assert keys.indexOf(keys[i]) == i; }
 	const titles = rows.filter((r: SidebarRow): boolean => r.kind == RowKind.Agent).map((r: SidebarRow): string => r.text);

@@ -15,14 +15,16 @@ export { Axis, PaneId, SessionId, TabId } from "../workspace/tree";
 export { Direction } from "../workspace/workspace";
 export { CellText } from "../app/components/ui/cellText";
 export {
-	ChromeCaption, ChromeClippedLine, ChromeClippedTitle, ChromeIcon, ChromeSmallIcon, ChromeText, ChromeTitle,
-	ChromeStatusIcon, ChromeStatusText, iconSpan,
+	ChromeAvatarLetter, ChromeCaption, ChromeClippedLine, ChromeClippedTitle, ChromeIcon,
+	ChromeSmallIcon, ChromeStatusIcon, ChromeStatusText, ChromeText, ChromeTitle,
+	CHROME_ICON_SIZE, iconSpan,
 } from "../app/components/ui/chromeText";
 export {
 	ICON_AGENT, ICON_BRANCH, ICON_CHEVRON_DOWN, ICON_CHEVRON_RIGHT, ICON_CLOSE,
-	ICON_MONITOR, ICON_PANEL_LEFT, ICON_PLUS, ICON_SEARCH, ICON_SERVER, ICON_SETTINGS, ICON_SPLIT_DOWN,
-	ICON_SPLIT_RIGHT, ICON_TERMINAL, ICON_UNZOOM, ICON_ZOOM, SPINNER_FRAMES, StateMark, TabMark,
-	AgentIcon,
+	ICON_MONITOR, ICON_PANEL_LEFT, ICON_PLUS, ICON_SEARCH, ICON_SERVER,
+	ICON_SETTINGS, ICON_SPLIT_DOWN, ICON_SPLIT_RIGHT, ICON_TERMINAL,
+	ICON_UNZOOM, ICON_ZOOM, SPINNER_FRAMES, StateMark,
+	AgentIcon, AgentStatus,
 } from "../app/components/ui/marks";
 export { Line, Reply, Tone, replyToClose, visible, wrap } from "../input/paste";
 export { modsOf } from "../keys/keys";

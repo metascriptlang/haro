@@ -47,9 +47,12 @@ export function agentMark(app: string): AgentMark {
 
 export function AgentIcon(props: { app: Accessor<string>; small: boolean }): NeonNode {
 	const mark = (): AgentMark => agentMark(props.app());
-	return <Show when={props.small}
+	const glyph = (): NeonNode => <Show when={props.small}
 		fallback={<ChromeIcon icon={mark().icon} color={mark().color} />}>
 		<ChromeSmallIcon icon={mark().icon} color={mark().color} />
+	</Show>;
+	return <Show when={props.app() == "Pi"} fallback={glyph()}>
+		<View style={{ flexShrink: 0, transform: "scale(0.8)" }}>{glyph()}</View>
 	</Show>;
 }
 
@@ -60,12 +63,17 @@ test "known agents draw their own mark and others the generic agent" {
 	assert agentMark("aider").icon == ICON_AGENT;
 }
 
-export function Spinner(props: { color: Accessor<string> }): NeonNode {
+function spinFrame(): Accessor<int32> {
 	const [frame, setFrame] = createSignal<int32>(0);
 	const timer = setInterval((): void => {
 		setFrame((frame() + 1) % (SPINNER_FRAMES.length as int32));
 	}, SPIN_MS / (SPINNER_FRAMES.length as int32));
 	onCleanup((): void => { clearInterval(timer); });
+	return frame;
+}
+
+export function Spinner(props: { color: Accessor<string> }): NeonNode {
+	const frame = spinFrame();
 	return <ChromeSmallIcon icon={SPINNER_FRAMES[frame()]} color={props.color()} />;
 }
 
@@ -103,13 +111,52 @@ export function StateMark(props: { state: Accessor<ProgramState> }): NeonNode {
 	</Show>;
 }
 
-export function TabMark(props: { state: Accessor<ProgramState> }): NeonNode {
-	return <View style={{ width: 14, height: 14, flexShrink: 0,
-		alignItems: "center", justifyContent: "center" }}>
-		<Show when={props.state() == ProgramState.Working} fallback={
-			<View style={{ width: 6, height: 6, borderRadius: 3,
-				backgroundColor: needsYou(props.state()) ? CHROME_ALERT : CHROME_DONE }} />}>
-			<Spinner color={CHROME_BUSY} />
-		</Show>
+const AGENT_STATUS_SIZE: float64 = 8.1;
+const STATUS_INSET = 3.5;
+
+function statusRing(size: float64, color: string): NeonNode {
+	return <View style={{
+		position: "absolute", left: 0, top: 0,
+		width: size, height: size, borderRadius: size / 2,
+		borderWidth: size / 6, borderColor: color,
+	}} />;
+}
+
+function WorkingArc(props: { size: float64 }): NeonNode {
+	const frame = spinFrame();
+	const size = props.size;
+	return <View style={{
+		position: "absolute", left: 0, top: 0,
+		width: size, height: size,
+		transform: `rotate(${frame() * 360 / SPINNER_FRAMES.length}deg)`,
+	}}>
+		<View style={{ height: size / 2, overflow: "hidden" }}>
+			{statusRing(size, CHROME_BUSY)}
+		</View>
 	</View>;
+}
+
+export function AgentStatus(props: {
+	state: Accessor<ProgramState>;
+	size?: float64;
+	slotSize?: float64;
+	showLabel: boolean;
+}): NeonNode {
+	const size = props.size ?? AGENT_STATUS_SIZE;
+	const slot = props.slotSize ?? size + 2 * STATUS_INSET;
+	const working = (): boolean => props.state() == ProgramState.Working;
+	return <Show when={props.showLabel && needsYou(props.state())} fallback={
+		<View style={{ width: slot, height: slot, alignItems: "center",
+			justifyContent: "center", flexShrink: 0 }}>
+			<View style={{ width: size, height: size, borderRadius: size / 2,
+				backgroundColor: props.state() == ProgramState.Done ? CHROME_DONE :
+					needsYou(props.state()) ? CHROME_ALERT : null }}>
+				<Show when={working() || props.state() == ProgramState.Idle}>
+					{statusRing(size, CHROME_IDLE)}
+				</Show>
+				<Show when={working()}><WorkingArc size={size} /></Show>
+			</View>
+		</View>}>
+		<NeedsYou />
+	</Show>;
 }

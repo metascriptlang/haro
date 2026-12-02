@@ -65,3 +65,28 @@ export async function watchFolder(path: string): Promise<string[]> {
 }
 
 export function unwatchFolder(path: string): void { hostUnwatchFolder(path); }
+
+extern function hostSetWindowTitle(request: string): string from "haro.setWindowTitle";
+extern function hostSetBadge(request: string): string from "haro.setBadge";
+
+struct Held {
+	value: string | null;
+}
+
+function refused(answer: string): void {
+	if (answer != "") { throw new Error(answer); }
+}
+
+export function setWindowTitle(title: string | null): void {
+	const held: Held = { value: title };
+	refused(hostSetWindowTitle(JSON.stringify(held)));
+}
+
+export function setBadge(text: string | null): void {
+	const held: Held = { value: text };
+	refused(hostSetBadge(JSON.stringify(held)));
+}
+
+extern function hostPlaySound(sound: string): string from "haro.playSound";
+
+export function playSound(sound: string): void { refused(hostPlaySound(sound)); }

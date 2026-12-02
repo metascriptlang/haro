@@ -15,6 +15,7 @@ import { Dispose } from "../../../neon/src/core/types";
 import { Overridable, UserViews, ViewSources, close, reload, reloadSettled, watch } from "./userViews";
 import { AppCommand, AppCommandKind, SidebarHost } from "../surface/surface";
 import { mockSurface } from "./surfaceTestSupport";
+import { useDesktop } from "./viewApi";
 
 let clock = 1000.0;
 
@@ -354,4 +355,43 @@ test "a view waits on a watched folder and hears the file written there" {
 	}
 	assert mockToString(root).includes("heard true"), mockToString(root);
 	views.close();
+}
+
+test "a view titles the window and badges the Dock, and gives both back" {
+	const s = sourcesIn("desktop");
+	const seen: string[] = [];
+	useDesktop({
+		showTitle: (title: string): void => { seen.push(`title ${title}`); },
+		restoreTitle: (): void => { seen.push("title restored"); },
+		showBadge: (count: int32): void => { seen.push(`badge ${count}`); },
+		restoreBadge: (): void => { seen.push("badge restored"); },
+		playSound: (path: string): Result<void, string> => { seen.push(`sound ${path}`); return Result.ok(null); },
+	});
+	const text = `import { HaroViews, NeonNode, NeonEvent, View, Text, Pressable, ViewProps, createSignal } from "haro/views";\n` +
+		`import { setWindowTitle, setBadge } from "haro/machine";\n` +
+		"function Brand(props: ViewProps): NeonNode {\n" +
+		"\tconst [said, setSaid] = createSignal<string>(\"idle\");\n" +
+		"\tconst press: (e: NeonEvent) => void = (e: NeonEvent): void => {\n" +
+		"\t\tsetWindowTitle(\"three agents\");\n" +
+		"\t\tsetBadge(\"3\");\n" +
+		"\t\tlet refused = \"no\";\n" +
+		"\t\ttry { setBadge(\"three\"); } catch (e) { refused = \"yes\"; }\n" +
+		"\t\tsetWindowTitle(null);\n" +
+		"\t\tsetBadge(null);\n" +
+		"\t\tsetSaid(`done refused ${refused}`);\n" +
+		"\t};\n" +
+		"\treturn <View><Pressable onPress={press}><Text>{said()}</Text></Pressable></View>;\n" +
+		"}\n" +
+		"export const views: HaroViews = { brand: Brand };\n";
+	if (!writeFile(s.file, text).ok) { throw new Error(`cannot write ${s.file}`); }
+	const views = new UserViews(s);
+	const loaded = views.reload();
+	flush();
+	assert loaded.ok, loaded.ok ? "" : loaded.error;
+	const root = shown(views);
+	tap(root);
+	assert mockToString(root).includes("done refused yes"), mockToString(root);
+	assert seen.join("|") == "title three agents|badge 3|title restored|badge restored", seen.join("|");
+	views.close();
+	useDesktop(null);
 }

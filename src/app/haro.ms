@@ -32,7 +32,10 @@ import {
 	requestUserAttention,
 	setBadgeCount,
 	setCursor,
+	loadSound,
+	playSound,
 } from "../../../ion/src/index";
+import { useDesktop, viewHoldsBadge, viewHoldsTitle } from "./viewApi";
 import { ionWakeLoop } from "../../../ion/src/platform/bridge.h";
 import { argv, exit } from "std/process";
 import { appendFile, ensureDir, exists, fileSize, readFile, removeAll, rename, writeFile } from "std/fs";
@@ -348,6 +351,20 @@ async function openWindow(
 	ptySetWake(ionWakeLoop);
 	const families = familyList(config.loaded.faces);
 	let control: WindowControl | null = null;
+	let ownTitle = titleOr("");
+	let ownBadge: int32 = 0;
+	const sounds = new Map<string, int32>();
+	useDesktop({
+		showTitle: (title: string): void => { setWindowTitle(title); },
+		restoreTitle: (): void => { setWindowTitle(ownTitle); },
+		showBadge: (count: int32): void => { const _shown = setBadgeCount(count); },
+		restoreBadge: (): void => { const _shown = setBadgeCount(ownBadge); },
+		playSound: (path: string): Result<void, string> => {
+			const id = sounds.get(path) ?? (try loadSound(path));
+			sounds.set(path, id);
+			return playSound(id);
+		},
+	});
 	const host: WindowHost = {
 		titleBar: (): TitleStrip => {
 			const strip = windowTitleBarInset();
@@ -359,7 +376,8 @@ async function openWindow(
 			if (win !== null) { titleBarDoubleClick(win); }
 		},
 		setTitle: (title: string, belled: boolean): void => {
-			setWindowTitle(`${belled ? "🔔 " : ""}${titleOr(title)}`);
+			ownTitle = `${belled ? "🔔 " : ""}${titleOr(title)}`;
+			if (!viewHoldsTitle()) { setWindowTitle(ownTitle); }
 		},
 		notify: (title: string, body: string): void => {
 			notify(titleOr(title), body, NOTIFICATION_ID);
@@ -369,7 +387,10 @@ async function openWindow(
 			const win = getWindow("main");
 			if (win !== null) { requestUserAttention(win, AttentionInformational); }
 		},
-		setBadge: (count: int32): void => { const _shown = setBadgeCount(count); },
+		setBadge: (count: int32): void => {
+			ownBadge = count;
+			if (!viewHoldsBadge()) { const _shown = setBadgeCount(count); }
+		},
 		setHand: (on: boolean): void => {
 			const win = getWindow("main");
 			if (win !== null) { setCursor(win, on ? CursorHand : CursorIbeam); }

@@ -285,7 +285,10 @@ export function SidebarEdge(props: { haro: HaroSurface; left: Accessor<boolean>;
 		onPointerDown={(e: NeonEvent): void => { props.drag.grabbed(h, e); }} />;
 }
 
-export function Sidebar(props: { haro: HaroSurface }): NeonNode {
+export function Sidebar(props: {
+	haro: HaroSurface;
+	section?: "sessions" | "agents";
+}): NeonNode {
 	const h = props.haro;
 	const m = h.metrics;
 	const well = (): string => h.theme().background;
@@ -450,6 +453,35 @@ export function Sidebar(props: { haro: HaroSurface }): NeonNode {
 				</Show>
 			</View>
 		</Show>;
+	const sessionsSection = (): NeonNode => <View style={{ flexDirection: "column",
+		flexShrink: 1, maxHeight: props.section === null ? "45%" : "100%" }}>
+		<SectionLabel text="Sessions" />
+		<ScrollView style={{ flexShrink: 1 }}>
+			<ForKeyedBy each={sidebarRows(h.hosts(), collapsed())}
+				keyed={(r: SidebarRow): string => r.key} usesIndex={false}>
+				{sessionEntry}
+			</ForKeyedBy>
+		</ScrollView>
+	</View>;
+	const agentsSection = (): NeonNode => <View style={{ flexDirection: "column",
+		flexGrow: 1, flexShrink: 1, minHeight: 0 }}>
+		<SectionLabel text="Agents" />
+		<ScrollView style={{ flexGrow: 1, flexShrink: 1, minHeight: 0 }}>
+			<ForKeyedBy each={agents()}
+				keyed={(r: SidebarRow): string => r.key} usesIndex={false}>
+				{agentEntry}
+			</ForKeyedBy>
+			<View style={{ paddingLeft: INSET, flexShrink: 0 }}>
+				<ChromeCaption size={CAPTION_SIZE} color={CHROME_MUTED} text={
+					agents().length == 0 ? "No reported agents" : ""} />
+				<ChromeCaption size={CAPTION_SIZE} color={CHROME_ALERT} text={h.hosts()
+					.map((host: SidebarHost): string => host.metadataError)
+					.filter((s: string): boolean => s != "").join(" · ")} />
+			</View>
+		</ScrollView>
+	</View>;
+	if (props.section == "sessions") { return sessionsSection(); }
+	if (props.section == "agents") { return agentsSection(); }
 	const rail = (): NeonNode =>
 		<ScrollView style={{ flexGrow: 1, flexShrink: 1, minHeight: 0 }}>
 			<ForKeyedBy each={sidebarRows(h.hosts(), collapsed())}
@@ -473,28 +505,9 @@ export function Sidebar(props: { haro: HaroSurface }): NeonNode {
 		paddingTop: 2, backgroundColor: well(),
 	}}>
 		<Show when={!sidebarRailed(h.sidebarCols(), m.cellWidth())} fallback={rail()}>
-			<SectionLabel text="Sessions" />
-			<ScrollView style={{ flexGrow: 0, flexShrink: 1, maxHeight: "45%" }}>
-				<ForKeyedBy each={sidebarRows(h.hosts(), collapsed())}
-					keyed={(r: SidebarRow): string => r.key} usesIndex={false}>
-					{sessionEntry}
-				</ForKeyedBy>
-			</ScrollView>
+			{sessionsSection()}
 			<View style={{ height: 14, flexShrink: 0 }} />
-			<SectionLabel text="Agents" />
-			<ScrollView style={{ flexGrow: 1, flexShrink: 1, minHeight: 0 }}>
-				<ForKeyedBy each={agents()}
-					keyed={(r: SidebarRow): string => r.key} usesIndex={false}>
-					{agentEntry}
-				</ForKeyedBy>
-				<View style={{ paddingLeft: INSET, flexShrink: 0 }}>
-					<ChromeCaption size={CAPTION_SIZE} color={CHROME_MUTED}
-						text={agents().length == 0 ? "No reported agents" : ""} />
-					<ChromeCaption size={CAPTION_SIZE} color={CHROME_ALERT} text={h.hosts()
-						.map((host: SidebarHost): string => host.metadataError)
-						.filter((s: string): boolean => s != "").join(" · ")} />
-				</View>
-			</ScrollView>
+			{agentsSection()}
 		</Show>
 	</View>;
 }

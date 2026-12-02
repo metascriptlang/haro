@@ -74,7 +74,7 @@ function withAgent(
 	}] };
 }
 
-function rig(): Rig {
+function rig(section?: "sessions" | "agents"): Rig {
 	const [hosts, setHosts] = createSignal<SidebarHost[]>([host(7, "first")]);
 	const [cols, setCols] = createSignal<int32>(20);
 	const [theme, setTheme] = createSignal<ViewTheme>({
@@ -97,12 +97,28 @@ function rig(): Rig {
 	};
 	const root = mockNode("root");
 	const dispose = render(
-		element(<Sidebar haro={haro} />), mockHost(), root as unknown as HostNode,
+		element(<Sidebar haro={haro} section={section} />), mockHost(), root as unknown as HostNode,
 	);
 	return {
 		root: root, commands: commands, setHosts: setHosts,
 		setCols: setCols, setTheme: setTheme, dispose: dispose,
 	};
+}
+
+test "sessions and agents can be placed in separate layout blocks" {
+	const sessions = rig("sessions");
+	const agents = rig("agents");
+	try {
+		agents.setHosts([withAgent(host(7, "first"))]);
+		flush();
+		const spaces = mockToString(sessions.root);
+		const tasks = mockToString(agents.root);
+		assert spaces.includes("Session 1") && !spaces.includes("Agents"), spaces;
+		assert tasks.includes("haro") && !tasks.includes("Sessions"), tasks;
+	} finally {
+		sessions.dispose();
+		agents.dispose();
+	}
 }
 
 function rows(root: MockNode): MockNode[] {

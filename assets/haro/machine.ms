@@ -1,3 +1,7 @@
+import { AppCommand, CommandEntry } from "../../src/command/command";
+
+export { CommandEntry } from "../../src/command/command";
+
 export interface ExecResult {
 	code: int64;
 	stdout: string;
@@ -101,4 +105,23 @@ extern function hostKnownAgents(): Promise<string> from "haro.knownAgents";
 
 export async function knownAgents(): Promise<KnownAgent[]> {
 	return answered<KnownAgent[]>(await hostKnownAgents(), "knownAgents");
+}
+
+struct ParsedCommand {
+	error: string;
+	command: string;
+}
+
+extern function hostCommands(): string from "haro.commands";
+extern function hostParseCommand(words: string): string from "haro.parseCommand";
+
+export function commands(): CommandEntry[] { return answered<CommandEntry[]>(hostCommands(), "commands"); }
+
+export function command(name: string, args: string[]): AppCommand {
+	const words: Answer<string[]> = { value: [name, ...args] };
+	const parsed = answered<ParsedCommand>(hostParseCommand(JSON.stringify(words)), "command");
+	if (parsed.error != "") { throw new Error(`haro command ${name}: ${parsed.error}`); }
+	const read = JSON.parse<AppCommand>(parsed.command);
+	if (!read.ok) { throw new Error(`haro command ${name}: the command did not decode: ${read.error}`); }
+	return read.value;
 }

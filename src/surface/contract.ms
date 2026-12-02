@@ -11,6 +11,11 @@ export struct ResumeView {
 	sessions: int32;
 }
 
+export struct WindowView {
+	platform: string;
+	active: boolean;
+}
+
 export struct TitleStrip {
 	height: float64;
 	leading: float64;
@@ -53,6 +58,7 @@ export interface HaroSurface {
 	tabRename: Accessor<TabRenameView | null>;
 	agentFinder: Accessor<AgentFinderView | null>;
 	resume: Accessor<ResumeView>;
+	window: Accessor<WindowView>;
 	notice: (pane: HostPane) => NoticeView | null;
 	paneBackground: (pane: HostPane) => string;
 	run: (command: AppCommand) => void;

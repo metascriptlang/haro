@@ -135,6 +135,7 @@ function read(h: HaroSurface, name: string, arg: string): string {
 		"tabRename" => wrapped(h.tabRename()),
 		"agentFinder" => wrapped(h.agentFinder()),
 		"resume" => wrapped(h.resume()),
+		"window" => wrapped(h.window()),
 		"metrics" => {
 			const m: SurfaceMetrics = {
 				fontSize: h.metrics.fontSize(), fontFamily: h.metrics.fontFamily(),
@@ -198,7 +199,7 @@ export function watch(this v: UserViews, h: HaroSurface): void {
 		(): string => {
 			return `${wrapped(h.hosts())}|${wrapped(h.theme())}|${wrapped(h.frame())}|` +
 				`${wrapped(h.titleBar())}|${h.sidebarCols()}|${h.sidebarShown()}|${wrapped(h.closePrompt())}|${wrapped(h.hostDialog())}|` +
-				`${wrapped(h.tabRename())}|${wrapped(h.agentFinder())}|${wrapped(h.resume())}|${h.metrics.rowHeight()}|${h.metrics.cellWidth()}`;
+				`${wrapped(h.tabRename())}|${wrapped(h.agentFinder())}|${wrapped(h.resume())}|${wrapped(h.window())}|${h.metrics.rowHeight()}|${h.metrics.cellWidth()}`;
 		},
 		(now: string, was: string | null): Cleanup | null => {
 			const runner = v.runner;

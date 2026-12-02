@@ -395,3 +395,48 @@ test "a view titles the window and badges the Dock, and gives both back" {
 	views.close();
 	useDesktop(null);
 }
+
+test "a view lists the window commands, runs one by name, is refused a bad one, and reads the window" {
+	const s = sourcesIn("commands");
+	const text = `import { HaroViews, NeonNode, NeonEvent, View, Text, Pressable, ViewProps, createSignal } from "haro/views";\n` +
+		`import { commands, command } from "haro/machine";\n` +
+		"function Side(props: ViewProps): NeonNode {\n" +
+		"\tconst h = props.haro;\n" +
+		"\tconst [said, setSaid] = createSignal<string>(\"idle\");\n" +
+		"\tconst press: (e: NeonEvent) => void = (e: NeonEvent): void => {\n" +
+		"\t\th.run(command(\"select_tab\", [\"0\", \"2\"]));\n" +
+		"\t\tlet refused = \"no\";\n" +
+		"\t\ttry { h.run(command(\"select_tab\", [\"0\"])); } catch (e) { refused = \"yes\"; }\n" +
+		"\t\tsetSaid(`ran refused ${refused}`);\n" +
+		"\t};\n" +
+		"\tconst listed = commands();\n" +
+		"\tconst tab = listed.find((c) => c.name == \"select_tab\");\n" +
+		"\treturn <View><Text>{`${h.window().platform} ${h.window().active} ${tab === undefined ? \"none\" : tab.args.join(\" \")} ${listed.some((c) => c.name == \"new_tab\" && c.optional)}`}</Text>\n" +
+		"\t\t<Pressable onPress={press}><Text>{said()}</Text></Pressable></View>;\n" +
+		"}\n" +
+		"export const views: HaroViews = { sidebar: Side };\n";
+	if (!writeFile(s.file, text).ok) { throw new Error(`cannot write ${s.file}`); }
+	const views = new UserViews(s);
+	const errors: string[] = [];
+	views.onError = (message: string): void => { errors.push(message); };
+	const ran: string[] = [];
+	const h = mockSurface();
+	h.run = (c: AppCommand): void => { ran.push(c.kind == AppCommandKind.SelectTab ? `SelectTab ${c.tab.tab as int32}` : c.kind.toString()); };
+	const dispose = createRoot((d: Dispose): Dispose => {
+		views.watch(h);
+		return d;
+	});
+	const loaded = views.reload();
+	flush();
+	assert loaded.ok, loaded.ok ? "" : loaded.error;
+	const root = mockNode("root");
+	const _unmount = render(element(<Overridable views={views} name="sidebar"
+		fallback={(): NeonNode => <Text>compiled sidebar</Text>} />), mockHost(), root as unknown as HostNode);
+	flush();
+	assert mockToString(root).includes("darwin true HOST TAB true"), mockToString(root);
+	tap(root);
+	assert mockToString(root).includes("ran refused yes"), `${mockToString(root)} errors: ${errors.join(" | ")}`;
+	assert ran.join(",") == "SelectTab 2", ran.join(",");
+	views.close();
+	dispose();
+}

@@ -11,6 +11,7 @@ import {
 import { runPolled } from "../process/polled";
 import { SurfaceValue } from "../surface/contract";
 import { resumableAgents } from "../server/agents";
+import { commandCatalog, parseDo } from "../command/cli";
 
 export const EXEC_TIMEOUT_MS: int32 = 30000;
 export const EXEC_TIMEOUT_CAP_MS: int32 = 600000;
@@ -18,6 +19,16 @@ const EXEC_OUTPUT_BYTES: int32 = 8 * 1024 * 1024;
 const ENV_TIMEOUT_MS: int32 = 10000;
 const ENV_BYTES: int32 = 1024 * 1024;
 export const TEXT_FILE_BYTES: int32 = 1024 * 1024;
+
+export struct ParsedCommand {
+	error: string;
+	command: string;
+}
+
+export function parsedCommand(words: string[]): ParsedCommand {
+	const parsed = parseDo(words);
+	return parsed.ok ? { error: "", command: JSON.stringify(parsed.value) } : { error: parsed.error, command: "" };
+}
 
 export struct ExecRequest {
 	command: string;
@@ -131,6 +142,11 @@ export function writeTextFor(request: WriteRequest): Result<void, string> {
 		return Result.err(`${path} could not be replaced: ${moved.error.toString()}`);
 	}
 	return Result.ok(null);
+}
+
+function answerNow<T>(value: T): RaiserValue {
+	const w: SurfaceValue<T> = { value: value };
+	return boxString(JSON.stringify(w));
 }
 
 function answer<T>(value: T): RaiserHostValue {
@@ -326,6 +342,12 @@ export function registerViewApi(): void {
 		const _settling = settleKnown(promise);
 		return hostPromiseValue(promise);
 	}, "() => Promise<string>");
+	implementRoutine("haro.commands", (a: RaiserValue[]): RaiserValue =>
+		answerNow(commandCatalog()), "() => string");
+	implementRoutine("haro.parseCommand", (a: RaiserValue[]): RaiserValue => {
+		const words = JSON.parse<SurfaceValue<string[]>>(unboxString(a[0]));
+		return answerNow(words.ok ? parsedCommand(words.value.value) : { error: `a command did not decode: ${words.error}`, command: "" });
+	}, "(string) => string");
 	implementRoutine("haro.home", (a: RaiserValue[]): RaiserValue => boxString(homeDir()), "() => string");
 	implementRoutine("haro.appHome", (a: RaiserValue[]): RaiserValue => boxString(dirname(configPath())), "() => string");
 }

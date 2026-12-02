@@ -27,6 +27,8 @@ import { predicts } from "../controller/predict";
 import { Axis, DividerCells, Pane, PaneId, panes } from "../workspace/tree";
 import { HostId, HostPane, HostTab } from "../workspace/hosted";
 import { homeDir } from "std/os";
+import { platform } from "std/process";
+import { useAppState } from "../../../neon/src/api/appState";
 import {
 	Message, MessageKind, countsSeenTurns, splitsBefore, swapsPanes,
 } from "../server/protocol";
@@ -111,7 +113,7 @@ import {
 	AgentFinderView, ResumeView,
 	ClosePrompt,
 	FrameView,
-	HaroSurface, TitleStrip, ViewStore,
+	HaroSurface, TitleStrip, ViewStore, WindowView,
 	HostDialogView,
 	TabRenameView,
 	NoticeView,
@@ -1700,6 +1702,7 @@ export function run(this v: WorkspaceView, c: AppCommand): void {
 }
 
 export function surface(this v: WorkspaceView): HaroSurface {
+	const appState = useAppState();
 	return {
 		store: v.store,
 		titleBar: accessor((): TitleStrip => {
@@ -1731,6 +1734,7 @@ export function surface(this v: WorkspaceView): HaroSurface {
 				sessions: contexts.filter((c: PaneContext): boolean => c.resumes != "").length as int32,
 			};
 		}),
+		window: accessor((): WindowView => ({ platform: platform, active: appState() == "active" })),
 		notice: (at: HostPane): NoticeView | null => {
 			const p = v.paneAt(at);
 			return p === null ? null : p.model.notice.noticeView();

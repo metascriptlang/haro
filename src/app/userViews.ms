@@ -26,6 +26,7 @@ import {
 } from "../../../recompiler/src/embed/index";
 import { AppCommand, HaroSurface, HostPane, SurfaceMetrics, SurfaceValue } from "../surface/surface";
 import { packagesBeside } from "../config/packages";
+import { registerViewApi } from "./viewApi";
 
 export const VIEW_NAMES: string[] = ["brand", "topBar", "sidebar", "statusBar"];
 
@@ -173,6 +174,7 @@ function serve(v: UserViews): void {
 	const other = serving;
 	if (other !== null && other !== v) { throw new Error("internal: two views.ms guests share one process's haro routines"); }
 	serving = v;
+	registerViewApi();
 	if (registered) { return; }
 	registered = true;
 	implementRoutine("haro.read", (a: RaiserValue[]): RaiserValue =>

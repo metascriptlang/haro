@@ -244,3 +244,114 @@ test "the first views load runs after the component body, where a signal write i
 	assert loaded !== null && loaded.ok;
 	dispose();
 }
+
+test "a view awaits exec on the person's machine and shows what the program printed" {
+	const s = sourcesIn("exec");
+	const text = `import { HaroViews, NeonNode, NeonEvent, View, Text, Pressable, ViewProps, createSignal } from "haro/views";\n` +
+		`import { exec } from "haro/machine";\n` +
+		"function Brand(props: ViewProps): NeonNode {\n" +
+		"\tconst [said, setSaid] = createSignal<string>(\"asked nothing\");\n" +
+		"\tconst ask = async (): Promise<void> => {\n" +
+		"\t\ttry {\n" +
+		"\t\t\tconst ran = await exec(\"sh\", [\"-c\", \"echo from the machine; exit 2\"]);\n" +
+		"\t\t\tsetSaid(`said ${ran.stdout.trim()} code ${ran.code}`);\n" +
+		"\t\t} catch (e) { setSaid(`refused ${e.message}`); }\n" +
+		"\t};\n" +
+		"\tconst press: (e: NeonEvent) => void = (e: NeonEvent): void => { const _asking = ask(); };\n" +
+		"\treturn <View><Pressable onPress={press}><Text>{said()}</Text></Pressable></View>;\n" +
+		"}\n" +
+		"export const views: HaroViews = { brand: Brand };\n";
+	if (!writeFile(s.file, text).ok) { throw new Error(`cannot write ${s.file}`); }
+	const views = new UserViews(s);
+	const loaded = views.reload();
+	flush();
+	assert loaded.ok, loaded.ok ? "" : loaded.error;
+	const root = shown(views);
+	assert mockToString(root).includes("asked nothing"), mockToString(root);
+	tap(root);
+	for (let i = 0; i < 250 && !mockToString(root).includes("said") && !mockToString(root).includes("refused"); i++) {
+		await sleepAsync(20);
+		flush();
+	}
+	assert mockToString(root).includes("said from the machine code 2"), mockToString(root);
+	views.close();
+}
+
+test "a view reads and writes a text file over what it read, and is refused a stale write" {
+	const s = sourcesIn("files");
+	const note = `${s.file.slice(0, s.file.lastIndexOf("/"))}/note.txt`;
+	const text = `import { HaroViews, NeonNode, NeonEvent, View, Text, Pressable, ViewProps, createSignal } from "haro/views";\n` +
+		`import { readTextFile, writeTextFile, home } from "haro/machine";\n` +
+		"function Brand(props: ViewProps): NeonNode {\n" +
+		"\tconst [said, setSaid] = createSignal<string>(\"idle\");\n" +
+		"\tconst run = async (): Promise<void> => {\n" +
+		`\t\tconst path = ${JSON.stringify(note)};\n` +
+		"\t\ttry {\n" +
+		"\t\tconst before = await readTextFile(path);\n" +
+		"\t\tawait writeTextFile(path, \"one\", before);\n" +
+		"\t\tconst after = await readTextFile(path);\n" +
+		"\t\tlet refused = \"no\";\n" +
+		"\t\ttry { await writeTextFile(path, \"two\", \"stale\"); } catch (e) { refused = \"yes\"; }\n" +
+		"\t\tsetSaid(`files ${before === null ? \"absent\" : \"present\"} ${after ?? \"\"} refused ${refused} home ${home() != \"\"}`);\n" +
+		"\t\t} catch (e) { setSaid(`files failed ${e.message}`); }\n" +
+		"\t};\n" +
+		"\tconst press: (e: NeonEvent) => void = (e: NeonEvent): void => { const _running = run(); };\n" +
+		"\treturn <View><Pressable onPress={press}><Text>{said()}</Text></Pressable></View>;\n" +
+		"}\n" +
+		"export const views: HaroViews = { brand: Brand };\n";
+	if (!writeFile(s.file, text).ok) { throw new Error(`cannot write ${s.file}`); }
+	const views = new UserViews(s);
+	const loaded = views.reload();
+	flush();
+	assert loaded.ok, loaded.ok ? "" : loaded.error;
+	const root = shown(views);
+	tap(root);
+	for (let i = 0; i < 250 && !mockToString(root).includes("files "); i++) {
+		await sleepAsync(20);
+		flush();
+	}
+	assert mockToString(root).includes("files absent one refused yes home true"), mockToString(root);
+	views.close();
+}
+
+test "a view waits on a watched folder and hears the file written there" {
+	const s = sourcesIn("watch");
+	const dir = `${s.file.slice(0, s.file.lastIndexOf("/"))}/watched`;
+	assert ensureDir(dir).ok;
+	const text = `import { HaroViews, NeonNode, NeonEvent, View, Text, Pressable, ViewProps, createSignal } from "haro/views";\n` +
+		`import { watchFolder, unwatchFolder } from "haro/machine";\n` +
+		"function Brand(props: ViewProps): NeonNode {\n" +
+		"\tconst [said, setSaid] = createSignal<string>(\"idle\");\n" +
+		"\tconst run = async (): Promise<void> => {\n" +
+		`\t\tconst dir = ${JSON.stringify(dir)};\n` +
+		"\t\tsetSaid(\"watching\");\n" +
+		"\t\ttry {\n" +
+		"\t\tconst paths = await watchFolder(dir);\n" +
+		"\t\tunwatchFolder(dir);\n" +
+		"\t\tsetSaid(`heard ${paths.some((p: string): boolean => p.endsWith(\"/fresh.txt\") || p == dir)}`);\n" +
+		"\t\t} catch (e) { setSaid(`heard failed ${e.message}`); }\n" +
+		"\t};\n" +
+		"\tconst press: (e: NeonEvent) => void = (e: NeonEvent): void => { const _running = run(); };\n" +
+		"\treturn <View><Pressable onPress={press}><Text>{said()}</Text></Pressable></View>;\n" +
+		"}\n" +
+		"export const views: HaroViews = { brand: Brand };\n";
+	if (!writeFile(s.file, text).ok) { throw new Error(`cannot write ${s.file}`); }
+	const views = new UserViews(s);
+	const loaded = views.reload();
+	flush();
+	assert loaded.ok, loaded.ok ? "" : loaded.error;
+	const root = shown(views);
+	tap(root);
+	for (let i = 0; i < 50 && !mockToString(root).includes("watching"); i++) {
+		await sleepAsync(20);
+		flush();
+	}
+	await sleepAsync(200);
+	assert writeFile(`${dir}/fresh.txt`, "new").ok;
+	for (let i = 0; i < 250 && !mockToString(root).includes("heard"); i++) {
+		await sleepAsync(20);
+		flush();
+	}
+	assert mockToString(root).includes("heard true"), mockToString(root);
+	views.close();
+}

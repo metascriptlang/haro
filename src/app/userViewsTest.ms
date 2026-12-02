@@ -16,6 +16,7 @@ import { Overridable, UserViews, ViewSources, close, reload, reloadSettled, watc
 import { AppCommand, AppCommandKind, SidebarHost } from "../surface/surface";
 import { mockSurface } from "./surfaceTestSupport";
 import { useDesktop } from "./viewApi";
+import { LayoutView } from "./components/layout/viewLayout";
 
 let clock = 1000.0;
 
@@ -29,8 +30,8 @@ function nth(n: MockNode, tag: string, index: int32, found: MockNode[]): MockNod
 	return null;
 }
 
-function tap(root: MockNode): void {
-	const hit = nth(root, "pressable", 0, []);
+function tap(root: MockNode, index: int32 = 0): void {
+	const hit = nth(root, "pressable", index, []);
 	if (hit === null) { throw new Error(`no pressable in ${mockToString(root)}`); }
 	const node = hit as MockNode;
 	clock += 10;
@@ -57,7 +58,7 @@ function sourcesIn(name: string): ViewSources {
 	};
 }
 
-function writeBrand(s: ViewSources, label: string, extra: string = ""): void {
+function writeBrand(s: ViewSources, label: string, extra: string = "", name: string = "brand"): void {
 	const text = `import { HaroViews, NeonNode, NeonEvent, View, Text, Pressable, ViewProps, createSignal } from "haro/views";\n` +
 		`${extra}\n` +
 		"function Brand(props: ViewProps): NeonNode {\n" +
@@ -66,36 +67,45 @@ function writeBrand(s: ViewSources, label: string, extra: string = ""): void {
 		`\treturn <View><Text>${label}</Text>\n` +
 		"\t\t<Pressable onPress={inc}><Text>{`count ${count()}`}</Text></Pressable></View>;\n" +
 		"}\n" +
-		"export const views: HaroViews = { brand: Brand };\n";
+		`export const views: HaroViews = { ${JSON.stringify(name)}: Brand };\n`;
 	if (!writeFile(s.file, text).ok) { throw new Error(`cannot write ${s.file}`); }
 }
 
-function shown(views: UserViews): MockNode {
+function shown(views: UserViews, name: string = "brand"): MockNode {
 	const root = mockNode("root");
-	const _unmount = render(element(<Overridable views={views} name="brand"
+	const _unmount = render(element(<Overridable views={views} name={name}
 		fallback={(): NeonNode => <Text>compiled brand</Text>} />), mockHost(), root as unknown as HostNode);
 	return root;
 }
 
-test "a views.ms brand replaces the compiled one, keeps its count across an edit, and a broken edit keeps the last good view" {
+test "a named view keeps its count across an edit and a broken edit keeps the last good view" {
 	const s = sourcesIn("edits");
-	writeBrand(s, "mine v1");
+	const name = "agent-list,wide";
+	writeBrand(s, "mine v1", "", name);
 	const views = new UserViews(s);
 	const first = views.reload();
 	flush();
 	assert first.ok, first.ok ? "" : first.error;
-	const root = shown(views);
+	assert first.value.length == 1 && first.value[0] == name;
+	const root = shown(views, name);
 	assert mockToString(root).includes("mine v1") && !mockToString(root).includes("compiled brand"), mockToString(root);
 	tap(root);
 	tap(root);
 	assert mockToString(root).includes("count 2"), mockToString(root);
 
-	writeBrand(s, "mine v2");
+	writeBrand(s, "mine v2", "", name);
 	const edited = views.reload();
 	flush();
 	assert edited.ok, edited.ok ? "" : edited.error;
 	assert mockToString(root).includes("mine v2"), `the edit shows: ${mockToString(root)}`;
 	assert mockToString(root).includes("count 2"), `the count is kept: ${mockToString(root)}`;
+
+	writeBrand(s, "must not mount", `import { HaroLayout } from "haro/views";\n` +
+		`export const layout: HaroLayout = { kind: "block", view: "missing" };`, name);
+	const badLayout = views.reload();
+	flush();
+	assert !badLayout.ok && badLayout.error.includes("missing"), badLayout.ok ? "accepted unknown view" : badLayout.error;
+	assert mockToString(root).includes("mine v2") && mockToString(root).includes("count 2"), mockToString(root);
 
 	writeBrand(s, "mine v3", "const broken: int32 = \"not a number\";");
 	const refused = views.reload();
@@ -149,11 +159,14 @@ test "an edit that changes which library code views.ms uses applies in a fresh g
 	if (!writeFile(s.file, "import { HaroViews } from \"haro/views\";\nexport const views: HaroViews = {};\n").ok) {
 		throw new Error(`cannot write ${s.file}`);
 	}
+	const errors: string[] = [];
+	views.onError = (message: string): void => { errors.push(message); };
 	const emptied = views.reload();
 	flush();
 	assert emptied.ok, emptied.ok ? "" : emptied.error;
 	assert mockToString(root).includes("compiled brand") && !mockToString(root).includes("tag v2"),
 		`dropping the last view brings the compiled one back: ${mockToString(root)}`;
+	assert errors.length == 0, errors.join("\n");
 	views.close();
 }
 
@@ -220,6 +233,81 @@ test "a views.ms sidebar reads the window's live hosts without remounting, runs 
 		`the edit shows and keeps its state: ${mockToString(root)}`;
 	views.close();
 	dispose();
+}
+
+test "two blocks of a typed guest component keep independent state when reordered and edited" {
+	const s = sourcesIn("instances");
+	const source = (edited: boolean): string => {
+		const order = edited ? ["footer", "header"] : ["header", "footer"];
+		const children = order.map(id => ({ kind: "block", id, view: id }));
+		return `import { HaroLayout, HaroViews, NeonNode, Pressable, Text, createSignal } from "haro/views";
+function Chrome(props: { footer: boolean }): NeonNode {
+	const [count, setCount] = createSignal<int32>(0);
+	return <Pressable onPress={() => { setCount(count() + 1); }}>
+		<Text>{(props.footer ? "foot" : "head") + " ${edited ? "v2" : "v1"}:" + count().toString()}</Text>
+	</Pressable>;
+}
+export const views: HaroViews = {
+	header: () => <Chrome footer={false} />,
+	footer: () => <Chrome footer={true} />,
+};
+export const layout: HaroLayout = { kind: "column", children: ${JSON.stringify(children)} };`;
+	};
+	const views = new UserViews(s);
+	const errors: string[] = [];
+	views.onError = (message: string): void => { errors.push(message); };
+	assert writeFile(s.file, source(false)).ok;
+	const first = views.reload();
+	assert first.ok, first.ok ? "" : first.error;
+	const output = mockNode("root");
+	const block = (name: string): NeonNode => <Overridable views={views}
+		name={name} fallback={(): NeonNode => <Text>fallback</Text>} />;
+	flush();
+	const layout = () => {
+		const current = views.layout();
+		if (current === null) { throw new Error("expected two mounted blocks"); }
+		return current;
+	};
+	const dispose = render(element(<LayoutView node={layout()}
+		block={block} />), mockHost(), output as unknown as HostNode);
+	try {
+		tap(output, 0);
+		tap(output, 1);
+		tap(output, 1);
+		const before = mockToString(output);
+		assert before.includes("head v1:1") && before.includes("foot v1:2"), before;
+		assert writeFile(s.file, source(true)).ok;
+		const next = views.reload();
+		assert next.ok, next.ok ? "" : next.error;
+		flush();
+		const after = mockToString(output);
+		assert after.includes("foot v2:2") && after.includes("head v2:1"), after;
+		assert after.indexOf("foot v2:2") < after.indexOf("head v2:1"), after;
+		tap(output, 0);
+		assert mockToString(output).includes("foot v2:3"), mockToString(output);
+		assert errors.length == 0, errors.join("\n");
+	} finally {
+		dispose();
+		views.close();
+	}
+}
+
+test "a window layout can use only shipped views without a registry" {
+	const s = sourcesIn("layoutOnly");
+	assert writeFile(s.file, `import { HaroLayout } from "haro/views";\n` +
+		`export const layout: HaroLayout = { kind: "row", children: [` +
+		`{ kind: "block", view: "agents", px: 180 }, ` +
+		`{ kind: "block", view: "terminals" }] };\n`).ok;
+	const views = new UserViews(s);
+	const first = views.reload();
+	assert first.ok, first.ok ? "" : first.error;
+	assert first.value.length == 0, first.value.join(",");
+	flush();
+	const layout = views.layout();
+	assert layout !== null && layout.children?.length == 2, views.layoutText;
+	views.close();
+	flush();
+	assert views.layout() === null;
 }
 
 test "with no views.ms the compiled view shows and no guest opens" {

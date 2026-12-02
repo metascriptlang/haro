@@ -1,8 +1,11 @@
 import { exists, readFile, rename, remove, writeFile } from "std/fs";
 import { dirname } from "std/fs/path";
+import { parseSource } from "../../../recompiler/src/parser/statements/validation";
+import { getDeclName } from "../../../recompiler/src/checker/collectPass";
+import { NodeKind, ProgramData } from "../../../recompiler/src/ast/node";
+import { HaroLayout, checkLayout } from "../surface/viewLayout";
 import { NeonNode } from "../../../neon/src/render/node";
-import { Host, HostNode } from "../../../neon/src/render/hostTypes";
-import { Show } from "../../../neon/src/macros/ui/flow";
+import { For } from "../../../neon/src/macros/ui/flow";
 import { View } from "../../../neon/src/components/primitives";
 import { Style } from "../../../neon/src/render/style";
 import { Accessor, Setter, createSignal, untrack } from "../../../neon/src/core/signal";
@@ -12,7 +15,7 @@ import {
 	Diagnostic,
 	GuestProgram,
 	GuestSlot,
-	callGuest,
+	callGuest, hostString,
 	closeGuest,
 	loadSavedGuest,
 	openGuest,
@@ -28,8 +31,6 @@ import { AppCommand, HaroSurface, HostPane, SurfaceMetrics, SurfaceValue } from 
 import { packagesBeside } from "../config/packages";
 import { registerViewApi } from "./viewApi";
 
-export const VIEW_NAMES: string[] = ["brand", "topBar", "sidebar", "statusBar"];
-
 export interface ViewSources {
 	file: string;
 	api: string;
@@ -37,28 +38,36 @@ export interface ViewSources {
 	metascript: string;
 }
 
-function guestEntry(s: ViewSources): string {
+function guestEntry(s: ViewSources): Result<string, string> {
+	const source = readFile(s.file);
+	if (!source.ok) { return Result.err(`cannot read ${s.file}`); }
+	const parsed = parseSource(source.value);
+	if (!parsed.ok) { return Result.err(`${s.file}: ${parsed.error}`); }
+	const exports = (parsed.value.data as ProgramData).programStmts
+		.filter(stmt => stmt.kind == NodeKind.ExportDecl).map(stmt => getDeclName(stmt));
+	const hasLayout = exports.includes("layout");
+	if (!hasLayout && !exports.includes("views")) {
+		return Result.err(`${s.file}: export a views registry or layout`);
+	}
 	const guest = JSON.stringify(`${s.neon}/src/platform/raiser/guest`);
-	let text = `import { mountGuest } from ${guest};\n` +
+	return Result.ok(`import { mountGuest } from ${guest};\n` +
 		`import { NeonNode } from ${JSON.stringify(`${s.neon}/src/render/hostTypes`)};\n` +
-		`import { HaroViews } from "haro/views";\n` +
+		`import { HaroViews, HaroLayout } from "haro/views";\n` +
 		`import { haroSurface } from "haro/surface";\n` +
-		`import { views as written } from "./views";\n` +
+		(exports.includes("views") ? `import { views as written } from "./views";\n` : "") +
+		(hasLayout ? `import { layout } from "./views";\n` : "") +
 		`export { raiserDispatch, raiserDispose } from ${guest};\n` +
 		`export { haroChanged } from "haro/surface";\n` +
-		"const views: HaroViews = written;\n" +
-		"export function overridden(): string {\n\tconst names: string[] = [];\n";
-	for (const name of VIEW_NAMES) {
-		text += `\tif (views.${name} !== undefined) { names.push(${JSON.stringify(name)}); }\n`;
-	}
-	text += "\treturn names.join(\",\");\n}\n";
-	for (const name of VIEW_NAMES) {
-		text += `export function ${name}(root: int32): void {\n` +
-			`\tconst view = views.${name};\n` +
-			`\tif (view === undefined) { throw new Error("views.ms gives no ${name} view"); }\n` +
-			"\tmountGuest(root, (): NeonNode => view({ haro: haroSurface() }));\n}\n";
-	}
-	return text;
+		`const views: HaroViews = ${exports.includes("views") ? "written" : "{}"};\n` +
+		`const tree: HaroLayout | null = ${hasLayout ? "layout" : "null"};\n` +
+		"export function overridden(): string {\n" +
+		"\tconst names: string[] = [];\n" +
+		"\tfor (const name of views.keys()) { names.push(name); }\n" +
+		"\treturn JSON.stringify({ names: names, layout: tree });\n}\n" +
+		"export function mountView(root: int32, name: string): void {\n" +
+		"\tconst view = views.get(name);\n" +
+		"\tif (view === null) { throw new Error(`views.ms gives no ${name} view`); }\n" +
+		"\tmountGuest(root, (): NeonNode => view({ haro: haroSurface() }));\n}\n");
 }
 
 function entryOf(s: ViewSources): string {
@@ -82,11 +91,32 @@ function described(diagnostics: Diagnostic[]): string {
 		`${d.file}${d.line > 0 ? `:${d.line}:${d.column}` : ""}: ${d.message}`).join("\n");
 }
 
+struct ViewRegistry {
+	names: string[];
+	layout: HaroLayout | null;
+}
+
+function registryOf(p: GuestProgram): Result<ViewRegistry, string> {
+	const listed = try callGuest(p, "overridden", []);
+	const registry = try JSON.parse<ViewRegistry>(listed.text());
+	if (registry.layout !== null) { try checkLayout(registry.layout, registry.names); }
+	return Result.ok(registry);
+}
+
+function inspectGuest(p: GuestProgram, bytes: Uint8Array): Result<ViewRegistry, string> {
+	const loaded = loadSavedGuest(p, bytes);
+	if (!loaded.ok) { return Result.err(described(loaded.error)); }
+	return registryOf(p);
+}
+
 export class UserViews {
 	sources: ViewSources;
 	compiler: GuestProgram | null = null;
 	runner: GuestProgram | null = null;
 	loaded: boolean = false;
+	layout: Accessor<HaroLayout | null>;
+	setLayout: Setter<HaroLayout | null>;
+	layoutText: string = "null";
 	names: Accessor<string[]>;
 	setNames: Setter<string[]>;
 	onError: (message: string) => void = (message: string): void => { console.error(message); };
@@ -94,6 +124,9 @@ export class UserViews {
 
 	constructor(sources: ViewSources) {
 		this.sources = sources;
+		const [layout, setLayout] = createSignal<HaroLayout | null>(null);
+		this.layout = layout;
+		this.setLayout = setLayout;
 		const [names, setNames] = createSignal<string[]>([]);
 		this.names = names;
 		this.setNames = setNames;
@@ -213,13 +246,15 @@ export function watch(this v: UserViews, h: HaroSurface): void {
 	);
 }
 
-export function program(this v: UserViews): GuestProgram {
+function programsFor(v: UserViews, name: string): GuestProgram[] {
+	const names = v.names();
 	const runner = v.runner;
-	if (runner === null) { throw new Error("internal: a views slot mounts before views.ms loaded"); }
-	return runner;
+	return runner !== null && names.includes(name) ? [runner] : [];
 }
 
 export function close(this v: UserViews): void {
+	v.setLayout(null);
+	v.layoutText = "null";
 	v.setNames([]);
 	for (const p of [v.compiler, v.runner]) { if (p !== null) { closeGuest(p); } }
 	v.compiler = null;
@@ -241,7 +276,8 @@ export function reload(this v: UserViews): Result<string[], string> {
 		return Result.err(`views.ms needs Neon's sources at ${s.neon}, which this build does not carry`);
 	}
 	try packagesBeside(s.file, s.api);
-	try writeChanged(entryOf(s), guestEntry(s));
+	const entry = try guestEntry(s);
+	try writeChanged(entryOf(s), entry);
 	if (v.compiler === null) {
 		serve(v);
 		v.compiler = try opened(s);
@@ -254,26 +290,30 @@ export function reload(this v: UserViews): Result<string[], string> {
 	const saved = saveGuest(v.compiler as GuestProgram, entryOf(s));
 	if (!saved.ok) { return Result.err(described(saved.error)); }
 	const runner = v.runner as GuestProgram;
-	if (!v.loaded) {
-		const first = loadSavedGuest(runner, saved.value);
-		if (!first.ok) { return Result.err(described(first.error)); }
-		v.loaded = true;
-	} else {
-		const swapped = refreshSavedGuest(runner, saved.value);
-		if (!swapped.ok) {
-			const fresh = reloadSavedGuest(runner, saved.value);
-			if (!fresh.ok) {
+	const candidate = v.loaded ? try opened(s) : runner;
+	try {
+		const registry = try inspectGuest(candidate, saved.value);
+		if (v.loaded && !refreshSavedGuest(runner, saved.value).ok) {
+			if (v.names().some(name => !registry.names.includes(name))) {
+				candidate.onError = runner.onError;
+				v.runner = candidate;
+				closeGuest(runner);
+			} else if (!reloadSavedGuest(runner, saved.value).ok) {
 				const restarted = loadSavedGuest(runner, saved.value);
 				if (!restarted.ok) { return Result.err(described(restarted.error)); }
 			}
 		}
+		v.loaded = true;
+		const text = JSON.stringify(registry.layout);
+		if (v.layoutText != text) {
+			v.layoutText = text;
+			v.setLayout(registry.layout);
+		}
+		v.setNames(registry.names);
+		return Result.ok(registry.names);
+	} finally {
+		if (candidate !== v.runner) { closeGuest(candidate); }
 	}
-	const listed = callGuest(runner, "overridden", []);
-	if (!listed.ok) { return Result.err(listed.error); }
-	const text = listed.value.text();
-	const names = text == "" ? [] : text.split(",");
-	v.setNames(names);
-	return Result.ok(names);
 }
 
 // A load writes the names signal, so one asked for from a component body waits until the body has settled.
@@ -295,13 +335,12 @@ export function Overridable(props: {
 	fallback: () => NeonNode;
 	box?: Style;
 }): NeonNode {
-	if (!VIEW_NAMES.includes(props.name)) { throw new Error(`internal: ${props.name} is not a view views.ms can replace`); }
 	const v = props.views;
 	if (v === null) { return props.fallback(); }
-	const guest: NeonNode = (host: Host, parent: HostNode, before: HostNode | null): void => {
-		GuestSlot({ program: v.program(), view: props.name, fallback: props.fallback() })(host, parent, before);
-	};
-	return <Show when={v.names().includes(props.name)} fallback={props.fallback()}>
-		<View style={props.box ?? ROW_BOX}>{guest}</View>
-	</Show>;
+	return <For each={programsFor(v, props.name)} fallback={props.fallback()}>
+		{(program: GuestProgram): NeonNode => <View style={props.box ?? ROW_BOX}>
+			{GuestSlot({ program, view: "mountView", args: [hostString(props.name)],
+				fallback: props.fallback() })}
+		</View>}
+	</For>;
 }

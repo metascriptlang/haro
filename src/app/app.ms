@@ -1,7 +1,7 @@
 import { NeonNode } from "../../../neon/src/render/node";
 import { NeonEvent } from "../../../neon/src/render/event";
 import { Style } from "../../../neon/src/render/style";
-import { For, Show } from "../../../neon/src/macros/ui/flow";
+import { For, ForUnkeyed, Show } from "../../../neon/src/macros/ui/flow";
 import { Accessor } from "../../../neon/src/core/signal";
 import { createEffect } from "../../../neon/src/core/effect";
 import { Cleanup } from "../../../neon/src/core/types";
@@ -15,13 +15,15 @@ import { cancelDialog, confirmDialog } from "./components/features/terminal/pane
 import { TerminalPane } from "./components/features/terminal/terminalPane";
 import { PaneMenu } from "./components/features/workspace/paneMenu";
 import { PaneFrame, paneHeaderHeight } from "./components/features/workspace/paneFrame";
-import { Brand, PANE_MARGIN, StatusBar, TopBar, paneRightMargin } from "./components/features/workspace/chrome";
+import { Brand, PANE_MARGIN, StatusBar, TabBar, TopBar, paneRightMargin } from "./components/features/workspace/chrome";
 import { Overridable, UserViews } from "./userViews";
 import { Sidebar, SidebarDrag, SidebarEdge } from "./components/features/sidebar/sidebar";
 import { ConfirmClose } from "./components/features/confirm/confirmClose";
 import { HostDialog } from "./components/features/hosts/hostDialog";
 import { GridNavigation } from "./components/layout/gridNavigation";
 import { AgentFinder } from "./components/features/agents/agentFinder";
+import { LayoutView } from "./components/layout/viewLayout";
+import { HaroLayout } from "../surface/viewLayout";
 import { CursorTrail } from "./components/content/cursor";
 import {
 	WorkspaceView,
@@ -99,15 +101,24 @@ export function App(v: WorkspaceView, views: UserViews | null = null): NeonNode 
 	};
 	const drag: SidebarDrag = { held: false, from: 0, width: 0 };
 	const rightSidebar = (): boolean => v.sidebarShown() && !v.chrome().sidebarLeft;
-	return <Void style={{ backgroundColor: h.theme().background,
-		flexDirection: "column" }}>
-		<View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, flexDirection: "column" }}
-			onPointerUp={(e: NeonEvent): void => { v.giveKeyboardToPane(); }}>
-			<GridNavigation rowHeight={h.metrics.rowHeight} paneInset={(): float64 => h.frame().inset}
+	const terminals = (): NeonNode => <View style={{ flexGrow: 1, flexShrink: 1,
+		flexBasis: 0, flexDirection: "column" }}>
+		<View style={{ flexShrink: 0, height: paneHeaderHeight(h.frame(), h.metrics) }} />
+		<View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}
+			onLayout={(e: NeonEvent): void => { v.laidOut(e); }}>
+			<For each={[v.shown()]} keyed={(id: HostId): number => id as int32}>
+				{(shown: Accessor<HostId>): NeonNode => <HostFrame view={v} menu={openMenu} />}
+			</For>
+		</View>
+	</View>;
+	const brand = (): NeonNode => <Overridable views={views} name="brand"
+		fallback={(): NeonNode => <Brand />} />;
+	const topBar = (): NeonNode => <Overridable views={views} name="topBar" box={BAR_BOX}
+		fallback={(): NeonNode => <TopBar haro={h}
+			leftSidebar={(): boolean => v.chrome().sidebarLeft} brand={brand} />} />;
+	const defaultGrid = (): NeonNode => <GridNavigation rowHeight={h.metrics.rowHeight} paneInset={(): float64 => h.frame().inset}
 				reserved={paneHeaderHeight(h.frame(), h.metrics) + 2 * h.frame().inset}
-				bar={(): NeonNode => <Overridable views={views} name="topBar" box={BAR_BOX} fallback={(): NeonNode =>
-				<TopBar haro={h} leftSidebar={(): boolean => v.chrome().sidebarLeft} brand={(): NeonNode =>
-					<Overridable views={views} name="brand" fallback={(): NeonNode => <Brand />} />} />} />}
+				bar={topBar}
 				body={(): NeonNode => <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0,
 				flexDirection: "row" }}
 				onPointerMove={(e: NeonEvent): void => { drag.dragged(h, v.chrome().sidebarLeft, e); }}
@@ -119,17 +130,7 @@ export function App(v: WorkspaceView, views: UserViews | null = null): NeonNode 
 					flexDirection: "column",
 					marginLeft: v.sidebarShown() && v.chrome().sidebarLeft ? 0 : PANE_MARGIN,
 					marginRight: rightSidebar() ? 0 : paneRightMargin(h) }}>
-					<View style={{ flexShrink: 0,
-						height: paneHeaderHeight(h.frame(), h.metrics) }} />
-					<View
-						style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}
-						onLayout={(e: NeonEvent): void => { v.laidOut(e); }}>
-						<For each={[v.shown()]}
-							keyed={(h: HostId): number => h as int32}>
-							{(shown: Accessor<HostId>): NeonNode =>
-								<HostFrame view={v} menu={openMenu} />}
-						</For>
-					</View>
+					{terminals()}
 				</View>
 				<Show when={v.sidebarShown() && !v.chrome().sidebarLeft}>
 					<SidebarOf view={v} views={views} />
@@ -137,9 +138,37 @@ export function App(v: WorkspaceView, views: UserViews | null = null): NeonNode 
 				<Show when={v.sidebarShown()}>
 					<SidebarEdge haro={h} left={v.chrome().sidebarLeft} drag={drag} />
 				</Show>
-			</View>} />
-			<Overridable views={views} name="statusBar" box={BAR_BOX}
-				fallback={(): NeonNode => <StatusBar haro={h} />} />
+			</View>} />;
+	const status = (): NeonNode => <Overridable views={views} name="statusBar" box={BAR_BOX}
+		fallback={(): NeonNode => <StatusBar haro={h} />} />;
+	const defaults = (): NeonNode => <View style={{ flexGrow: 1, flexDirection: "column" }}>
+		{defaultGrid()}{status()}
+	</View>;
+	const builtIn = (name: string): NeonNode => match (name) {
+		"brand" => <Brand />,
+		"tabs" => <TabBar haro={h} />,
+		"topBar" => <TopBar haro={h} brand={brand} />,
+		"sidebar" => <Sidebar haro={h} />,
+		"sessions" => <Sidebar haro={h} section="sessions" />,
+		"agents" => <Sidebar haro={h} section="agents" />,
+		"terminals" => terminals(),
+		"status" => <StatusBar haro={h} />,
+		"statusBar" => <StatusBar haro={h} />,
+		_ => <View />,
+	};
+	const block = (name: string): NeonNode => <Overridable views={views} name={name}
+		box={{ flexGrow: 1, flexDirection: "column" }} fallback={(): NeonNode => builtIn(name)} />;
+	const roots = (): HaroLayout[] => {
+		const root = views?.layout();
+		return root === null ? [] : [root];
+	};
+	return <Void style={{ backgroundColor: h.theme().background, flexDirection: "column" }}>
+		<View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, flexDirection: "column" }}
+			onPointerUp={(e: NeonEvent): void => { v.giveKeyboardToPane(); }}>
+			<ForUnkeyed each={roots()} fallback={defaults()}>
+				{(root: Accessor<HaroLayout>): NeonNode =>
+					<LayoutView node={root()} block={block} />}
+			</ForUnkeyed>
 			<PaneMenu haro={h} menu={v.paneMenu} dismiss={(): void => { v.dismissPaneMenu(); }}
 				swap={(at, active): void => { v.swapPane(at, active); }} />
 			<AgentFinder haro={v.surface()} />

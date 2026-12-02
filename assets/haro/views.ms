@@ -1,6 +1,7 @@
 import { NeonNode } from "neon/src/render/hostTypes";
 import { HaroSurface } from "./surface";
 
+export { HaroLayout, LayoutBorder } from "../../src/surface/viewLayout";
 export { NeonNode } from "neon/src/render/hostTypes";
 export { View, Text, Pressable } from "neon/src/components/primitives";
 export { Show, For } from "neon/src/macros/ui/flow";
@@ -13,9 +14,4 @@ export interface ViewProps {
 
 export type HaroView = (props: ViewProps) => NeonNode;
 
-export interface HaroViews {
-	brand?: HaroView;
-	topBar?: HaroView;
-	sidebar?: HaroView;
-	statusBar?: HaroView;
-}
+export type HaroViews = Record<string, HaroView>;

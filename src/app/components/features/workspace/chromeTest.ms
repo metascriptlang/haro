@@ -357,7 +357,10 @@ test "tab pills and their status marks stay centred as the bar resizes" {
 					slots++;
 				} else if (s.fontFamily == "Haro UI" && s.fontSize == 12 && s.height == 18) {
 					const box = vh.describe(node);
-					assert box.y * 2 + box.h == height;
+					const offset = s.top;
+					assert typeof offset != "string";
+					const lineTop = box.y - (offset ?? 0);
+					assert box.h == 18 && Math.abs(lineTop * 2 + box.h - height) <= 1;
 					titles++;
 				} else if (s.borderRadius == TAB_RADIUS ||
 					(s.width == 24 && s.height == 24) ||

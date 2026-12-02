@@ -11,8 +11,9 @@ import {
 } from "../../../../../../neon/src/render/host";
 import {
 	AppCommand, AppCommandKind, HaroSurface, HostId, TabRenameView, SidebarAgent, SidebarHost,
-	SidebarTab, TabId, CARD_RADIUS, CHROME_ALERT, CHROME_DONE, CHROME_IDLE, CHROME_HAIRLINE, CHROME_SELECTED, ProgramNeed, SPINNER_FRAMES, StateMark,
-	PaneId, ProgramState, TitleStrip,
+	SidebarTab, TabId, CARD_RADIUS, CHROME_ALERT, CHROME_BUSY, CHROME_DONE,
+	CHROME_IDLE, CHROME_HAIRLINE, CHROME_SELECTED, ProgramNeed, SPINNER_FRAMES,
+	StateMark, PaneId, ProgramState, TitleStrip,
 } from "../../../../surface/surface";
 import { eventNodes, mockSurface } from "../../../surfaceTestSupport";
 import {
@@ -47,6 +48,16 @@ function machine(id: int32, shown: boolean): SidebarHost {
 			cwd: "", detail: "", active: true, tabs: tabs }],
 		agents: [], metadataError: "",
 	};
+}
+
+function reportedTab(state: ProgramState): SidebarHost {
+	let shown = machine(7, true);
+	shown.agents = [{
+		id: "", pane: 1, session: 1, sessionName: "Work", repo: "", title: "task",
+		app: "Pi", state: state, need: ProgramNeed.None,
+		progress: -1, message: "", focused: true,
+	}];
+	return shown;
 }
 
 interface Rig {
@@ -176,7 +187,7 @@ test "tab bar runs typed select, close and create commands on its machine" {
 	const r = rig();
 	try {
 		const buttons = eventNodes(r.root, "onPointerDown");
-		assert buttons.length == 6;
+		assert buttons.length == 7;
 		press(buttons[2], 1);
 		press(buttons[0], 3);
 		press(buttons[2], 3);
@@ -205,11 +216,46 @@ test "tab bar runs typed select, close and create commands on its machine" {
 		}
 		for (const button of buttons) { press(button, 2); }
 		assert r.commands.length == 4;
-		press(buttons[5], 1);
-		assert r.commands[4].kind == AppCommandKind.OpenConfig;
 		press(buttons[3], 1);
-		assert r.commands[5].kind == AppCommandKind.StartWindowDrag;
+		assert r.commands[4].kind == AppCommandKind.StartWindowDrag;
 	} finally { r.dispose(); }
+}
+
+test "sidebar footer aligns add machine and settings to the right in both widths" {
+	registerChromeFont();
+	const [cols, setCols] = createSignal<int32>(20);
+	const commands: AppCommand[] = [];
+	const haro: HaroSurface = { ...mockSurface(), sidebarCols: cols,
+		run: (command: AppCommand): void => { commands.push(command); } };
+	const vh = createVoidHostWith(Scene2D.create(rgba(0.0, 0.0, 0.0, 1.0)), DEFAULT_FONT);
+	const dispose = render(element(<StatusBar haro={haro} />), vh.host, vh.root);
+	try {
+		for (const width of [20, 12]) {
+			setCols(width);
+			flush();
+			vh.layout(520.0, 28.0, 2.0);
+			const size = width == 20 ? 22 : 18;
+			const right = width == 20 ? 150 : 49;
+			const buttons = vh.tree.nodes.flatMap((node) => node !== null &&
+				node.style?.width == size && node.style?.height == size ? [vh.describe(node)] : []);
+			assert buttons.length == 2;
+			const add = buttons[0];
+			const settings = buttons[1];
+			assert settings.x + settings.w == right && add.x + add.w + 2 == settings.x;
+			const before = commands.length;
+			for (const button of buttons) {
+				assert button.w == size && button.h == size;
+				assert Math.abs(button.y + button.h / 2 - 14) <= 0.5;
+				const x = button.x + button.w / 2;
+				const y = button.y + button.h / 2;
+				vh.pointerDown(x, y, 1);
+				vh.pointerUp(x, y, 1);
+			}
+			assert commands.length == before + 2;
+			assert commands[before].kind == AppCommandKind.AddHost;
+			assert commands[before + 1].kind == AppCommandKind.OpenConfig;
+		}
+	} finally { dispose(); }
 }
 
 test "machine changes refresh bars without terminal ownership or implicit commands" {
@@ -260,12 +306,7 @@ test "the bars lay out on a Void host, whose paragraphs hold one font size each"
 	registerChromeFont();
 	const vh = createVoidHostWith(Scene2D.create(rgba(0.0, 0.0, 0.0, 1.0)), DEFAULT_FONT);
 	const base = mockSurface();
-	let blocked = machine(7, true);
-	blocked.agents = [{
-		id: "", pane: 1, session: 1, sessionName: "Work", repo: "", title: "task",
-		app: "Pi", state: ProgramState.Blocked, need: ProgramNeed.None,
-		progress: -1, message: "", focused: true,
-	}];
+	const blocked = reportedTab(ProgramState.Blocked);
 	const haro: HaroSurface = { ...base, hosts: accessor((): SidebarHost[] => [blocked]) };
 	const dispose = render(element(<View>
 		<TabBar haro={haro} /><StatusBar haro={haro} />
@@ -275,11 +316,12 @@ test "the bars lay out on a Void host, whose paragraphs hold one font size each"
 	} finally { dispose(); }
 }
 
-test "tab pills, close, add and sidebar controls share the bar's vertical centre as it resizes" {
+test "tab pills and their status marks stay centred as the bar resizes" {
 	registerChromeFont();
 	const [strip, setStrip] = createSignal<TitleStrip>({ height: 32, leading: 69 });
+	const working = reportedTab(ProgramState.Working);
 	const haro: HaroSurface = { ...mockSurface(), titleBar: strip,
-		hosts: accessor((): SidebarHost[] => [machine(7, true)]) };
+		hosts: accessor((): SidebarHost[] => [working]) };
 	const vh = createVoidHostWith(Scene2D.create(rgba(0.0, 0.0, 0.0, 1.0)), DEFAULT_FONT);
 	const dispose = render(element(<View><TopBar haro={haro} /></View>), vh.host, vh.root);
 	try {
@@ -288,16 +330,45 @@ test "tab pills, close, add and sidebar controls share the bar's vertical centre
 			flush();
 			vh.layout(900.0, 100.0, 2.0);
 			let count: int32 = 0;
+			let rings: int32 = 0;
+			let slots: int32 = 0;
+			let titles: int32 = 0;
 			for (const node of vh.tree.nodes) {
 				if (node === null) { continue; }
 				const s = node.style;
-				if (s === null || !(s.borderRadius == TAB_RADIUS ||
-					(s.width == 24 && s.height == 24) || (s.width == 20 && s.height == 20))) { continue; }
-				const box = vh.describe(node);
-				assert box.y * 2 + box.h == height, `bar ${height}: y=${box.y}, h=${box.h}`;
-				count++;
+				if (s === null) { continue; }
+				if (s.borderColor == CHROME_IDLE && s.width == 8.1) {
+					const box = vh.describe(node);
+					assert Math.abs(box.w - 8.1) <= 0.5 && Math.abs(box.h - 8.1) <= 0.5;
+					assert Math.abs(box.y * 2 + box.h - height) <= 1;
+					const mark = vh.tree.parentOf(node);
+					assert mark !== null;
+					const slot = vh.tree.parentOf(mark);
+					assert slot !== null && slot.style?.width == 18;
+					const slotBox = vh.describe(slot);
+					assert Math.abs(2 * (box.x - slotBox.x) + box.w - slotBox.w) <= 1;
+					rings++;
+				} else if (s.width == 18 && s.height == 18 && s.alignItems == "center") {
+					const box = vh.describe(node);
+					assert box.w == 18 && box.h == 18;
+					assert box.y * 2 + box.h == height;
+					slots++;
+				} else if (s.fontFamily == "Haro UI" && s.fontSize == 12 && s.height == 18) {
+					const box = vh.describe(node);
+					assert box.y * 2 + box.h == height;
+					titles++;
+				} else if (s.borderRadius == TAB_RADIUS ||
+					(s.width == 24 && s.height == 24) ||
+					(s.width == 20 && s.height == 20)) {
+					const box = vh.describe(node);
+					assert box.y * 2 + box.h == height,
+						`bar ${height}: y=${box.y}, h=${box.h}`;
+					if (s.borderRadius == TAB_RADIUS) { assert box.h == TAB_HEIGHT; }
+					count++;
+				}
 			}
 			assert count >= 5, `only ${count} tab controls measured`;
+			assert rings == 1 && slots == 1 && titles > 0;
 		}
 	} finally { dispose(); }
 }
@@ -481,11 +552,6 @@ function stylesIn(root: MockNode): Style[] {
 	return out;
 }
 
-function dots(root: MockNode, color: string): int32 {
-	return stylesIn(root).filter((s: Style): boolean =>
-		s.width == 6 && s.height == 6 && s.backgroundColor == color).length as int32;
-}
-
 test "a state mark draws a spinner for working, a dot for done and a ring for idle" {
 	const [state, setState] = createSignal<ProgramState>(ProgramState.Idle);
 	const root = mockNode("root");
@@ -523,31 +589,31 @@ test "a blocked or failed agent says it needs you on a tinted pill" {
 	} finally { dispose(); }
 }
 
-test "a tab marks working with a spinner, blocked and done with a dot, idle with nothing" {
+test "tabs share the agent status mark at 8.1 points and hide it for idle" {
+	const size = 8.1;
 	const r = rig();
 	try {
-		let shown = machine(7, true);
-		const agent: SidebarAgent = {
-			id: "", pane: 1, session: 1, sessionName: "Work", repo: "", title: "task",
-			app: "Pi", state: ProgramState.Idle, need: ProgramNeed.None,
-			progress: -1, message: "", focused: true,
-		};
 		const show = (state: ProgramState): void => {
-			shown.agents = [{ ...agent, state: state }];
-			r.setHosts([shown]);
+			r.setHosts([reportedTab(state)]);
 			flush();
 		};
+		const marks = (): Style[] => stylesIn(r.root).filter((s: Style): boolean =>
+			s.width == size && s.height == size);
 		show(ProgramState.Idle);
-		const attention = dots(r.root, CHROME_ALERT);
-		assert !mockToString(r.root).includes(SPINNER_FRAMES[0]);
-		assert dots(r.root, CHROME_DONE) == 0;
+		assert marks().length == 0;
 		show(ProgramState.Working);
-		assert mockToString(r.root).includes(SPINNER_FRAMES[0]);
+		for (const color of [CHROME_IDLE, CHROME_BUSY]) {
+			assert marks().some((s: Style): boolean =>
+				s.borderColor == color && s.borderWidth == size / 6);
+		}
+		assert marks().some((s: Style): boolean =>
+			s.transform?.startsWith("rotate(") ?? false);
+		assert !mockToString(r.root).includes(SPINNER_FRAMES[0]);
 		show(ProgramState.Blocked);
-		assert dots(r.root, CHROME_ALERT) == attention + 1, mockToString(r.root);
+		assert marks().some((s: Style): boolean => s.backgroundColor == CHROME_ALERT);
 		assert !mockToString(r.root).includes("Needs you");
 		show(ProgramState.Done);
-		assert dots(r.root, CHROME_DONE) == 1;
+		assert marks().some((s: Style): boolean => s.backgroundColor == CHROME_DONE);
 	} finally { r.dispose(); }
 }
 
@@ -581,12 +647,12 @@ test "close and new tab controls have full height hit targets" {
 	} finally { r.dispose(); }
 }
 
-test "empty and refused machines do not expose fake tabs or live controls" {
+test "empty and refused machines expose no fake tabs or machine tab controls" {
 	const r = rig();
 	try {
 		r.setHosts([]);
 		flush();
-		assert eventNodes(r.root, "onPointerDown").length == 2;
+		assert eventNodes(r.root, "onPointerDown").length == 3;
 		let refused = machine(7, true);
 		refused.live = false;
 		refused.state = "refused";
@@ -594,7 +660,7 @@ test "empty and refused machines do not expose fake tabs or live controls" {
 		r.setHosts([refused]);
 		flush();
 		const pressable = eventNodes(r.root, "onPointerDown");
-		assert pressable.length == 2;
+		assert pressable.length == 3;
 		assert mockToString(r.root).includes("authentication failed");
 		assert r.commands.length == 0;
 		press(pressable[0], 1);

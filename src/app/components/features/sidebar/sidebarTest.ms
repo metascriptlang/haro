@@ -16,6 +16,11 @@ import {
 import {
 	AppCommand,
 	AppCommandKind,
+	CHROME_ALERT,
+	CHROME_BUSY,
+	CHROME_DONE,
+	CHROME_IDLE,
+	CHROME_ICON_SIZE,
 	HaroSurface,
 	HostId,
 	ICON_CHEVRON_DOWN,
@@ -32,7 +37,7 @@ import {
 	TabId,
 	ViewTheme,
 } from "../../../../surface/surface";
-import { AVATAR_SIZE, Sidebar, SidebarDrag, SidebarEdge } from "./sidebar";
+import { Sidebar, SidebarDrag, SidebarEdge } from "./sidebar";
 import { memoryStore, mockSurface } from "../../../surfaceTestSupport";
 
 interface Rig {
@@ -58,10 +63,13 @@ function host(id: int32, label: string): SidebarHost {
 	};
 }
 
-function withAgent(machine: SidebarHost): SidebarHost {
+function withAgent(
+	machine: SidebarHost, state: ProgramState = ProgramState.Working,
+	app: string = "Pi",
+): SidebarHost {
 	return { ...machine, agents: [{
 		id: "", pane: 1, session: 1, sessionName: "Session 1", repo: "haro",
-		title: "work item", app: "Pi", state: ProgramState.Working,
+		title: "work item", app: app, state: state,
 		need: ProgramNeed.None, progress: -1, message: "", focused: true,
 	}] };
 }
@@ -115,14 +123,12 @@ function press(row: MockNode, button: int32): void {
 	flush();
 }
 
-function glyphSizes(root: MockNode, glyph: string): number[] {
-	const out: number[] = [];
-	const style = root.style;
-	if (style !== null && style.fontFamily == "Haro Icons" && mockToString(root).includes(glyph)) {
-		out.push(style.fontSize ?? 0);
-	}
+function glyphNodes(root: MockNode, glyph: string): MockNode[] {
+	const out: MockNode[] = [];
+	if (root.style?.fontFamily == "Haro Icons" &&
+		mockToString(root).includes(glyph)) { out.push(root); }
 	for (const child of root.children) {
-		for (const size of glyphSizes(child, glyph)) { out.push(size); }
+		for (const found of glyphNodes(child, glyph)) { out.push(found); }
 	}
 	return out;
 }
@@ -162,10 +168,12 @@ test "this computer shows a monitor, a remote machine a server, both smaller tha
 	try {
 		r.setHosts([host(0, "local"), host(7, "build")]);
 		flush();
-		const monitors = glyphSizes(r.root, ICON_MONITOR).map((n: number): string => `${n}`);
-		const servers = glyphSizes(r.root, ICON_SERVER).map((n: number): string => `${n}`);
-		assert monitors.join(",") == "12" && servers.join(",") == "12" && AVATAR_SIZE > 12,
-			`${monitors.join(",")} / ${servers.join(",")}`;
+		const monitors = glyphNodes(r.root, ICON_MONITOR)
+			.map((n: MockNode): string => `${n.style?.fontSize ?? 0}`);
+		const servers = glyphNodes(r.root, ICON_SERVER)
+			.map((n: MockNode): string => `${n.style?.fontSize ?? 0}`);
+		assert monitors.join(",") == "12" && servers.join(",") == "12" &&
+			CHROME_ICON_SIZE > 12, `${monitors.join(",")} / ${servers.join(",")}`;
 	} finally { r.dispose(); }
 }
 
@@ -263,17 +271,23 @@ test "every sidebar control runs one typed, host-qualified command" {
 	} finally { r.dispose(); }
 }
 
-test "sidebar selection pills keep a visible gap without growing row stride" {
+test "only expanded agent rows are taller and rounder" {
 	const r = rig();
 	try {
-		const row = rows(r.root)[2];
-		{
-			const style = row.style;
-			assert style !== null;
-			if (style === null) { return; }
-			assert style.height == 26;
-			assert style.marginBottom == 1;
-		}
+		r.setHosts([withAgent(host(7, "first"), ProgramState.Idle)]);
+		flush();
+		const expanded = rows(r.root);
+		assert expanded.length == 4;
+		const session = expanded[2].style;
+		assert session?.height == 26 && session?.marginBottom == 1 && session?.borderRadius == 6;
+		const agent = expanded[3].style;
+		assert agent?.height == 30 && agent?.marginBottom == 1 && agent?.borderRadius == 8;
+		assert agent?.alignItems == "center";
+		r.setCols(12);
+		flush();
+		const compact = rows(r.root);
+		assert compact.length == 2;
+		for (const row of compact) { assert row.style?.height == 26 && row.style?.borderRadius == 6; }
 	} finally { r.dispose(); }
 }
 
@@ -335,6 +349,104 @@ test "a sidebar narrower than the rail threshold draws session and agent marks t
 	} finally { r.dispose(); }
 }
 
+test "the Pi logo scales down without changing its slot or the Claude logo" {
+	const r = rig();
+	try {
+		r.setHosts([
+			withAgent(host(7, "pi"), ProgramState.Idle, "Pi"),
+			withAgent(host(9, "claude"), ProgramState.Idle, "Claude Code"),
+		]);
+		for (const cols of [20, 12]) {
+			r.setCols(cols);
+			flush();
+			const pi = glyphNodes(r.root, "\uf502");
+			const claude = glyphNodes(r.root, "\uf500");
+			assert pi.length == 1 && claude.length == 1;
+			assert pi[0].style?.width == 16 && pi[0].style?.height == 16;
+			assert claude[0].style?.width == 16 && claude[0].style?.height == 16;
+			assert pi[0].parent?.style?.transform == "scale(0.8)";
+			assert claude[0].parent?.style?.transform === null;
+		}
+	} finally { r.dispose(); }
+}
+
+function markOf(root: MockNode, color: string): MockNode | null {
+	if (root.style?.borderColor == color || root.style?.backgroundColor == color) {
+		return root;
+	}
+	for (const child of root.children) {
+		const found = markOf(child, color);
+		if (found !== null) { return found; }
+	}
+	return null;
+}
+
+test "agent status icons are 8.1 points with a proportional ring shared by working" {
+	const size = 8.1;
+	const r = rig();
+	try {
+		const state = (value: ProgramState): void => {
+			r.setHosts([withAgent(host(7, "first"), value)]);
+			flush();
+		};
+		for (const cols of [20, 12]) {
+			r.setCols(cols);
+			state(ProgramState.Idle);
+			const idle = markOf(r.root, CHROME_IDLE)?.style;
+			assert idle?.width == size && idle?.height == size;
+			assert idle?.borderWidth == size / 6;
+			state(ProgramState.Working);
+			const track = markOf(r.root, CHROME_IDLE);
+			assert track?.style?.width == size && track?.style?.height == size,
+				"working must keep the idle ring";
+			const arc = markOf(r.root, CHROME_BUSY);
+			assert arc?.style?.width == size && arc?.style?.height == size;
+			assert arc?.style?.borderWidth == idle?.borderWidth;
+			assert arc?.parent?.style?.height == size / 2;
+			assert arc?.parent?.style?.overflow == "hidden";
+			const turn = arc?.parent?.parent;
+			assert turn?.parent === track?.parent;
+			const angle = turn?.style?.transform;
+			const start = performance.now();
+			while (turn?.style?.transform == angle &&
+				performance.now() - start < 1000) {
+				await sleepAsync(10);
+				flush();
+			}
+			assert turn?.style?.transform != angle, "the arc did not rotate";
+			state(ProgramState.Done);
+			const done = markOf(r.root, CHROME_DONE)?.style;
+			assert done?.width == size && done?.height == size;
+			assert markOf(r.root, CHROME_BUSY) === null;
+		}
+	} finally { r.dispose(); }
+}
+
+test "Needs you replaces the alert icon when wide and gives way to it on the rail" {
+	const r = rig();
+	try {
+		for (const attention of [ProgramState.Blocked, ProgramState.Error]) {
+			r.setHosts([withAgent(host(7, "first"), attention)]);
+			for (const cols of [20, 12, 20]) {
+				r.setCols(cols);
+				flush();
+				const alert = markOf(r.root, CHROME_ALERT);
+				const hasPill = mockToString(r.root).includes("Needs you");
+				if (cols == 20) {
+					assert hasPill && alert === null;
+				} else {
+					assert !hasPill && alert?.style?.width == 8.1 &&
+						alert?.style?.height == 8.1;
+				}
+			}
+		}
+		r.setHosts([withAgent(host(7, "first"), ProgramState.Idle)]);
+		flush();
+		assert !mockToString(r.root).includes("Needs you");
+		assert markOf(r.root, CHROME_IDLE)?.style?.width == 8.1;
+	} finally { r.dispose(); }
+}
+
 function pointer(type: string, x: float64, pressed: boolean): NeonEvent {
 	const event = neonEvent(type);
 	event.x = x;
@@ -390,18 +502,28 @@ test "dragging the sidebar edge resizes it in whole cells, into the rail and bac
 	} finally { dispose(); }
 }
 
-test "a session avatar is drawn larger than the icon column" {
+test "a session avatar matches the agent icon in both sidebar widths" {
 	const r = rig();
 	try {
-		const all: string[] = [];
-		const walk = (n: MockNode): void => {
-			const style = n.style;
-			if (style !== null && style.width == AVATAR_SIZE && style.height == AVATAR_SIZE) {
-				all.push(mockToString(n));
-			}
-			for (const child of n.children) { walk(child); }
-		};
-		walk(r.root);
-		assert AVATAR_SIZE > 16 && all.length == 1 && all[0].includes(">S<"), all.join(" ");
+		r.setHosts([withAgent(host(7, "first"), ProgramState.Idle, "Claude Code")]);
+		for (const cols of [20, 12]) {
+			r.setCols(cols);
+			flush();
+			const icons = glyphNodes(r.root, "\uf500");
+			assert icons.length == 1;
+			const icon = icons[0].style;
+			assert icon?.width == 16 && icon?.height == 16;
+			let badges: int32 = 0;
+			const walk = (n: MockNode): void => {
+				const style = n.style;
+				if (style?.width == icon?.width && style?.height == icon?.height &&
+					style?.backgroundColor != null && mockToString(n).includes(">S<")) {
+					badges += 1;
+				}
+				for (const child of n.children) { walk(child); }
+			};
+			walk(r.root);
+			assert badges == 1, `${cols} columns: found ${badges} matching badges`;
+		}
 	} finally { r.dispose(); }
 }

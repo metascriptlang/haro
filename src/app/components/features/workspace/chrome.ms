@@ -6,12 +6,12 @@ import { NeonEvent, stopPropagation } from "../../../../../../neon/src/render/ev
 import { ForKeyedBy, Show } from "../../../../../../neon/src/macros/ui/flow";
 import { View, TextInput } from "../../../../../../neon/src/components/primitives";
 import {
-	AgentIcon, AppCommandKind, CARD_RADIUS, ChromeCaption, ChromeIcon, ChromeStatusIcon, ChromeStatusText,
-	ChromeText,
+	AgentIcon, AgentStatus, AppCommandKind, CARD_RADIUS, ChromeCaption,
+	ChromeIcon, ChromeStatusIcon, ChromeStatusText, ChromeText,
 	HaroSurface, HostId, ResumeView,
 	HostTab, ICON_BRANCH, ICON_CLOSE, ICON_MONITOR, ICON_PANEL_LEFT, ICON_PLUS,
-	ICON_SETTINGS, ICON_TERMINAL, SidebarAgent, SidebarHost, SidebarPane,
-	SidebarSession, SidebarTab, TabId, TabMark, CHROME_ALERT, CHROME_BORDER, CHROME_IDLE, CHROME_HAIRLINE, CHROME_LIVE,
+	ICON_SERVER, ICON_SETTINGS, ICON_TERMINAL, SidebarAgent, SidebarHost, SidebarPane,
+	SidebarSession, SidebarTab, TabId, CHROME_ALERT, CHROME_BORDER, CHROME_IDLE, CHROME_HAIRLINE, CHROME_LIVE,
 	CHROME_SELECTED, CHROME_FOREGROUND, CHROME_MUTED, ProgramState, counted,
 	machineName,
 	SIDEBAR_RAIL_WIDTH, sidebarPixels, sidebarRailed,
@@ -233,7 +233,7 @@ export function TabBar(props: {
 			</Show>
 			<Show when={item().reported && item().state != ProgramState.Idle}>
 				<View style={{ marginLeft: 6, flexShrink: 0 }}>
-					<TabMark state={item().state} />
+					<AgentStatus state={item().state} slotSize={18} showLabel={false} />
 				</View>
 			</Show>
 			<Show when={item().attention && !item().reported}>
@@ -357,6 +357,22 @@ function StatusLabel(props: { icon: Accessor<string>; text: Accessor<string> }):
 	</View>;
 }
 
+function FooterButton(props: {
+	icon: string;
+	label: string;
+	size: Accessor<float64>;
+	activate: () => void;
+}): NeonNode {
+	return <View style={{ width: props.size(), height: props.size(), alignItems: "center",
+		justifyContent: "center", flexShrink: 0 }}
+		accessible={true} accessibilityRole="button" accessibilityLabel={props.label}
+		onPointerDown={(e: NeonEvent): void => {
+			if (e.button == 1) { props.activate(); }
+		}}>
+		<ChromeStatusIcon icon={props.icon} color={CHROME_MUTED} />
+	</View>;
+}
+
 export function resumeText(r: ResumeView): string {
 	return r.on ? `Resume on · ${counted(r.sessions, "session", "sessions")}` : "Resume off";
 }
@@ -373,22 +389,20 @@ function ResumeLabel(props: { resume: Accessor<ResumeView> }): NeonNode {
 export function StatusBar(props: { haro: HaroSurface }): NeonNode {
 	const h = props.haro;
 	const line = (): StatusLine => statusOf(h.hosts());
+	const compact = (): boolean => !h.sidebarShown() || sidebarRailed(h.sidebarCols(), h.metrics.cellWidth());
+	const buttonSize = (): float64 => compact() ? 18 : 22;
 	return <View style={{
 		height: 28, flexShrink: 0, flexDirection: "row", alignItems: "center",
 		paddingTop: ICON_GLYPH_RISE, paddingRight: 12, overflow: "hidden",
 		backgroundColor: h.theme().background,
 	}}>
-		<View style={{ flexDirection: "row", alignItems: "center", flexShrink: 0,
-			paddingLeft: EDGE,
-			width: props.haro.sidebarShown() ? sidebarPixels(h.sidebarCols(), h.metrics.cellWidth())
-				: SIDEBAR_RAIL_WIDTH }}>
-			<View style={{ width: ICON_COLUMN, height: 22, alignItems: "center",
-				justifyContent: "center" }}
-				onPointerDown={(e: NeonEvent): void => {
-					if (e.button == 1) { h.run({ kind: AppCommandKind.OpenConfig }); }
-				}}>
-				<ChromeIcon icon={ICON_SETTINGS} color={CHROME_MUTED} />
-			</View>
+		<View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end",
+			flexShrink: 0, gap: 2, paddingHorizontal: compact() ? 3 : 10,
+			width: compact() ? SIDEBAR_RAIL_WIDTH : sidebarPixels(h.sidebarCols(), h.metrics.cellWidth()) }}>
+			<FooterButton icon={ICON_SERVER} label="Add machine" size={buttonSize()}
+				activate={(): void => { h.run({ kind: AppCommandKind.AddHost }); }} />
+			<FooterButton icon={ICON_SETTINGS} label="Settings" size={buttonSize()}
+				activate={(): void => { h.run({ kind: AppCommandKind.OpenConfig }); }} />
 		</View>
 		<View style={{ flexDirection: "row", alignItems: "center",
 			flexGrow: 1, flexShrink: 1, minWidth: 0, overflow: "hidden" }}>

@@ -24,7 +24,7 @@ import { Server, ServerSetup, TailnetListen, enqueue, start, stop, tailnetListen
 import { PeerInfo, TailnetAllow, TailnetError, TailnetFault, TailnetSelf } from "./tailnet";
 import { CloseReason, Connection, connectToTcp, connectToUnix } from "./transport";
 import { ServerLink } from "../client/link";
-import { askFocus } from "./control";
+import { askAgent, askFocus } from "./control";
 import { Direction } from "../workspace/workspace";
 import { PaneContext } from "../workspace/paneContext";
 import { ProgramNeed, ProgramState } from "../vt/programStatus";
@@ -70,6 +70,8 @@ when (!windows) {
 			screenLimit: MAX_SCREEN_BYTES,
 			log: (line: string): void => { logged.text += `${line}\n`; },
 			kept: "",
+			resumeAgents: false,
+			resumeAfterMs: 0,
 		};
 	}
 
@@ -371,6 +373,37 @@ when (!windows) {
 		await stopped(again, endedAgain);
 		cleanUp(socket);
 		const _work = removeAll(`${dir}-work`);
+	}
+
+	test "a reopened pane with a recorded agent gets its resume command typed once its shell is up" {
+		const socket = socketIn();
+		const logged = new Logged();
+		const dir = socket.slice(0, socket.lastIndexOf("/"));
+		const kept = `${dir}/workspace.bin`;
+		const resuming = { ...setupAt(socket, logged), kept: kept, resumeAgents: true, resumeAfterMs: 300 };
+		const s = await serving(resuming);
+		const ended = ending(s);
+		const a = await attached(socket, vtBuild());
+		say(a, {
+			kind: MessageKind.Command,
+			command: { kind: CommandKind.Split, pane: FIRST, axis: Axis.SideBySide, before: false },
+		});
+		const second = 2 as PaneId;
+		assert await until((): boolean => opened(a, second)), logged.text;
+		const recorded = await askAgent(socket, second, "claude", "s1", "--model opus");
+		assert recorded.ok;
+		const refused = await askAgent(socket, FIRST, "claude", "bad;id", "");
+		assert refused.ok;
+		assert await until((): boolean => logged.text.includes("agent record for pane 1 refused")), logged.text;
+		await stopped(s, ended);
+		const again = await serving(resuming);
+		const endedAgain = ending(again);
+		const b = await attached(socket, vtBuild());
+		assert await until((): boolean => logged.text.includes("pane 2 resumed: claude --model opus --resume s1")), logged.text;
+		assert await until((): boolean => printed(b, second).includes("claude --model opus --resume s1")), printed(b, second);
+		assert !logged.text.includes("pane 1 resumed"), logged.text;
+		await stopped(again, endedAgain);
+		cleanUp(socket);
 	}
 
 	test "the last pane closing forgets the kept workspace" {

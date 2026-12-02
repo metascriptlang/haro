@@ -24,6 +24,8 @@ when (!windows) {
 			screenLimit: MAX_SCREEN_BYTES,
 			log: (line: string): void => {},
 			kept: "",
+			resumeAgents: false,
+			resumeAfterMs: 0,
 		});
 		if (!started.ok) { throw new Error(`no server: ${started.error}`); }
 		return started.value;

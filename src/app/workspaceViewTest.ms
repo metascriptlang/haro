@@ -654,6 +654,8 @@ test "the first window of a fresh real server shows its first shell's opening ou
 			screenLimit: MAX_SCREEN_BYTES,
 			log: (line: string): void => {},
 			kept: "",
+			resumeAgents: false,
+			resumeAfterMs: 0,
 		});
 		assert started.ok;
 		if (!started.ok) { return; }

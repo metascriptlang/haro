@@ -164,6 +164,25 @@ export async function askFocus(socket: string, from: PaneId, direction: Directio
 	return Result.ok(null);
 }
 
+export async function askAgent(
+	socket: string,
+	pane: PaneId,
+	agent: string,
+	session: string,
+	args: string,
+): Promise<Result<void, string>> {
+	const a = try await greeted(socket);
+	const bytes = encode({ kind: MessageKind.Agent, pane: pane, agent: agent, session: session, args: args }, a.version);
+	if (!bytes.ok) {
+		a.conn.close();
+		return Result.err(`the server at ${socket} speaks protocol ${a.version}, too old to record an agent; it records one after its next start`);
+	}
+	const _sent = a.conn.send(bytes.value);
+	a.say({ kind: MessageKind.Bye });
+	a.conn.finish();
+	return Result.ok(null);
+}
+
 export function otherVersionAdvice(socket: string, reason: string, peer: PeerProgram | null): string {
 	const said = `A Haro server of another version answers at ${socket} and keeps its shells (${reason}).`;
 	if (peer === null || peer.path == "") {

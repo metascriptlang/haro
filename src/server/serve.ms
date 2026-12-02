@@ -19,7 +19,8 @@ import {
 	restored,
 	sessionWith,
 } from "../workspace/workspace";
-import { forgetKeptWorkspace, keptWorkspacePath, readKeptWorkspace, setAside, writeKeptWorkspace } from "./workspaceFile";
+import { AgentRecord, agentArgv, flagsOf, recordRefusal, resumeCommand, runsShell } from "./agents";
+import { forgetKeptWorkspace, readKeptWorkspace, setAside, writeKeptWorkspace } from "./workspaceFile";
 import { SessionSelection, applySelected, followPane, selectedSession, selectedTab } from "../workspace/session/selection";
 import { PaneContext } from "../workspace/paneContext";
 import {
@@ -99,6 +100,7 @@ const FLOW_BYTES: int64 = 256 * 1024;
 const STALL_MS: float64 = 250;
 const FLUSH_ON_EXIT_MS: int32 = 2000;
 const KEEP_AFTER_MS: int32 = 500;
+const RESUME_AFTER_MS: int32 = 4000;
 const MAX_ADMITTING: int32 = 8;
 const LOCAL: string = "local";
 const PACED_RTT_MS: float64 = 20;
@@ -111,6 +113,7 @@ export struct ServeOptions {
 	shellScripts: string | null;
 	startIn: string | null;
 	dividerCells: DividerCells;
+	kept: string;
 }
 
 export struct TailnetListen {
@@ -142,6 +145,8 @@ export struct ServerSetup {
 	screenLimit: int32;
 	log: (line: string) => void;
 	kept: string;
+	resumeAgents: boolean;
+	resumeAfterMs: int32;
 }
 
 enum Sight {
@@ -250,6 +255,7 @@ export class Server {
 	jobs: (() => Promise<void>)[] = [];
 	typed: Typed[] = [];
 	keeping: number | null = null;
+	agents: AgentRecord[] = [];
 	emptied: boolean = false;
 	unseen: PaneId[] = [];
 	working: boolean = false;
@@ -317,16 +323,54 @@ function sendLayout(this s: Server, c: Client): void {
 	s.sendTo(c, {
 		kind: MessageKind.Layout,
 		sessions: s.workspace.sessions,
-		contexts: s.hostOf().contexts().filter((context: PaneContext): boolean =>
-			live.includes(context.pane)),
+		contexts: s.liveContexts(live),
 		tabs: s.workspace.tabs,
 		active: c.selection.selectedTab(s.workspace)?.id ?? null,
 	});
 }
 
+function liveContexts(this s: Server, live: PaneId[]): PaneContext[] {
+	const out: PaneContext[] = [];
+	for (const context of s.hostOf().contexts()) {
+		if (!live.includes(context.pane)) { continue; }
+		const record = s.agents.find((r: AgentRecord): boolean => r.pane == context.pane);
+		out.push({ ...context, resumes: record?.agent ?? "" });
+	}
+	return out;
+}
+
 function broadcastLayouts(this s: Server): void {
 	for (const c of s.clients) {
 		if (c.attached) { s.sendLayout(c); }
+	}
+	s.keepSoon();
+}
+
+function recordAgent(this s: Server, pane: PaneId, agent: string, session: string, args: string): void {
+	if (!s.paneIds().includes(pane)) {
+		s.log(`agent record for pane ${pane as int32} dropped: no such pane`);
+		return;
+	}
+	s.agents = s.agents.filter((r: AgentRecord): boolean => !(r.pane == pane));
+	if (agent != "") {
+		let flags = args;
+		if (flags == "") {
+			const context = s.hostOf().contexts().find((c: PaneContext): boolean => c.pane == pane);
+			const argv = agentArgv(agent, context?.foreground ?? []);
+			const kept = argv === null ? "" : flagsOf(agent, argv);
+			if (kept === null) {
+				s.log(`agent record for pane ${pane as int32} skipped: a one-shot ${agent} run`);
+				s.keepSoon();
+				return;
+			}
+			flags = kept;
+		}
+		const refusal = recordRefusal(agent, session, flags);
+		if (refusal != "") {
+			s.log(`agent record for pane ${pane as int32} refused: ${refusal}`);
+			return;
+		}
+		s.agents.push({ pane: pane, agent: agent, session: session, args: flags });
 	}
 	s.keepSoon();
 }
@@ -344,7 +388,8 @@ function keepNow(this s: Server): void {
 	const live = s.paneIds();
 	const wrote = writeKeptWorkspace(s.setup.kept, {
 		sessions: s.workspace.sessions, tabs: s.workspace.tabs, active: s.workspace.active,
-		contexts: s.hostOf().contexts().filter((context: PaneContext): boolean => live.includes(context.pane)),
+		contexts: s.liveContexts(live),
+		agents: s.agents.filter((r: AgentRecord): boolean => live.includes(r.pane)),
 	});
 	if (!wrote.ok) { s.log(`the workspace was not kept: ${wrote.error}`); }
 }
@@ -384,6 +429,34 @@ async function reopenKept(this s: Server): Promise<void> {
 	s.hostOf().focused = s.workspace.focusedPane();
 	s.log(`reopened the kept workspace: ${s.workspace.tabs.length} tab(s), ${s.paneIds().length} pane(s)`);
 	for (const pane of failed) { await s.run({ kind: CommandKind.ClosePane, pane: pane }); }
+	const live = s.paneIds();
+	s.agents = kept.agents.filter((r: AgentRecord): boolean => live.includes(r.pane));
+	if (s.setup.resumeAgents && s.agents.length > 0) {
+		const waiting = s.agents.map((r: AgentRecord): AgentRecord => r);
+		setTimeout((): void => { s.resumeAgents(waiting); }, s.setup.resumeAfterMs);
+	}
+}
+
+function resumeAgents(this s: Server, waiting: AgentRecord[]): void {
+	if (s.stopping) { return; }
+	const contexts = s.hostOf().contexts();
+	let resumed: int32 = 0;
+	for (const r of waiting) {
+		if (!s.agents.some((x: AgentRecord): boolean => x.pane == r.pane && x.session == r.session)) { continue; }
+		const context = contexts.find((c: PaneContext): boolean => c.pane == r.pane);
+		const foreground = context?.foreground ?? [];
+		if (!runsShell(foreground)) {
+			s.log(`pane ${r.pane as int32} not resumed: ${foreground.length == 0 ? "no foreground program seen" : `${foreground[0]} runs`}`);
+			continue;
+		}
+		const command = resumeCommand(r);
+		if (command === null) { continue; }
+		if (s.hostOf().write(r.pane, [...`${command}\r`.asBytes()])) {
+			resumed += 1;
+			s.log(`pane ${r.pane as int32} resumed: ${command}`);
+		}
+	}
+	if (resumed > 0) { s.broadcastLayouts(); }
 }
 
 function broadcastEvent(this s: Server, event: WorkspaceEvent): void {
@@ -660,6 +733,7 @@ async function run(this s: Server, c: WorkspaceCommand, client: Client | null = 
 }
 
 function forget(this s: Server, pane: PaneId): void {
+	s.agents = s.agents.filter((r: AgentRecord): boolean => !(r.pane == pane));
 	s.typed = s.typed.filter((t: Typed): boolean => !(t.pane == pane));
 	s.unseen = s.unseen.filter((p: PaneId): boolean => !(p == pane));
 	for (const c of s.clients) {
@@ -807,6 +881,8 @@ function received(this s: Server, c: Client, m: Message): void {
 		s.sendTo(c, { kind: MessageKind.Pong, nonce: m.nonce });
 	} else if (m.kind == MessageKind.Looked) {
 		if (s.hostOf().looked(m.pane, m.turns)) { s.broadcastLayouts(); }
+	} else if (m.kind == MessageKind.Agent) {
+		s.recordAgent(m.pane, m.agent, m.session, m.args);
 	} else {
 		s.refuse(c, `${m.kind.toString()} is a message only the server sends`);
 	}
@@ -1060,7 +1136,9 @@ export async function serveOn(
 		tailnet: tailnetOf(tailnet, log),
 		screenLimit: MAX_SCREEN_BYTES,
 		log: log,
-		kept: keptWorkspacePath(socketPath()),
+		kept: options.kept,
+		resumeAgents: config.agentResume,
+		resumeAfterMs: RESUME_AFTER_MS,
 	});
 	if (!started.ok) {
 		log(`haro server: ${started.error}`);

@@ -13,7 +13,7 @@ import {
 import { PaneContext, empty } from "../workspace/paneContext";
 import { CommandKind, DEFAULT_DIVIDER_CELLS, Session, Tab, Workspace, apply, create as createWorkspace } from "../workspace/workspace";
 import { Axis, Pane, PaneId, TabId, panes } from "../workspace/tree";
-import { stateDir } from "./cli";
+import { AgentRecord } from "./agents";
 import { append } from "../pty/bytes";
 
 const MAGIC = "haro-workspace\n";
@@ -23,11 +23,7 @@ export struct KeptWorkspace {
 	tabs: Tab[];
 	active: TabId | null;
 	contexts: PaneContext[];
-}
-
-export function keptWorkspacePath(socket: string): string {
-	const name = socket.split("/").pop() ?? "";
-	return `${stateDir()}/workspace-${name.replaceAll(".", "-")}.bin`;
+	agents: AgentRecord[];
 }
 
 function versionBytes(version: uint32): uint8[] {
@@ -47,6 +43,11 @@ export function keptBytes(kept: KeptWorkspace): Result<uint8[], string> {
 	for (let i = 0; i < MAGIC.length; i++) { bytes.push(MAGIC.charCodeAt(i) as uint8); }
 	bytes.append(versionBytes(PROTOCOL_VERSION));
 	bytes.append(frame.value);
+	for (const r of kept.agents) {
+		const record = encode({ kind: MessageKind.Agent, pane: r.pane, agent: r.agent, session: r.session, args: r.args });
+		if (!record.ok) { return Result.err(`an agent record did not encode: ${record.error.toString()}`); }
+		bytes.append(record.value);
+	}
 	return Result.ok(bytes);
 }
 
@@ -66,12 +67,18 @@ export function keptFrom(bytes: uint8[]): Result<KeptWorkspace, string> {
 	d.version = version;
 	const messages = d.push(bytes[head..bytes.length].slice());
 	if (!messages.ok) { return Result.err(`its layout did not decode: ${messages.error.toString()}`); }
-	if (messages.value.length != 1 || d.pending.length != 0) {
-		return Result.err("it does not hold exactly one whole layout");
+	if (messages.value.length == 0 || d.pending.length != 0) {
+		return Result.err("it does not end on a whole message");
 	}
 	const m = messages.value[0];
-	if (m.kind != MessageKind.Layout) { return Result.err("it does not hold a layout"); }
-	return Result.ok({ sessions: m.sessions, tabs: m.tabs, active: m.active, contexts: m.contexts });
+	if (m.kind != MessageKind.Layout) { return Result.err("it does not start with a layout"); }
+	const agents: AgentRecord[] = [];
+	for (let i = 1; i < messages.value.length; i++) {
+		const a = messages.value[i];
+		if (a.kind != MessageKind.Agent) { return Result.err(`it holds a ${a.kind.toString()} after its layout`); }
+		agents.push({ pane: a.pane, agent: a.agent, session: a.session, args: a.args });
+	}
+	return Result.ok({ sessions: m.sessions, tabs: m.tabs, active: m.active, contexts: m.contexts, agents: agents });
 }
 
 export function readKeptWorkspace(path: string): Result<KeptWorkspace | null, string> {
@@ -120,7 +127,8 @@ test "a kept workspace reads back as written, a missing file holds none, and a d
 	assert w.apply({ kind: CommandKind.Split, pane: 1 as PaneId, axis: Axis.SideBySide, before: false }, 80, 24).ok;
 	let context = PaneContext.empty(2 as PaneId);
 	context.cwd = "/tmp/kept \"dir\"";
-	assert writeKeptWorkspace(path, { sessions: w.sessions, tabs: w.tabs, active: w.active, contexts: [context] }).ok;
+	const record: AgentRecord = { pane: 2 as PaneId, agent: "claude", session: "a1-b2", args: "--model opus" };
+	assert writeKeptWorkspace(path, { sessions: w.sessions, tabs: w.tabs, active: w.active, contexts: [context], agents: [record] }).ok;
 	const back = readKeptWorkspace(path);
 	assert back.ok;
 	if (!back.ok) { return; }
@@ -130,6 +138,8 @@ test "a kept workspace reads back as written, a missing file holds none, and a d
 	assert kept.tabs.length == 1 && kept.sessions.length == 1;
 	assert kept.tabs[0].root.panes().map((p: Pane): int32 => p.id as int32).join(",") == "1,2";
 	assert kept.contexts.length == 1 && kept.contexts[0].cwd == "/tmp/kept \"dir\"";
+	assert kept.agents.length == 1 && kept.agents[0].pane == (2 as PaneId) && kept.agents[0].session == "a1-b2" &&
+		kept.agents[0].args == "--model opus";
 	assert writeFileBytes(path, [104, 97, 114, 111]).ok;
 	const damaged = readKeptWorkspace(path);
 	assert !damaged.ok;

@@ -227,6 +227,8 @@ test "a link dialed over ssh through a 100 ms relay measures a round trip of abo
 		screenLimit: MAX_SCREEN_BYTES,
 		log: (line: string): void => {},
 		kept: "",
+		resumeAgents: false,
+		resumeAfterMs: 0,
 	});
 	assert served.ok;
 	const relayed = DelayRelay.relay(join(r.dir, "slow.sock"), join(r.dir, "real.sock"), delayed(100));

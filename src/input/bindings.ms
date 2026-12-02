@@ -348,6 +348,69 @@ export function keybind(
 	return Result.ok({ code: code, mods: mods, text: text, action: action, screen: screen });
 }
 
+export struct KeyEntry {
+	section: string;
+	keys: string;
+	action: string;
+	text: string;
+	screen: string;
+}
+
+function snakeCase(pascal: string): string {
+	let out = "";
+	for (let i = 0; i < pascal.length; i++) {
+		const c = pascal[i];
+		const upper = c >= "A" && c <= "Z";
+		const digit = c >= "0" && c <= "9";
+		const after = i > 0 ? pascal[i - 1] : "";
+		const afterLetter = (after >= "a" && after <= "z") || (after >= "A" && after <= "Z");
+		if (i > 0 && (upper || (digit && afterLetter))) { out += "_"; }
+		out += c.toLowerCase();
+	}
+	return out;
+}
+
+function keyName(code: string): string {
+	if (code.length == 4 && code.startsWith("Key")) { return code.slice(3).toLowerCase(); }
+	if (code.length == 6 && code.startsWith("Digit")) { return code.slice(5); }
+	if (code.length >= 2 && code.length <= 3 && code[0] == "F" && `F${code.slice(1).parseInt()}` == code) {
+		return code.toLowerCase();
+	}
+	return snakeCase(code);
+}
+
+export function keysText(code: string, mods: BitSet<KeyMod>): string {
+	const held = chordOf(mods);
+	const parts: string[] = [];
+	if (held.has(KeyMod.Ctrl)) { parts.push("ctrl"); }
+	if (held.has(KeyMod.Alt)) { parts.push("alt"); }
+	if (held.has(KeyMod.Shift)) { parts.push("shift"); }
+	if (held.has(KeyMod.Super)) { parts.push("cmd"); }
+	parts.push(keyName(code));
+	return parts.join("+");
+}
+
+function actionName(action: Action): string {
+	const named = NAMED.find((n: Named): boolean => n.action == action);
+	return named !== undefined ? named.name : snakeCase(action.toString());
+}
+
+function entryOf(section: string, code: string, mods: BitSet<KeyMod>, action: Action, text: string, screen: Screen): KeyEntry {
+	return {
+		section: section, keys: keysText(code, mods), action: actionName(action), text: text,
+		screen: screen.toString().toLowerCase(),
+	};
+}
+
+export function keyList(user: Readonly<Span<Keybind>>): KeyEntry[] {
+	const out: KeyEntry[] = [];
+	for (const b of user) { out.push(entryOf("config", b.code, b.mods, b.action, b.text, b.screen)); }
+	for (const b of BINDINGS) { out.push(entryOf("app", b.code, b.mods, b.action, "", b.screen)); }
+	for (const b of OS_CHORDS) { out.push(entryOf("os", b.code, b.mods, b.action, "", b.screen)); }
+	for (const b of WORKSPACE) { out.push(entryOf("workspace", b.code, b.mods, b.action, "", b.screen)); }
+	return out;
+}
+
 function appliesOn(screen: Screen, altScreen: boolean): boolean {
 	return screen == Screen.Any || screen == (altScreen ? Screen.Alternate : Screen.Primary);
 }
@@ -670,4 +733,22 @@ test "the Keybind.action union of the published api names the same actions as th
 		.filter((l: string): boolean => l.startsWith("| \""))
 		.map((l: string): string => l.slice(3, l.length - 1));
 	assert union.slice().sort().join(", ") == actionNames().split(", ").sort().join(", "), `${union.join(", ")} != ${actionNames()}`;
+}
+
+test "every listed key reads back as the same key in the config's own syntax" {
+	const listed = keyList([]);
+	assert listed.length > 30, `${listed.length} keys`;
+	assert listed.some((k: KeyEntry): boolean => k.keys == "ctrl+enter" && k.action == "toggle_pane_zoom" && k.section == "app");
+	for (const k of listed) {
+		const back = keybind(k.keys, "", Action.SendText, Screen.Any);
+		assert back.ok, `${k.keys}: ${back.ok ? "" : back.error}`;
+		if (back.ok) { assert keysText(back.value.code, back.value.mods) == k.keys, `${k.keys} became ${keysText(back.value.code, back.value.mods)}`; }
+	}
+	const user = keybind("ctrl+shift+numpad_1", "hi", Action.SendText, Screen.Primary);
+	assert user.ok;
+	if (user.ok) {
+		const first = keyList([user.value])[0];
+		assert first.section == "config" && first.keys == "ctrl+shift+numpad_1" && first.text == "hi" && first.screen == "primary",
+			`${first.section} ${first.keys} ${first.text} ${first.screen}`;
+	}
 }

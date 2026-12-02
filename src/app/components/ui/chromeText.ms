@@ -17,11 +17,14 @@ when (c) {
 }
 
 export function registerChromeFont(assets: string = "assets"): void {
-	when (c && macos) {
-		registerFace("/System/Library/Fonts/SFNS.ttf", CHROME_FONT_FAMILY,
-			400, FontStyle.Normal);
-	}
 	when (c) {
+		when (macos) {
+			registerFace("/System/Library/Fonts/SFNS.ttf", CHROME_FONT_FAMILY,
+				400, FontStyle.Normal);
+		} else {
+			registerFace(`${assets}/JetBrainsMonoNL-Regular.ttf`,
+				CHROME_FONT_FAMILY, 400, FontStyle.Normal);
+		}
 		registerFace(`${assets}/LucideIcons.ttf`, ICON_FONT_FAMILY, 400, FontStyle.Normal);
 	}
 }

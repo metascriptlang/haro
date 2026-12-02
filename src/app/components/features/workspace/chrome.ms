@@ -8,10 +8,10 @@ import { View, TextInput } from "../../../../../../neon/src/components/primitive
 import {
 	AgentIcon, AppCommandKind, CARD_RADIUS, ChromeCaption, ChromeIcon, ChromeStatusIcon, ChromeStatusText,
 	ChromeText,
-	HaroSurface, HostId,
+	HaroSurface, HostId, ResumeView,
 	HostTab, ICON_BRANCH, ICON_CLOSE, ICON_MONITOR, ICON_PANEL_LEFT, ICON_PLUS,
 	ICON_SETTINGS, ICON_TERMINAL, SidebarAgent, SidebarHost, SidebarPane,
-	SidebarSession, SidebarTab, TabId, TabMark, CHROME_ALERT, CHROME_BORDER, CHROME_IDLE, CHROME_HAIRLINE,
+	SidebarSession, SidebarTab, TabId, TabMark, CHROME_ALERT, CHROME_BORDER, CHROME_IDLE, CHROME_HAIRLINE, CHROME_LIVE,
 	CHROME_SELECTED, CHROME_FOREGROUND, CHROME_MUTED, ProgramState, counted,
 	machineName,
 	SIDEBAR_RAIL_WIDTH, sidebarPixels, sidebarRailed,
@@ -357,6 +357,19 @@ function StatusLabel(props: { icon: Accessor<string>; text: Accessor<string> }):
 	</View>;
 }
 
+export function resumeText(r: ResumeView): string {
+	return r.on ? `Resume on · ${counted(r.sessions, "session", "sessions")}` : "Resume off";
+}
+
+function ResumeLabel(props: { resume: Accessor<ResumeView> }): NeonNode {
+	return <View style={{ flexDirection: "row", alignItems: "center", flexShrink: 1, minWidth: 0,
+		marginRight: STATUS_ITEM_GAP }}>
+		<View style={{ width: 7, height: 7, borderRadius: 3.5, marginRight: 6, flexShrink: 0,
+			backgroundColor: props.resume().on ? CHROME_LIVE : CHROME_IDLE }} />
+		<ChromeStatusText spans={[{ text: resumeText(props.resume()), style: { color: CHROME_MUTED } }]} />
+	</View>;
+}
+
 export function StatusBar(props: { haro: HaroSurface }): NeonNode {
 	const h = props.haro;
 	const line = (): StatusLine => statusOf(h.hosts());
@@ -379,6 +392,7 @@ export function StatusBar(props: { haro: HaroSurface }): NeonNode {
 		</View>
 		<View style={{ flexDirection: "row", alignItems: "center",
 			flexGrow: 1, flexShrink: 1, minWidth: 0, overflow: "hidden" }}>
+			<ResumeLabel resume={h.resume} />
 			<StatusLabel icon={ICON_MONITOR} text={line().machine} />
 			<Show when={line().branch != ""}>
 				<StatusLabel icon={ICON_BRANCH} text={line().branch} />

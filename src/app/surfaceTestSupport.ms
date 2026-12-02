@@ -1,7 +1,7 @@
 import { accessor } from "../../../neon/src/core/signal";
 import { MockNode, mockToString } from "../../../neon/src/render/host";
 import {
-	AgentFinderView, AppCommand, ClosePrompt, HaroSurface, HostAsk, HostDialogView,
+	AgentFinderView, ResumeView, AppCommand, ClosePrompt, HaroSurface, HostAsk, HostDialogView,
 	FrameView, HostId, HostPane, NoticeView, PaneId, SidebarHost,
 	TabRenameView, TitleStrip, ViewStore, ViewTheme, DEFAULT_FRAME_LOOK,
 } from "../surface/surface";
@@ -50,6 +50,7 @@ export function mockSurface(): HaroSurface {
 		})),
 		tabRename: accessor((): TabRenameView | null => null),
 		agentFinder: accessor((): AgentFinderView | null => null),
+		resume: accessor((): ResumeView => ({ on: false, sessions: 0 })),
 		notice: (at: HostPane): NoticeView | null => null,
 		paneBackground: (at: HostPane): string => "#101010",
 		run: (command: AppCommand): void => {

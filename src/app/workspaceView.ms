@@ -107,7 +107,7 @@ import {
 	FrameLook,
 } from "./components/features/workspace/paneFrame";
 import {
-	AgentFinderView,
+	AgentFinderView, ResumeView,
 	ClosePrompt,
 	FrameView,
 	HaroSurface, TitleStrip, ViewStore,
@@ -1717,6 +1717,14 @@ export function surface(this v: WorkspaceView): HaroSurface {
 		tabRename: accessor((): TabRenameView | null => {
 			const tab = v.tabRename();
 			return tab === null ? null : { ...tab };
+		}),
+		resume: accessor((): ResumeView => {
+			const _changed = v.tabs();
+			const contexts = v.shownHost().contexts;
+			return {
+				on: v.config.agentResume,
+				sessions: contexts.filter((c: PaneContext): boolean => c.resumes != "").length as int32,
+			};
 		}),
 		notice: (at: HostPane): NoticeView | null => {
 			const p = v.paneAt(at);

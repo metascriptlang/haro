@@ -6,6 +6,11 @@ import { FrameView } from "./frame";
 import { AgentFinderView } from "./finder";
 import { SidebarHost, ViewTheme } from "./sidebar";
 
+export struct ResumeView {
+	on: boolean;
+	sessions: int32;
+}
+
 export struct TitleStrip {
 	height: float64;
 	leading: float64;
@@ -47,6 +52,7 @@ export interface HaroSurface {
 	hostDialog: Accessor<HostDialogView>;
 	tabRename: Accessor<TabRenameView | null>;
 	agentFinder: Accessor<AgentFinderView | null>;
+	resume: Accessor<ResumeView>;
 	notice: (pane: HostPane) => NoticeView | null;
 	paneBackground: (pane: HostPane) => string;
 	run: (command: AppCommand) => void;

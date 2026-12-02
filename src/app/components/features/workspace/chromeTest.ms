@@ -17,7 +17,7 @@ import {
 import { eventNodes, mockSurface } from "../../../surfaceTestSupport";
 import {
 	EDGE, ICON_GLYPH_RISE, PANE_MARGIN, paneRightMargin, StatusBar, TAB_HEIGHT, TAB_RADIUS,
-	TabBar, TopBar,
+	TabBar, TopBar, resumeText,
 } from "./chrome";
 import { createVoidHostWith } from "../../../../../../neon/src/platform/void/host";
 import { Scene2D } from "../../../../../../void/src/void2d/node";
@@ -238,7 +238,7 @@ test "without a native title strip the top bar leaves one margin on both sides o
 	} finally { dispose(); }
 }
 
-test "the status bar sets machine, branch and agents apart as the reference does" {
+test "the status bar sets resume, machine, branch and agents apart as the reference does" {
 	const r = rig();
 	try {
 		const all = styles(r.root);
@@ -246,10 +246,13 @@ test "the status bar sets machine, branch and agents apart as the reference does
 			s.paddingTop == ICON_GLYPH_RISE);
 		assert all.some((s: Style): boolean => s.width == 6 && s.height == 6 &&
 			s.borderRadius == 3 && s.backgroundColor == CHROME_IDLE);
-		assert all.filter((s: Style): boolean => s.marginRight == 16).length == 2;
+		assert all.filter((s: Style): boolean => s.marginRight == 16).length == 3;
+		assert all.some((s: Style): boolean => s.width == 7 && s.height == 7 && s.backgroundColor == CHROME_IDLE);
 		assert all.some((s: Style): boolean => s.fontFamily == "Haro UI" && s.fontSize == 11.8);
 		const text = mockToString(r.root);
-		assert text.includes(">remote<") && text.includes(">main<") && text.includes(">0 agents<"), text;
+		assert text.includes(">Resume off<") && text.includes(">remote<") && text.includes(">main<") &&
+			text.includes(">0 agents<"), text;
+		assert text.indexOf(">Resume off<") < text.indexOf(">remote<"), text;
 	} finally { r.dispose(); }
 }
 
@@ -612,4 +615,10 @@ test "a tab whose pane is zoomed reads its name followed by Z" {
 		const text = mockToString(r.root);
 		assert text.includes(">1 Z<") && !text.includes("build Z"), text;
 	} finally { r.dispose(); }
+}
+
+test "the status bar says whether agent resume is on and how many sessions it keeps" {
+	assert resumeText({ on: true, sessions: 2 }) == "Resume on · 2 sessions";
+	assert resumeText({ on: true, sessions: 1 }) == "Resume on · 1 session";
+	assert resumeText({ on: false, sessions: 3 }) == "Resume off";
 }

@@ -9,7 +9,7 @@ import { FrameView } from "../../src/surface/frame";
 import { AgentFinderView } from "../../src/surface/finder";
 import { SidebarHost, ViewTheme } from "../../src/surface/sidebar";
 import {
-	HaroSurface, SurfaceMetrics, SurfaceValue, TitleStrip, ViewStore,
+	HaroSurface, ResumeView, SurfaceMetrics, SurfaceValue, TitleStrip, ViewStore,
 } from "../../src/surface/contract";
 
 export { AppCommand, AppCommandKind } from "../../src/command/command";
@@ -71,6 +71,7 @@ export function haroSurface(): HaroSurface {
 		hostDialog: live<HostDialogView>("hostDialog"),
 		tabRename: live<TabRenameView | null>("tabRename"),
 		agentFinder: live<AgentFinderView | null>("agentFinder"),
+		resume: live<ResumeView>("resume"),
 		notice: (pane: HostPane): NoticeView | null => {
 			version();
 			return decoded<NoticeView | null>("notice", JSON.stringify(pane));

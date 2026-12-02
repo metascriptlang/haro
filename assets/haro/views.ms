@@ -1,5 +1,6 @@
 import { NeonNode } from "neon/src/render/hostTypes";
 import { HaroSurface } from "./surface";
+import { HaroLayout } from "../../src/surface/viewLayout";
 
 export { HaroLayout, LayoutBorder } from "../../src/surface/viewLayout";
 export { NeonNode } from "neon/src/render/hostTypes";
@@ -10,8 +11,25 @@ export { NeonEvent } from "neon/src/render/event";
 
 export interface ViewProps {
 	haro: HaroSurface;
+	input?: string;
 }
 
 export type HaroView = (props: ViewProps) => NeonNode;
 
 export type HaroViews = Record<string, HaroView>;
+
+export interface DefinedView<T> {
+	render: HaroView;
+	block: (id: string, props: T) => HaroLayout;
+}
+
+export function defineView<T>(name: string, component: (props: T) => NeonNode): DefinedView<T> {
+	return {
+		render: (context: ViewProps): NeonNode => {
+			const props = JSON.parse<T>(context.input ?? "{}");
+			if (!props.ok) { throw new Error(`${name}: invalid block props: ${props.error}`); }
+			return component(props.value);
+		},
+		block: (id: string, props: T): HaroLayout => ({ kind: "block", id, view: name, input: JSON.stringify(props) }),
+	};
+}

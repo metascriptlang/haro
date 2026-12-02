@@ -64,10 +64,10 @@ function guestEntry(s: ViewSources): Result<string, string> {
 		"\tconst names: string[] = [];\n" +
 		"\tfor (const name of views.keys()) { names.push(name); }\n" +
 		"\treturn JSON.stringify({ names: names, layout: tree });\n}\n" +
-		"export function mountView(root: int32, name: string): void {\n" +
+		"export function mountView(root: int32, name: string, input: string): void {\n" +
 		"\tconst view = views.get(name);\n" +
 		"\tif (view === null) { throw new Error(`views.ms gives no ${name} view`); }\n" +
-		"\tmountGuest(root, (): NeonNode => view({ haro: haroSurface() }));\n}\n");
+		"\tmountGuest(root, (): NeonNode => view({ haro: haroSurface(), input }));\n}\n");
 }
 
 function entryOf(s: ViewSources): string {
@@ -332,6 +332,7 @@ const ROW_BOX: Style = { flexDirection: "row", alignItems: "center", flexGrow: 1
 export function Overridable(props: {
 	views: UserViews | null;
 	name: string;
+	input?: string;
 	fallback: () => NeonNode;
 	box?: Style;
 }): NeonNode {
@@ -339,7 +340,7 @@ export function Overridable(props: {
 	if (v === null) { return props.fallback(); }
 	return <For each={programsFor(v, props.name)} fallback={props.fallback()}>
 		{(program: GuestProgram): NeonNode => <View style={props.box ?? ROW_BOX}>
-			{GuestSlot({ program, view: "mountView", args: [hostString(props.name)],
+			{GuestSlot({ program, view: "mountView", args: [hostString(props.name), hostString(props.input ?? "{}")],
 				fallback: props.fallback() })}
 		</View>}
 	</For>;

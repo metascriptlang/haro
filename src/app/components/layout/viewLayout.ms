@@ -38,7 +38,7 @@ function box(node: HaroLayout, shown: boolean): Style {
 
 export function LayoutView(props: {
 	node: Accessor<HaroLayout>;
-	block: (name: string) => NeonNode;
+	block: (name: string, input: string) => NeonNode;
 	selected?: Accessor<boolean>;
 }): NeonNode {
 	const shown = (): boolean =>
@@ -50,7 +50,9 @@ export function LayoutView(props: {
 	};
 	return <View style={box(props.node(), shown())}>
 		<Show when={visited()}>
-			<For each={names()}>{(name: string): NeonNode => props.block(name)}</For>
+			<For each={names()}>{(name: string): NeonNode =>
+				<For each={[props.node().input ?? "{}"]}>{(input: string): NeonNode => props.block(name, input)}</For>}
+			</For>
 			<ForKeyedBy each={children(props.node())} keyed={(c: Child) => c.key}
 				usesIndex={false}>
 				{(child: Accessor<Child>): NeonNode =>

@@ -238,20 +238,19 @@ test "a views.ms sidebar reads the window's live hosts without remounting, runs 
 test "two blocks of a typed guest component keep independent state when reordered and edited" {
 	const s = sourcesIn("instances");
 	const source = (edited: boolean): string => {
-		const order = edited ? ["footer", "header"] : ["header", "footer"];
-		const children = order.map(id => ({ kind: "block", id, view: id }));
-		return `import { HaroLayout, HaroViews, NeonNode, Pressable, Text, createSignal } from "haro/views";
-function Chrome(props: { footer: boolean }): NeonNode {
+		return `import { HaroLayout, HaroViews, NeonNode, Pressable, Text, createSignal, defineView } from "haro/views";
+interface ChromeProps { footer?: boolean; }
+function Chrome(props: ChromeProps): NeonNode {
 	const [count, setCount] = createSignal<int32>(0);
 	return <Pressable onPress={() => { setCount(count() + 1); }}>
 		<Text>{(props.footer ? "foot" : "head") + " ${edited ? "v2" : "v1"}:" + count().toString()}</Text>
 	</Pressable>;
 }
-export const views: HaroViews = {
-	header: () => <Chrome footer={false} />,
-	footer: () => <Chrome footer={true} />,
-};
-export const layout: HaroLayout = { kind: "column", children: ${JSON.stringify(children)} };`;
+const chrome = defineView<ChromeProps>("chrome", Chrome);
+export const views: HaroViews = { chrome: chrome.render };
+const header = chrome.block("header", {});
+const footer = chrome.block("footer", { footer: true });
+export const layout: HaroLayout = { kind: "column", children: ${edited ? "[footer, header]" : "[header, footer]"} };`;
 	};
 	const views = new UserViews(s);
 	const errors: string[] = [];
@@ -260,8 +259,8 @@ export const layout: HaroLayout = { kind: "column", children: ${JSON.stringify(c
 	const first = views.reload();
 	assert first.ok, first.ok ? "" : first.error;
 	const output = mockNode("root");
-	const block = (name: string): NeonNode => <Overridable views={views}
-		name={name} fallback={(): NeonNode => <Text>fallback</Text>} />;
+	const block = (name: string, input: string): NeonNode => <Overridable views={views}
+		name={name} input={input} fallback={(): NeonNode => <Text>fallback</Text>} />;
 	flush();
 	const layout = () => {
 		const current = views.layout();

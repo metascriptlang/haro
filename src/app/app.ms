@@ -156,7 +156,7 @@ export function App(v: WorkspaceView, views: UserViews | null = null): NeonNode 
 		"statusBar" => <StatusBar haro={h} />,
 		_ => <View />,
 	};
-	const block = (name: string): NeonNode => <Overridable views={views} name={name}
+	const block = (name: string, input: string): NeonNode => <Overridable views={views} name={name} input={input}
 		box={{ flexGrow: 1, flexDirection: "column" }} fallback={(): NeonNode => builtIn(name)} />;
 	const roots = (): HaroLayout[] => {
 		const root = views?.layout();

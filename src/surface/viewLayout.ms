@@ -7,6 +7,7 @@ export interface HaroLayout {
 	kind: "row" | "column" | "stack" | "block";
 	id?: string;
 	view?: string;
+	input?: string;
 	children?: HaroLayout[];
 	active?: string;
 	px?: float64;
@@ -59,6 +60,7 @@ export function checkLayout(root: HaroLayout, names: string[]): Result<void, str
 			}
 			return Result.ok(null);
 		}
+		if (node.input !== null) { return Result.err(`${at}: only a block can have view input`); }
 		if (view !== null || children === null) {
 			return Result.err(`${at}: ${node.kind} needs children instead of a view`);
 		}

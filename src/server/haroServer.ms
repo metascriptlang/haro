@@ -1,6 +1,6 @@
-import { ensureDir, exists, fileSize, isDir, readFile, realpath, rename } from "std/fs";
-import { dirname, join } from "std/fs/path";
-import { homeDir } from "std/os";
+import { chmod, ensureDir, exists, fileSize, isDir, readFile, realpath, removeAll, rename, writeFile } from "std/fs";
+import { dirname, join, resolve } from "std/fs/path";
+import { homeDir, tmpDir } from "std/os";
 import { ChildStream, argv, cwd, env, execPath, exit, spawn as spawnProcess } from "std/process";
 import { defaults, dividerCellsOf } from "../config/config";
 import { configPath, load } from "../config/source";
@@ -18,6 +18,9 @@ import { HARO_BUILD } from "./buildVersion";
 import { serveOn } from "./serve";
 import { vtBuild } from "../vt/vt";
 import { socketPath } from "./transport";
+import { installMacosBundle, installPlainServer } from "../client/serverInstall";
+import { run as runCmd } from "../client/serverProcess";
+import { answersVersion } from "../client/ssh";
 
 when (!windows) {
 	@include("unistd.h");
@@ -232,6 +235,33 @@ function logs(inv: Invocation): int32 {
 	return 0;
 }
 
+async function install(inv: Invocation): Promise<int32> {
+	if (inv.carried === null || inv.haroDir === null) {
+		throw new Error("install invoked without carried and haroDir");
+	}
+	const here = cwd();
+	const carried = resolve(inv.carried, here);
+	const haroDir = resolve(inv.haroDir, here);
+	const validate = async (exe: string): Promise<boolean> => {
+		const ran = await runCmd([exe, "version"]);
+		return ran.ok && ran.value.code == 0 && answersVersion(ran.value.out);
+	};
+	when (macos) {
+		const r = await installMacosBundle(carried, haroDir, validate);
+		if (!r.ok) { say(`haro-server install: ${r.error}`); return 1; }
+		say(r.value);
+		return 0;
+	} else when (!windows) {
+		const r = await installPlainServer(carried, haroDir, validate);
+		if (!r.ok) { say(`haro-server install: ${r.error}`); return 1; }
+		say(r.value);
+		return 0;
+	} else {
+		say("haro-server install is not supported on Windows");
+		return 1;
+	}
+}
+
 async function bridged(inv: Invocation): Promise<int32> {
 	const done = await proxy(socketPath(), async (): Promise<boolean> => (await start(inv, logged)) == 0);
 	if (!done.ok) {
@@ -267,6 +297,7 @@ async function main(args: string[]): Promise<int32> {
 		Verb.Status => await status(),
 		Verb.Stop => await stop(),
 		Verb.Logs => logs(inv),
+		Verb.Install => await install(inv),
 		Verb.Help => {
 			say(USAGE);
 			0
@@ -287,4 +318,60 @@ test "the server finds its assets beside its binary or in the app bundle it live
 	assert resourceRootOf(`${app}/MacOS/haro-server`, "elsewhere") == `${app}/Resources`;
 	assert resourceRootOf(`${root}/bare/haro-server`, "elsewhere") == "elsewhere";
 	assert resourceRootOf("", "elsewhere") == "elsewhere";
+}
+
+when (!macos && !windows) {
+	function makeFakeServer(dir: string): void {
+		const exe = join(dir, "haro-server");
+		const versionOut = `haro-server ${HARO_BUILD} protocol ${PROTOCOL_VERSION} vt 0`;
+		const script = `#!/bin/sh\n[ "$1" = "version" ] && printf '${versionOut}\\n' && exit 0; exit 0\n`;
+		if (!writeFile(exe, script).ok) { throw new Error(`cannot write fake server at ${exe}`); }
+		if (!chmod(exe, 0o755).ok) { throw new Error(`cannot chmod fake server at ${exe}`); }
+	}
+
+	test "install handler stages resources beside the executable and returns 0" {
+		const root = join(tmpDir(), `haro-install-cli-${Date.now()}`);
+		const carried = join(root, "carried");
+		const haroDir = join(root, "haro");
+		if (!ensureDir(carried).ok) { throw new Error("cannot create carried"); }
+		makeFakeServer(carried);
+		const resourceFiles = ["assets/shell/marker", "assets/haro/marker", "metascript/std/marker"];
+		for (const f of resourceFiles) {
+			const p = join(carried, f);
+			if (!ensureDir(dirname(p)).ok || !writeFile(p, "resource").ok) {
+				throw new Error(`cannot write resource ${f}`);
+			}
+		}
+		const parsed = parseArgs(["install", carried, haroDir]);
+		assert parsed.ok, parsed.ok ? "" : parsed.error;
+		const code = await install(parsed.value);
+		assert code == 0, `install returned ${code}`;
+		const binPath = join(haroDir, "bin/haro-server");
+		assert exists(binPath), `bin entry missing at ${binPath}`;
+		const slot = dirname(realpath(binPath));
+		for (const f of resourceFiles) {
+			assert exists(join(slot, f)), `missing resource ${f} in slot ${slot}`;
+		}
+		const _gone = removeAll(root);
+	}
+
+	test "install handler rejects an invalid candidate and leaves the prior image active" {
+		const root = join(tmpDir(), `haro-install-cli-inv-${Date.now()}`);
+		const carried = join(root, "carried");
+		const haroDir = join(root, "haro");
+		if (!ensureDir(carried).ok) { throw new Error("cannot create carried"); }
+		makeFakeServer(carried);
+		const r1 = parseArgs(["install", carried, haroDir]);
+		assert r1.ok;
+		assert (await install(r1.value)) == 0;
+		const firstSlot = realpath(join(haroDir, "bin/haro-server"));
+		if (!writeFile(join(carried, "haro-server"), "#!/bin/sh\necho wrong version\n").ok) {
+			throw new Error("cannot write bad server");
+		}
+		const r2 = parseArgs(["install", carried, haroDir]);
+		assert r2.ok;
+		assert (await install(r2.value)) == 1, "expected exit 1 for invalid candidate";
+		assert realpath(join(haroDir, "bin/haro-server")) == firstSlot, "prior image must remain active";
+		const _gone = removeAll(root);
+	}
 }

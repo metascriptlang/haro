@@ -1,7 +1,7 @@
 import {
-	BuildNode, LazyPath, Optimize, add, addArtifactArg, addCopyFile, addCopyFileToSource, addFileInput, addOutputFileArg, executable,
-	fail, getEmittedBin, glob, installDirectory, installFile, mscExe, option, path, runArtifact, standardOptimizeOption, step,
-	updateSourceFiles, writeFiles,
+	BuildNode, LazyPath, Optimize, add, addArtifactArg, addCopyFile, addCopyFileToSource, addFileInput, addOutputFileArg, describe,
+	executable, fail, getEmittedBin, glob, installDirectory, installFile, mscExe, option, path, runArtifact, setEnvironmentVariable,
+	standardOptimizeOption, step, test, updateSourceFiles, writeFiles,
 } from "std/build";
 import { readDir } from "std/fs";
 import { dirname } from "std/fs/path";
@@ -35,7 +35,11 @@ export const vt = zigLibrary({
 	cache: path("out/zig-cache"),
 	library: hostOs == "windows" ? "ghostty-vt-static.lib" : "libghostty-vt.a",
 	copied: "ghostty-vt",
-	zigArgs: [...(hostOs == "windows" ? ["-Dtarget=native-windows-gnu"] : []), "-Demit-lib-vt", "-Doptimize=ReleaseFast"],
+	zigArgs: [
+		...(hostOs == "windows" ? ["-Dtarget=native-windows-gnu"] : []),
+		...(hostOs == "linux" ? ["-Dtarget=native-linux-gnu.2.31"] : []),
+		"-Demit-lib-vt", "-Doptimize=ReleaseFast",
+	],
 });
 
 export const vtWasm = zigLibrary({
@@ -62,6 +66,27 @@ export const window = executable({ entry: path("src/app/haro.ms"), optimize: shi
 server.deps.push(vt);
 window.deps.push(vt);
 
+const installProcessTest = path("fixtures/serverInstall/processTest.ms");
+
+function serverInstallCheckNode(): BuildNode {
+	const entry = path("fixtures/serverInstall/candidate.ms");
+	const a = executable({ entry, optimize, defines: [...defines, "installVariant=A"] });
+	const b = executable({ entry, optimize, defines: [...defines, "installVariant=B"] });
+	const local = executable({ entry: path("fixtures/serverInstall/local.ms"), optimize, defines });
+	local.deps.push(vt);
+	const proof = test({ entry: installProcessTest, testsInDir: true, maxRss: 8e9 });
+	proof.describe("install the server through the CLI and local caller");
+	proof.setEnvironmentVariable("HARO_INSTALL_CLI", server);
+	proof.setEnvironmentVariable("HARO_INSTALL_CANDIDATE_A", a);
+	proof.setEnvironmentVariable("HARO_INSTALL_CANDIDATE_B", b);
+	proof.setEnvironmentVariable("HARO_INSTALL_LOCAL", local);
+	return proof;
+}
+
+export const serverInstallCheck = hostOs == "windows"
+	? fail("serverInstallCheck requires a Unix server")
+	: serverInstallCheckNode();
+
 export const gate = testSuite({
 	description: "every test of Haro",
 	files: [...glob("src/**/*.ms"), ...glob("bench/**/*.ms")],
@@ -70,6 +95,10 @@ export const gate = testSuite({
 	after: [vt],
 	maxRss: 8e9,
 });
+if (hostOs != "windows" && (chosenTests.length == 0 ||
+	chosenTests.some((file: string): boolean => installProcessTest.sub.endsWith(file)))) {
+	gate.deps.push(serverInstallCheck);
+}
 
 const serverCheckExe = executable({ entry: path("src/server/serverCheck.ms"), optimize, defines });
 export const serverCheck = runArtifact(serverCheckExe, [], { description: "drive the built haro-server end to end", expectExitCode: 0 });

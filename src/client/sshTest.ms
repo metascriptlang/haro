@@ -15,6 +15,7 @@ import { NEEDS_KEY, serverPath, serverVersion, sshDial, versionLine } from "./ss
 
 const EXECUTABLE: int32 = 0o755;
 const PLATFORMS: string[] = ["linux-x64", "linux-arm64", "macos-arm64", "macos-x64"];
+const RIG_ENV = ["HOME", "PATH", "FAKE_REMOTES", "FAKE_SOCKET", "HARO_SERVERS"];
 
 const FAKE_SSH = `#!/bin/sh
 while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do shift; done
@@ -62,6 +63,7 @@ interface Rig {
 	remotes: string;
 	fake: FakeServer;
 	uploads: int32;
+	previous: string[];
 }
 
 function must(ok: boolean, what: string): void {
@@ -74,7 +76,10 @@ function written(path: string, text: string): void {
 
 function serverScript(line: string, bridge: string): string {
 	return `#!/bin/sh\ncase "$1" in\nversion) echo "${line}";;\n` +
-		`proxy) exec python3 ${bridge};;\n*) exit 2;;\nesac\n`;
+		`install) [ "$3" = "$HOME/.haro" ] || exit 2; ` +
+		`if [ -f "$2/reject" ]; then echo 'fixture refused the image'; exit 1; fi; ` +
+		`mkdir -p "$3/bin" && cp "$2/haro-server" "$3/bin/haro-server";;\n` +
+		`proxy) exec python3 '${bridge}';;\n*) exit 2;;\nesac\n`;
 }
 
 function rig(shipped: boolean): Rig {
@@ -98,12 +103,13 @@ function rig(shipped: boolean): Rig {
 	if (!fake.ok) { throw new Error(`the fake server did not listen: ${fake.error.toString()}`); }
 	const _tab = fake.value.apply({ kind: CommandKind.NewTab });
 	fake.value.paneOf(1 as PaneId)?.vt.writeText("over-ssh\r\n");
-	const path = env.get("PATH");
-	if (!path.startsWith(`${bin}:`)) { const _p = env.set("PATH", `${bin}:${path}`); }
+	const previous = RIG_ENV.map((key: string): string => env.get(key));
+	const _clientHome = env.set("HOME", join(dir, "client"));
+	const _p = env.set("PATH", `${bin}:${env.get("PATH")}`);
 	const _r = env.set("FAKE_REMOTES", remotes);
 	const _s = env.set("FAKE_SOCKET", socket);
 	const _h = env.set("HARO_SERVERS", servers);
-	return { dir: dir, servers: servers, remotes: remotes, fake: fake.value, uploads: 0 };
+	return { dir: dir, servers: servers, remotes: remotes, fake: fake.value, uploads: 0, previous };
 }
 
 function installed(r: Rig, host: string): string {
@@ -120,13 +126,16 @@ function answering(r: Rig, line: string): string {
 	return serverScript(line, join(r.dir, "bridge.py"));
 }
 
-function serverDirEntries(r: Rig, host: string): string[] {
-	return readDir(dirname(dirname(installed(r, host))));
+function extractionCleaned(r: Rig, host: string): boolean {
+	return readDir(dirname(dirname(installed(r, host)))).every((name: string): boolean => !name.startsWith(".upload-"));
 }
 
 function done(r: Rig): void {
 	r.fake.close();
 	const _removed = removeAll(r.dir);
+	for (let i = 0; i < RIG_ENV.length; i++) {
+		const _restore = r.previous[i] == "" ? env.delete(RIG_ENV[i]) : env.set(RIG_ENV[i], r.previous[i]);
+	}
 }
 
 async function attachedOver(r: Rig, host: string): Promise<Result<string, DialError>> {
@@ -139,53 +148,57 @@ async function attachedOver(r: Rig, host: string): Promise<Result<string, DialEr
 
 test "a host whose server answers the version attaches over ssh without an upload" {
 	const r = rig(true);
+	defer done(r);
 	preinstall(r, "present", answering(r, versionLine("test")));
 	const got = await attachedOver(r, "present");
 	assert got.ok, got.ok ? "" : got.error.why;
 	if (got.ok) { assert got.value == "1 tab 1 screen", got.value; }
 	assert r.uploads == 0;
-	done(r);
 }
 
-test "a host without the server gets the bundle for its system under its version, then attaches" {
+test "a host without the server installs the upload at the canonical path, then attaches" {
 	const r = rig(true);
+	defer done(r);
 	const got = await attachedOver(r, "bare");
 	assert got.ok, got.ok ? "" : got.error.why;
 	assert r.uploads == 1;
 	const shipped = readFile(installed(r, "bare"));
 	assert shipped.ok && shipped.value.includes(versionLine("test"));
-	const entries = serverDirEntries(r, "bare");
-	assert entries.length == 1 && entries[0] == `${serverVersion()}/`, entries.join(" ");
-	done(r);
+	assert extractionCleaned(r, "bare");
 }
 
-test "an upload into a version directory another upload already made is dropped" {
+test "a refused upload leaves a stale server and does not offer a fresh shell" {
 	const r = rig(true);
-	preinstall(r, "raced", "#!/bin/sh\nexit 1\n");
-	const got = await attachedOver(r, "raced");
-	assert !got.ok;
-	if (!got.ok) { assert got.error.failure == Failure.Unkept, got.error.why; }
+	defer done(r);
+	const old = answering(r, "haro-server previous protocol 7 vt test");
+	preinstall(r, "stale", old);
+	for (const p of PLATFORMS) {
+		assert writeFile(join(join(r.servers, p), "reject"), "").ok;
+	}
+	const got = await attachedOver(r, "stale");
+	assert !got.ok && got.error.failure == Failure.Refused;
+	assert !got.ok && got.error.why.includes("fixture refused the image");
 	assert r.uploads == 1;
-	const kept = readFile(installed(r, "raced"));
-	assert kept.ok && kept.value.includes("exit 1");
-	const entries = serverDirEntries(r, "raced");
-	assert entries.length == 1 && entries[0] == `${serverVersion()}/`, entries.join(" ");
-	done(r);
+	const kept = readFile(installed(r, "stale"));
+	assert kept.ok && kept.value == old;
+	assert extractionCleaned(r, "stale");
 }
 
 test "a host whose server of this build speaks another protocol gets this one uploaded over it" {
 	const r = rig(true);
+	defer done(r);
 	preinstall(r, "stale", answering(r, `haro-server ${serverVersion()} protocol 0 vt test`));
 	const got = await attachedOver(r, "stale");
 	assert got.ok, got.ok ? "" : got.error.why;
 	assert r.uploads == 1;
 	const now = readFile(installed(r, "stale"));
 	assert now.ok && now.value.includes(versionLine("test"));
-	done(r);
+	assert extractionCleaned(r, "stale");
 }
 
 test "a host no shipped binary fits falls back to an ssh pane that keeps no session" {
 	const r = rig(false);
+	defer done(r);
 	const got = await attachedOver(r, "elsewhere");
 	assert !got.ok;
 	if (!got.ok) {
@@ -194,11 +207,11 @@ test "a host no shipped binary fits falls back to an ssh pane that keeps no sess
 		assert got.error.command.endsWith("'--' 'elsewhere'"), got.error.command;
 	}
 	assert r.uploads == 0;
-	done(r);
 }
 
 test "a host that wants a password is refused, an unreachable one is offline" {
 	const r = rig(true);
+	defer done(r);
 	const password = await attachedOver(r, "needs-password");
 	assert !password.ok;
 	if (!password.ok) {
@@ -211,13 +224,13 @@ test "a host that wants a password is refused, an unreachable one is offline" {
 		assert gone.error.failure == Failure.Offline;
 		assert gone.error.why.includes("Connection refused"), gone.error.why;
 	}
-	done(r);
 }
 
 class Rtts { got: float64[] = []; }
 
 test "a link dialed over ssh through a 100 ms relay measures a round trip of about 100 ms" {
 	const r = rig(true);
+	defer done(r);
 	preinstall(r, "far", answering(r, versionLine("test")));
 	const served = await Server.start({
 		launch: { command: "sh", shellScripts: null, startIn: null, originCwd: false },
@@ -251,5 +264,4 @@ test "a link dialed over ssh through a 100 ms relay measures a round trip of abo
 		served.value.stop(0);
 		const _ended = await served.value.finished;
 	}
-	done(r);
 }

@@ -31,6 +31,7 @@ export enum Verb {
 	Agent,
 	Version,
 	Help,
+	Install,
 }
 
 export struct Invocation {
@@ -42,6 +43,8 @@ export struct Invocation {
 	detach: boolean;
 	direction: Direction | null;
 	pane: PaneId | null;
+	carried: string | null;
+	haroDir: string | null;
 	agent: string | null;
 	session: string;
 	agentArgs: string;
@@ -64,6 +67,7 @@ commands:
            with --hook it reads the agent's session hook JSON on stdin (a Claude Code SessionStart and SessionEnd hook:
            "$HARO_SERVER_BIN" agent claude --hook) and does nothing outside a Haro pane
   version  this binary's version, protocol version and libghostty-vt build
+  install  install the server from <carried-directory> into <haro-directory>; prints the canonical executable path
 
 options:
   --listen-tailnet[=PORT]      also listen on this machine's tailnet addresses (port 7681 unless given)
@@ -72,7 +76,7 @@ options:
 
 HARO_SOCKET names the unix socket; the config file is read as the window reads it.`;
 
-const VERBS: string[] = ["run", "start", "status", "stop", "logs", "proxy", "focus", "agent", "version", "help"];
+const VERBS: string[] = ["run", "start", "status", "stop", "logs", "proxy", "focus", "agent", "version", "help", "install"];
 const LISTEN_TAILNET = "--listen-tailnet";
 const ALLOW_IDENTIFIED = "--tailnet-allow-identified";
 const STATE_DIR = "--state-dir";
@@ -97,6 +101,7 @@ function verbOf(word: string): Verb | null {
 		"help" => Verb.Help,
 		"--help" => Verb.Help,
 		"-h" => Verb.Help,
+		"install" => Verb.Install,
 		_ => null,
 	};
 }
@@ -144,6 +149,8 @@ export function parseArgs(args: string[]): Result<Invocation, string> {
 		detach: false,
 		direction: null,
 		pane: null,
+		carried: null,
+		haroDir: null,
 		agent: null,
 		session: "",
 		agentArgs: "",
@@ -162,6 +169,10 @@ export function parseArgs(args: string[]): Result<Invocation, string> {
 			got.allow = TailnetAllow.Identified;
 		} else if (verb == Verb.Focus && got.direction === null && !arg.startsWith("-")) {
 			got.direction = try directionOf(arg);
+		} else if (verb == Verb.Install && !arg.startsWith("-") && got.carried === null) {
+			got.carried = arg;
+		} else if (verb == Verb.Install && !arg.startsWith("-") && got.haroDir === null) {
+			got.haroDir = arg;
 		} else if (verb == Verb.Agent && got.agent === null && !arg.startsWith("-")) {
 			got.agent = arg == "clear" ? "" : arg;
 		} else if (verb == Verb.Agent && got.agent !== null && got.agent != "" && got.session == "" && !arg.startsWith("-")) {
@@ -198,6 +209,12 @@ export function parseArgs(args: string[]): Result<Invocation, string> {
 	}
 	if (verb == Verb.Focus && got.direction === null) {
 		return Result.err("focus needs a direction: left, right, up or down");
+	}
+	if (verb == Verb.Install && (got.carried === null || got.carried == "")) {
+		return Result.err("install needs a carried-directory and a haro-directory");
+	}
+	if (verb == Verb.Install && (got.haroDir === null || got.haroDir == "")) {
+		return Result.err("install needs a haro-directory");
 	}
 	if (verb == Verb.Agent && got.agent === null) {
 		return Result.err("agent needs the agent's name, or clear");
@@ -257,8 +274,8 @@ test "a serving option on a command that does not serve is refused naming both" 
 }
 
 test "no command, an unknown command and an unknown option are refused" {
-	assert refusal([]) == "no command: one of run, start, status, stop, logs, proxy, focus, agent, version, help";
-	assert refusal(["serve"]) == "unknown command serve: one of run, start, status, stop, logs, proxy, focus, agent, version, help";
+	assert refusal([]) == "no command: one of run, start, status, stop, logs, proxy, focus, agent, version, help, install";
+	assert refusal(["serve"]) == "unknown command serve: one of run, start, status, stop, logs, proxy, focus, agent, version, help, install";
 	assert refusal(["proxy", "--listen-tailnet"]) == "--listen-tailnet belongs to run or start, not proxy";
 	assert refusal(["run", "--listen"]) == "unknown option --listen for run";
 }
@@ -322,4 +339,23 @@ test "agent records a name, a session and flags, and clear forgets" {
 	assert cleared.ok && cleared.value.agent == "";
 	assert refusal(["agent"]) == "agent needs the agent's name, or clear";
 	assert refusal(["focus", "left", "--args", "x"]) == "--args belongs to agent, not focus";
+}
+
+test "install parses two positional directories" {
+	const r = parseArgs(["install", "/tmp/carried", "/tmp/haro"]);
+	assert r.ok && r.value.verb == Verb.Install, r.ok ? "" : r.error;
+	assert r.ok && r.value.carried == "/tmp/carried" && r.value.haroDir == "/tmp/haro";
+}
+
+test "install requires both arguments" {
+	assert refusal(["install"]) == "install needs a carried-directory and a haro-directory";
+	assert refusal(["install", "/tmp/carried"]) == "install needs a haro-directory";
+	assert refusal(["install", "", "/tmp/haro"]) ==
+		"install needs a carried-directory and a haro-directory";
+	assert refusal(["install", "/tmp/carried", ""]) ==
+		"install needs a haro-directory";
+}
+
+test "install does not accept options" {
+	assert refusal(["install", "/tmp/carried", "/tmp/haro", "--extra"]) == "unknown option --extra for install";
 }

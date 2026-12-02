@@ -90,3 +90,15 @@ export function setBadge(text: string | null): void {
 extern function hostPlaySound(sound: string): string from "haro.playSound";
 
 export function playSound(sound: string): void { refused(hostPlaySound(sound)); }
+
+export interface KnownAgent {
+	agent: string;
+	run: string[];
+	installed: boolean;
+}
+
+extern function hostKnownAgents(): Promise<string> from "haro.knownAgents";
+
+export async function knownAgents(): Promise<KnownAgent[]> {
+	return answered<KnownAgent[]>(await hostKnownAgents(), "knownAgents");
+}

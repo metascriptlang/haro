@@ -67,6 +67,10 @@ function every(text: string, allowed: (c: int32) => boolean): boolean {
 	return true;
 }
 
+export function resumableAgents(): string[] {
+	return RESUMABLE.map((r: Resumable): string => r.agent);
+}
+
 export function recordRefusal(agent: string, session: string, args: string): string {
 	if (!knownAgent(agent)) {
 		return `${agent} is not an agent Haro resumes: one of ${RESUMABLE.map((r: Resumable): string => r.agent).join(", ")}`;

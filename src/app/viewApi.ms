@@ -10,6 +10,7 @@ import {
 } from "../../../recompiler/src/embed/index";
 import { runPolled } from "../process/polled";
 import { SurfaceValue } from "../surface/contract";
+import { resumableAgents } from "../server/agents";
 
 export const EXEC_TIMEOUT_MS: int32 = 30000;
 export const EXEC_TIMEOUT_CAP_MS: int32 = 600000;
@@ -70,6 +71,23 @@ export async function execFor(request: ExecRequest): Promise<Result<ExecResult, 
 		{ cwd: request.cwd == "" ? undefined : request.cwd, env: environment }, timeout as int32, EXEC_OUTPUT_BYTES);
 	if (ran.error != "") { return Result.err(ran.error); }
 	return Result.ok({ code: ran.code, stdout: ran.stdout, stderr: ran.stderr });
+}
+
+export struct KnownAgent {
+	agent: string;
+	run: string[];
+	installed: boolean;
+}
+
+export async function knownAgentsFor(): Promise<Result<KnownAgent[], string>> {
+	const variables = try await userEnvironment();
+	return Result.ok(resumableAgents().map((agent: string): KnownAgent =>
+		({ agent: agent, run: [agent], installed: located(agent, variables).ok })));
+}
+
+async function settleKnown(promise: HostPromise): Promise<void> {
+	const known = await knownAgentsFor();
+	if (known.ok) { resolveHostPromise(promise, answer(known.value)); } else { rejectHostPromise(promise, known.error); }
 }
 
 async function settle(request: ExecRequest, promise: HostPromise): Promise<void> {
@@ -303,6 +321,11 @@ export function registerViewApi(): void {
 		refusal(setViewBadge(heldText(unboxString(a[0]), "setBadge"))), "(string) => string");
 	implementRoutine("haro.playSound", (a: RaiserValue[]): RaiserValue =>
 		refusal(playViewSound(unboxString(a[0]))), "(string) => string");
+	implementRoutine("haro.knownAgents", (a: RaiserValue[]): RaiserValue => {
+		const promise = hostPromise();
+		const _settling = settleKnown(promise);
+		return hostPromiseValue(promise);
+	}, "() => Promise<string>");
 	implementRoutine("haro.home", (a: RaiserValue[]): RaiserValue => boxString(homeDir()), "() => string");
 	implementRoutine("haro.appHome", (a: RaiserValue[]): RaiserValue => boxString(dirname(configPath())), "() => string");
 }
@@ -359,4 +382,12 @@ test "a view holds the window title and the Dock badge until it gives them back,
 	assert !missing.ok && missing.error.includes("does not exist"), missing.ok ? "played" : missing.error;
 	assert shown.join("|") == "title agents 3|title restored|badge 4|badge restored", shown.join("|");
 	useDesktop(null);
+}
+
+test "known agents are the ones Haro resumes, each saying whether the login PATH has it" {
+	const known = await knownAgentsFor();
+	assert known.ok, known.ok ? "" : known.error;
+	assert known.value.map((k: KnownAgent): string => k.agent).join(",") == resumableAgents().join(","),
+		known.value.map((k: KnownAgent): string => k.agent).join(",");
+	assert known.value.every((k: KnownAgent): boolean => k.run.length == 1 && k.run[0] == k.agent);
 }

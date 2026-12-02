@@ -258,7 +258,10 @@ export function reload(this v: UserViews): Result<string[], string> {
 		const swapped = refreshSavedGuest(runner, saved.value);
 		if (!swapped.ok) {
 			const fresh = reloadSavedGuest(runner, saved.value);
-			if (!fresh.ok) { return Result.err(described(fresh.error)); }
+			if (!fresh.ok) {
+				const restarted = loadSavedGuest(runner, saved.value);
+				if (!restarted.ok) { return Result.err(described(restarted.error)); }
+			}
 		}
 	}
 	const listed = callGuest(runner, "overridden", []);

@@ -27,7 +27,7 @@ import {
 import { deflateRaw } from "std/compress/deflate";
 import { CompressFormat, InflateStream, createInflate, inflateFeed, inflateFinish } from "std/compress/inflate";
 
-export const PROTOCOL_VERSION: uint32 = 8;
+export const PROTOCOL_VERSION: uint32 = 9;
 export const OLDEST_PROTOCOL: uint32 = 4;
 const SPLIT_SIDE_PROTOCOL: uint32 = 5;
 const SEEN_TURNS_PROTOCOL: uint32 = 6;
@@ -76,6 +76,7 @@ export enum MessageKind {
 	Proxied,
 	Unseen,
 	Looked,
+	Agent,
 }
 
 const SCREEN_FIELDS_BYTES: int32 = 17;
@@ -125,6 +126,7 @@ export struct Message = match (kind: MessageKind) {
 	MessageKind.Proxied => {},
 	MessageKind.Unseen => { pane: PaneId, unseen: boolean },
 	MessageKind.Looked => { pane: PaneId, turns: uint64 },
+	MessageKind.Agent => { pane: PaneId, agent: string, session: string, args: string },
 };
 
 export enum ProtocolError {
@@ -174,6 +176,7 @@ export const MESSAGE_KINDS: MessageKind[] = [
 	MessageKind.Proxied,
 	MessageKind.Unseen,
 	MessageKind.Looked,
+	MessageKind.Agent,
 ];
 export const ROLES: Role[] = [Role.Window, Role.Cli];
 export const SCREEN_FORMATS: ScreenFormat[] = [
@@ -233,6 +236,8 @@ export function countsSeenTurns(version: uint32): boolean {
 }
 
 export function swapsPanes(version: uint32): boolean { return version >= 8; }
+
+export function recordsAgents(version: uint32): boolean { return version >= 9; }
 
 export function focusesFrom(version: uint32): boolean {
 	return version >= FOCUS_FROM_PROTOCOL;
@@ -523,6 +528,7 @@ function payload(this w: Writer, m: Message): void {
 				w.u64(c.seen);
 				w.texts(c.foreground);
 			}
+			if (recordsAgents(w.version)) { w.text(c.resumes); }
 		}
 	} else if (m.kind == MessageKind.Screen) {
 		w.pane(m.pane);
@@ -570,6 +576,12 @@ function payload(this w: Writer, m: Message): void {
 		if (!countsSeenTurns(w.version)) { w.newerThanPeer = true; }
 		w.pane(m.pane);
 		w.u64(m.turns);
+	} else if (m.kind == MessageKind.Agent) {
+		if (!recordsAgents(w.version)) { w.newerThanPeer = true; }
+		w.pane(m.pane);
+		w.text(m.agent);
+		w.text(m.session);
+		w.text(m.args);
 	}
 }
 
@@ -1078,10 +1090,11 @@ function context(this r: Reader): Result<PaneContext, ProtocolError> {
 	if (seen > turns || foreground.length > FOREGROUND_WORDS) {
 		return Result.err(ProtocolError.InvalidContext);
 	}
+	const resumes = recordsAgents(r.version) ? try r.text() : "";
 	return Result.ok({
 		pane: pane, cwd: cwd, root: root, folder: folder, repo: repo,
 		branch: branch, error: error, programs: programs,
-		turns: turns, seen: seen, foreground: foreground,
+		turns: turns, seen: seen, foreground: foreground, resumes: resumes,
 	});
 }
 
@@ -1216,6 +1229,16 @@ function message(
 			const id = try r.pane();
 			const turns = try r.u64();
 			Result.ok({ kind: MessageKind.Looked, pane: id, turns: turns })
+		},
+		MessageKind.Agent => {
+			if (!recordsAgents(r.version)) {
+				return Result.err(ProtocolError.UnknownMessageType);
+			}
+			const id = try r.pane();
+			const agent = try r.text();
+			const session = try r.text();
+			const args = try r.text();
+			Result.ok({ kind: MessageKind.Agent, pane: id, agent: agent, session: session, args: args })
 		},
 	};
 }

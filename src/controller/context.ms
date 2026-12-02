@@ -59,6 +59,7 @@ async function read(shell: Shell, watch: ContextWatch): Promise<boolean> {
 		foreground: foreground,
 		error: [snapshot.error, checkout.error]
 			.filter((s: string): boolean => s != "").join("\n"),
+		resumes: watch.value.resumes,
 	};
 	watch.revision = snapshot.revision;
 	watch.directoryRevision = snapshot.directoryRevision;

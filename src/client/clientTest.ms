@@ -132,7 +132,7 @@ test "a window attaches to an older server whose layout carries pane contexts" {
 	const fake = fakeWithTwoPanes(path, ScreenFormat.Native);
 	fake.contexts = [{
 		pane: 1 as PaneId, cwd: "/work", root: "/work", folder: "work", repo: "r", branch: "b",
-		programs: [], turns: 5, seen: 3, foreground: ["vim"], error: "",
+		programs: [], turns: 5, seen: 3, foreground: ["vim"], error: "", resumes: "",
 	}];
 	for (let v = OLDEST_PROTOCOL; v <= PROTOCOL_VERSION; v++) {
 		fake.onlySpeaks = v;

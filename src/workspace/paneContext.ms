@@ -13,6 +13,7 @@ export struct PaneContext {
 	seen: uint64;
 	foreground: string[];
 	error: string;
+	resumes: string;
 }
 
 export const FOREGROUND_WORDS: int32 = 32;
@@ -32,7 +33,7 @@ export function bounded(argv: string[]): string[] {
 export function empty(this typeof PaneContext, pane: PaneId): PaneContext {
 	return {
 		pane: pane, cwd: "", root: "", folder: "", repo: "", branch: "",
-		programs: [], turns: 0, seen: 0, foreground: [], error: "",
+		programs: [], turns: 0, seen: 0, foreground: [], error: "", resumes: "",
 	};
 }
 

@@ -1,6 +1,6 @@
-import { ChildStream, ProcessErrorKind, spawn } from "std/process";
 import { dirname } from "std/fs/path";
 import { folderName } from "../workspace/paneContext";
+import { runPolled } from "../process/polled";
 
 const GIT_TIMEOUT_MS: int32 = 1500;
 const GIT_OUTPUT_BYTES: int32 = 32768;
@@ -19,48 +19,12 @@ export struct Checkout {
 }
 
 async function gitValue(directory: string, args: string[]): Promise<GitOutput> {
-	const started = spawn("git", ["-C", directory, ...args]);
-	if (!started.ok) {
-		return { text: "", code: -1, error: started.error.message };
-	}
-	const child = started.value;
-	child.closeStdin();
-	const deadline = performance.now() + GIT_TIMEOUT_MS;
-	let text = "";
-	let errors = "";
-	let ended = false;
-	try {
-		while (performance.now() < deadline) {
-			const read = child.read(ChildStream.Stdout, 0);
-			if (read.ok) {
-				text += read.value.data;
-				ended = read.value.ended;
-			} else if (read.error.kind != ProcessErrorKind.Timeout) {
-				return { text: "", code: -1, error: read.error.message };
-			}
-			errors += child.takeStderr();
-			if (text.byteLength + errors.byteLength > GIT_OUTPUT_BYTES) {
-				return { text: "", code: -1, error: "Git metadata output limit" };
-			}
-			const status = child.wait(0);
-			if (ended && status.ok) {
-				const value = text.endsWith("\n")
-					? text.slice(0, text.length - 1) : text;
-				return {
-					text: value,
-					code: status.value.signal == 0 ? status.value.code : -1,
-					error: errors.trim(),
-				};
-			}
-			if (!status.ok && status.error.kind != ProcessErrorKind.Timeout) {
-				return { text: "", code: -1, error: status.error.message };
-			}
-			await sleepAsync(5);
-		}
-		return { text: "", code: -1, error: "Git metadata timed out" };
-	} finally {
-		child.close();
-	}
+	const ran = await runPolled("git", ["-C", directory, ...args], {}, GIT_TIMEOUT_MS, GIT_OUTPUT_BYTES);
+	return {
+		text: ran.stdout.endsWith("\n") ? ran.stdout.slice(0, ran.stdout.length - 1) : ran.stdout,
+		code: ran.code,
+		error: ran.error != "" ? ran.error : ran.stderr.trim(),
+	};
 }
 
 export async function checkoutOf(directory: string): Promise<Checkout> {

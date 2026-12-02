@@ -79,6 +79,8 @@ test "Agents follow moved tabs and nested pane slots instead of report arrival" 
 	});
 	const order = (): string => sidebarAgents(w, contexts, true, (): string => "").map((a): int32 => a.pane).join(",");
 	assert order() == "2,3,1,4", order();
+	const tabs = sidebarAgents(w, contexts, true, (): string => "").map((a): int32 => a.tab);
+	assert tabs.join(",") == [w.tabs[0].id, w.tabs[0].id, w.tabs[0].id, w.tabs[1].id].map((t): int32 => t as int32).join(","), tabs.join(",");
 	assert w.apply({ kind: CommandKind.MoveTab, by: -1 }, 80, 24).ok;
 	contexts[0].programs[0].state = ProgramState.Blocked;
 	assert order() == "4,2,3,1", order();

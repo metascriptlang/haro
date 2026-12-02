@@ -13,6 +13,7 @@ export struct SidebarAgent {
 	progress: int32;
 	message: string;
 	focused: boolean;
+	tab: int32;
 }
 
 export struct SidebarPane {
@@ -22,6 +23,9 @@ export struct SidebarPane {
 	branch: string;
 	focused: boolean;
 	badge: string;
+	program: string;
+	resumes: string;
+	zoomed: boolean;
 }
 
 export struct SidebarTab {

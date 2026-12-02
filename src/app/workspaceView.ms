@@ -30,6 +30,7 @@ import { homeDir } from "std/os";
 import {
 	Message, MessageKind, countsSeenTurns, splitsBefore, swapsPanes,
 } from "../server/protocol";
+import { programName } from "../server/agents";
 import { Attached, Dial, DialError, Failure, ServerLink, linkTo } from "../client/link";
 import { destinationOf } from "../client/destination";
 import { Feed, add } from "../client/feeds";
@@ -1040,13 +1041,17 @@ function sidebarTabs(this v: WorkspaceView, h: LinkedHost): SidebarTab[] {
 		const ids = tab.root.panes().map((p: Pane): PaneId => p.id);
 		const rows: SidebarPane[] = ids.map((id: PaneId): SidebarPane => {
 			const at: HostPane = { host: h.id, pane: id };
+			const context = v.contextOf(at);
 			return {
 				id: id as int32,
 				title: v.paneLabelOf(h, id),
 				cwd: v.cwdOf(at),
-				branch: v.contextOf(at)?.branch ?? "",
+				branch: context?.branch ?? "",
 				focused: id == tab.focused,
 				badge: "",
+				program: programName(context?.foreground ?? []),
+				resumes: context?.resumes ?? "",
+				zoomed: tab.zoomed !== null && tab.zoomed == id,
 			};
 		});
 		const active = h.w.active;

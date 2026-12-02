@@ -526,6 +526,8 @@ test "ctrl h reaches Neovim in a pane that runs it, and moves the focus again on
 	v.connect();
 	await v.attachTo(link, got.value);
 	assert await until((): boolean => focusedIs(v, 2));
+	const programs = v.sidebarHosts()[0].tabs[0].panes.map((p): string => `${p.id}:${p.program}`).join(",");
+	assert programs == "1:,2:nvim", programs;
 	const two = v.primary().panes.paneOf(2 as PaneId)?.model ?? null;
 	assert two !== null;
 	if (two === null) { return; }

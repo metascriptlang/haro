@@ -122,7 +122,7 @@ export function sidebarAgents(
 			const app = appOf(c.programs, "");
 			agents.push({
 				id: "", pane: c.pane as int32,
-				session: session.id as int32, sessionName: name, repo: c.repo,
+				session: session.id as int32, tab: tab.id as int32, sessionName: name, repo: c.repo,
 				title: agentLabel(tab.title, roots.length as int32, report, titleOf(c.pane), app, c.folder),
 				app: appLabel(app),
 				state: shownState(report.state, c.turns, c.seen),

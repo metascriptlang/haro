@@ -1,7 +1,9 @@
-import { BuildNode, LazyPath, step } from "std/build";
+import { BuildNode, LazyPath, option, step } from "std/build";
 import { chmod, copyFile, ensureDir, exists, realpath, removeAll, writeFile } from "std/fs";
 import { basename, dirname } from "std/fs/path";
 import { lines, ran } from "./process";
+
+const sdl3Prefix = option("sdl3Prefix", "the SDL3_PREFIX used to link SDL3 outside Homebrew (macOS bundle)");
 
 export interface Placed {
 	from: string;
@@ -50,6 +52,14 @@ function absoluteRpathsOf(image: string): string[] {
 }
 
 function located(dep: string, images: string[]): string {
+	if (sdl3Prefix !== null && basename(dep) == "libSDL3.0.dylib") {
+		// -lSDL3 opens the unversioned linker name, not the install name it records.
+		const linked = `${sdl3Prefix}/lib/libSDL3.dylib`;
+		if (!exists(linked) || imageId(linked) != dep) {
+			throw new Error(`${linked} does not provide the linked install name ${dep}`);
+		}
+		return linked;
+	}
 	if (!dep.startsWith("@rpath/")) { return exists(dep) ? dep : ""; }
 	for (const image of images) {
 		for (const rpath of absoluteRpathsOf(image)) {

@@ -226,7 +226,8 @@ export function TabBar(props: {
 				</Show>
 			</View>
 			<Show when={renaming(h, item().at)} fallback={
-				<ChromeText text={item().zoomed ? `${item().title} Z` : item().title}
+				<ChromeText inkCentred={true}
+					text={item().zoomed ? `${item().title} Z` : item().title}
 					color={item().active ? CHROME_FOREGROUND : CHROME_MUTED} />
 			}>
 				<TabRenameInput haro={h} tab={item()} />

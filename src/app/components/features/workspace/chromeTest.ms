@@ -21,9 +21,11 @@ import {
 	TabBar, TopBar, resumeText,
 } from "./chrome";
 import { createVoidHostWith } from "../../../../../../neon/src/platform/void/host";
-import { Scene2D } from "../../../../../../void/src/void2d/node";
+import { NodeRef, Scene2D } from "../../../../../../void/src/void2d/node";
 import { create } from "../../../../../../void/src/void2d/scene";
-import { rgba } from "../../../../../../void/src/void2d/types";
+import { rgba, trs2d, vec2 } from "../../../../../../void/src/void2d/types";
+import { placeLabel, TextRegime } from "../../../../../../void/src/void2d/labelText";
+import { textLayout } from "../../../../../../void/src/void2d/render";
 import { DEFAULT_FONT } from "../../../../../../void/src/void2d/font";
 import { registerChromeFont } from "../../ui/chromeText";
 import { GridNavigation } from "../../layout/gridNavigation";
@@ -369,6 +371,54 @@ test "tab pills and their status marks stay centred as the bar resizes" {
 			}
 			assert count >= 5, `only ${count} tab controls measured`;
 			assert rings == 1 && slots == 1 && titles > 0;
+		}
+	} finally { dispose(); }
+}
+
+function inkMidY(label: NodeRef, scale: float32): float64 {
+	label.textLayout();
+	const payload = label.scene.payloads[label.id.index];
+	const origin = label.localToGlobal(vec2(0.0, 0.0));
+	const world = trs2d(origin.x, origin.y, 0.0, 1.0, 1.0);
+	const placed = placeLabel(payload, world, scale);
+	if (placed.regime != TextRegime.PixelExact || placed.placed.length == 0) {
+		throw new Error("expected rendered ink in the chrome label");
+	}
+	let top: float32 = 1e30;
+	let bottom: float32 = -1e30;
+	for (const glyph of placed.placed) {
+		if (glyph.w <= 0 || glyph.h <= 0) { continue; }
+		top = Math.min(top, glyph.y);
+		bottom = Math.max(bottom, glyph.y + glyph.h);
+	}
+	return Math.floor(origin.y * scale) + (top + bottom) / 2;
+}
+
+test "tab title ink is vertically centred for digits and ellipsized names" {
+	registerChromeFont();
+	const [hosts, setHosts] = createSignal<SidebarHost[]>([]);
+	const haro: HaroSurface = { ...mockSurface(), hosts };
+	const vh = createVoidHostWith(Scene2D.create(rgba(0.0, 0.0, 0.0, 1.0)), DEFAULT_FONT);
+	const dispose = render(element(<TabBar haro={haro} />), vh.host, vh.root);
+	try {
+		const long = "RELEASE-THIS-LONG-UPPERCASE-BUILD-agypq";
+		for (const title of ["1", "2", "3", long]) {
+			let host = reportedTab(ProgramState.Working);
+			host.sessions[0].tabs[0].title = title;
+			setHosts([host]);
+			for (const scale of [1.0 as float32, 2.0 as float32]) {
+				vh.layout(900.0, 64.0, scale);
+				const node = vh.tree.nodes.find(n =>
+					n !== null && n.isText && vh.describe(n).text == title);
+				const pill = vh.tree.nodes.find(n => n?.style?.borderRadius == TAB_RADIUS);
+				assert node !== null && node.para !== null && pill !== null;
+				if (title == long) {
+					assert node.para.textLayout().glyphs.length < long.length;
+				}
+				const box = vh.describe(pill);
+				const dy = inkMidY(node.para, scale) - (box.y + box.h / 2) * scale;
+				assert Math.abs(dy) <= 1, `${title} at ${scale}x: ink offset ${dy} device px`;
+			}
 		}
 	} finally { dispose(); }
 }

@@ -1,7 +1,8 @@
-import { Accessor } from "../../../../../neon/src/core/signal";
+import { Accessor, createSignal } from "../../../../../neon/src/core/signal";
+import { NeonEvent } from "../../../../../neon/src/render/event";
 import { Host, HostNode, NeonNode, TextSpan } from "../../../../../neon/src/render/hostTypes";
 import { Style } from "../../../../../neon/src/render/style";
-import { Text, View } from "../../../../../neon/src/components/primitives";
+import { Text, View, ViewHandle } from "../../../../../neon/src/components/primitives";
 import { familyFont } from "../../../../../neon/src/platform/void/host";
 import { glyphInkBox } from "../../../../../void/src/void2d/face";
 import {
@@ -27,12 +28,12 @@ export function registerChromeFont(assets: string = "assets"): void {
 
 const INK_SAMPLE_SCALE: float32 = 16.0;
 
-function avatarOffset(text: string, size: float32, side: float64): [float64, float64] {
+function inkCentre(text: string, size: float32, width: float64): [float64, float64] | null {
 	const font = familyFont(CHROME_FONT_FAMILY, 400, false);
-	if (!font.ok) { throw new Error(`chrome avatar font: ${font.error.toString()}`); }
-	const style: TextStyle = { font: font.value, size, maxWidth: side as float32, align: Align.Left };
+	if (!font.ok) { throw new Error(`chrome ink font: ${font.error.toString()}`); }
+	const style: TextStyle = { font: font.value, size, maxWidth: width as float32, align: Align.Left };
 	const shaped = shapeText(text, style, [], []);
-	if (!shaped.ok) { throw new Error(`chrome avatar glyph: ${shaped.error.toString()}`); }
+	if (!shaped.ok) { throw new Error(`chrome ink glyph: ${shaped.error.toString()}`); }
 	const laid = wrapText(shaped.value, style, { ...PLAIN_LINES, truncate: Truncate.End });
 	let left: float32 = 1e30;
 	let top: float32 = 1e30;
@@ -60,7 +61,7 @@ function avatarOffset(text: string, size: float32, side: float64): [float64, flo
 		right = Math.max(right, x + r / INK_SAMPLE_SCALE) as float32;
 		bottom = Math.max(bottom, y + b / INK_SAMPLE_SCALE) as float32;
 	}
-	return left > right ? [0, 0] : [(side - left - right) / 2, (side - top - bottom) / 2];
+	return left > right ? null : [(left + right) / 2, (top + bottom) / 2];
 }
 
 export function ChromeAvatarLetter(props: {
@@ -73,8 +74,11 @@ export function ChromeAvatarLetter(props: {
 			const base: Style = { fontFamily: CHROME_FONT_FAMILY, fontSize: props.size,
 				color: "#ffffff", flexShrink: 0 };
 			if (host.paragraph === null) { return base; }
-			const [left, top] = avatarOffset(props.text(), props.size, props.box);
-			return { ...base, position: "absolute", left, top, width: props.box };
+			const centre = inkCentre(props.text(), props.size, props.box);
+			const half = props.box / 2;
+			return { ...base, position: "absolute", width: props.box,
+				left: centre === null ? 0 : half - centre[0],
+				top: centre === null ? 0 : half - centre[1] };
 		};
 		const label: NeonNode = <Text numberOfLines={1} ellipsizeMode="tail" style={style()}>
 			{props.text()}
@@ -87,13 +91,35 @@ export function ChromeText(props: {
 	text: Accessor<string>;
 	color: Accessor<string>;
 	size?: float64 | null;
+	inkCentred?: boolean;
 }): NeonNode {
-	return <Text numberOfLines={1} ellipsizeMode="tail" style={{
-		fontFamily: CHROME_FONT_FAMILY,
-		fontSize: props.size ?? 12,
-		height: 18,
-		flexShrink: 1,
-	}} spans={[{ text: props.text(), style: { color: props.color() } }]} />;
+	const height: float64 = 18;
+	const label = (
+		top: () => float64 | null, ref: ((h: ViewHandle) => void) | null,
+	): NeonNode =>
+		<Text numberOfLines={1} ellipsizeMode="tail" ref={ref} style={{
+			fontFamily: CHROME_FONT_FAMILY, fontSize: props.size ?? 12, height,
+			flexShrink: 1, top: top(),
+		}} spans={[{ text: props.text(), style: { color: props.color() } }]} />;
+	if (!props.inkCentred) { return label((): float64 | null => null, null); }
+	return (host: Host, parent: HostNode, before: HostNode | null): void => {
+		if (host.paragraph === null) {
+			label((): float64 | null => null, null)(host, parent, before);
+			return;
+		}
+		const [width, setWidth] = createSignal<float64>(0);
+		const top = (): float64 | null => {
+			const measured = width();
+			const centre = measured > 0
+				? inkCentre(props.text(), (props.size ?? 12) as float32, measured) : null;
+			return centre === null ? null : height / 2 - centre[1];
+		};
+		label(top, (h: ViewHandle): void => {
+			host.addEvent(h.node, "onLayout", (event: NeonEvent): void => {
+				setWidth(event.width);
+			});
+		})(host, parent, before);
+	};
 }
 
 export function ChromeCaption(props: {

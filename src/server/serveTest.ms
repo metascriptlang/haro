@@ -1,4 +1,4 @@
-import { exists, removeAll } from "std/fs";
+import { ensureDir, exists, mkdir, removeAll, writeFile } from "std/fs";
 import { connectUnix, createUnixSocket, recvAsync, send as sendRaw } from "std/net";
 import { join } from "std/fs/path";
 import { tmpDir } from "std/os";
@@ -69,6 +69,7 @@ when (!windows) {
 			tailnet: null,
 			screenLimit: MAX_SCREEN_BYTES,
 			log: (line: string): void => { logged.text += `${line}\n`; },
+			kept: "",
 		};
 	}
 
@@ -319,6 +320,89 @@ when (!windows) {
 			await stopped(s, ended);
 			cleanUp(socket);
 		}
+	}
+
+	function lastCwd(p: Peer, pane: PaneId): string {
+		for (let i = p.got.length - 1; i >= 0; i--) {
+			const m = p.got[i];
+			if (m.kind != MessageKind.Layout) { continue; }
+			const context = m.contexts.find((c: PaneContext): boolean => c.pane == pane);
+			return context?.cwd ?? "";
+		}
+		return "";
+	}
+
+	function lastPanes(p: Peer): string {
+		for (let i = p.got.length - 1; i >= 0; i--) {
+			const m = p.got[i];
+			if (m.kind != MessageKind.Layout) { continue; }
+			return m.tabs.map((t: Tab): string =>
+				t.root.panes().map((x: Pane): string => `${x.id as int32}`).join("+")).join(",");
+		}
+		return "";
+	}
+
+	test "a stopped server keeps its workspace and the next one reopens each pane in its folder" {
+		const socket = socketIn();
+		const logged = new Logged();
+		const dir = socket.slice(0, socket.lastIndexOf("/"));
+		const kept = `${dir}/workspace.bin`;
+		const folder = `${dir}-work/kept-folder`;
+		assert ensureDir(folder).ok;
+		const s = await serving({ ...setupAt(socket, logged), kept: kept });
+		const ended = ending(s);
+		const a = await attached(socket, vtBuild());
+		typed(a, `cd '${folder}' && printf '\\033]7;file://%s%s\\007' "$(hostname)" "$PWD"\r`);
+		say(a, {
+			kind: MessageKind.Command,
+			command: { kind: CommandKind.Split, pane: FIRST, axis: Axis.SideBySide, before: false },
+		});
+		assert await until((): boolean => opened(a, 2 as PaneId) && lastCwd(a, FIRST).endsWith("/kept-folder")),
+			`${lastCwd(a, FIRST)} ${logged.text}`;
+		await stopped(s, ended);
+		assert exists(kept), logged.text;
+		const again = await serving({ ...setupAt(socket, logged), kept: kept });
+		const endedAgain = ending(again);
+		const b = await attached(socket, vtBuild());
+		assert lastPanes(b) == "1+2", `${lastPanes(b)} ${logged.text}`;
+		typed(b, "printf 'at:%s:\\n' \"$PWD\"\r");
+		assert await until((): boolean => printed(b, FIRST).includes("/kept-folder:")), `${printed(b, FIRST)} ${logged.text}`;
+		assert logged.text.includes("reopened the kept workspace: 1 tab(s), 2 pane(s)"), logged.text;
+		await stopped(again, endedAgain);
+		cleanUp(socket);
+		const _work = removeAll(`${dir}-work`);
+	}
+
+	test "the last pane closing forgets the kept workspace" {
+		const socket = socketIn();
+		const logged = new Logged();
+		const dir = socket.slice(0, socket.lastIndexOf("/"));
+		const kept = `${dir}/workspace.bin`;
+		const s = await serving({ ...setupAt(socket, logged), kept: kept });
+		const ended = ending(s);
+		const a = await attached(socket, vtBuild());
+		assert await until((): boolean => exists(kept)), logged.text;
+		typed(a, "exit 0\r");
+		assert await until((): boolean => ended.code >= 0), logged.text;
+		assert !exists(kept), logged.text;
+		cleanUp(socket);
+	}
+
+	test "a damaged kept workspace is set aside and the server starts fresh" {
+		const socket = socketIn();
+		const logged = new Logged();
+		const state = `${socket.slice(0, socket.lastIndexOf("/"))}-state`;
+		const kept = `${state}/workspace.bin`;
+		assert mkdir(state).ok;
+		assert writeFile(kept, "not a workspace").ok;
+		const s = await serving({ ...setupAt(socket, logged), kept: kept });
+		const ended = ending(s);
+		const a = await attached(socket, vtBuild());
+		assert lastPanes(a) == "1", lastPanes(a);
+		assert exists(`${kept}.unread`) && logged.text.includes("the kept workspace was not reopened"), logged.text;
+		await stopped(s, ended);
+		cleanUp(socket);
+		const _state = removeAll(state);
 	}
 
 	test "a split from one client reaches every attached client as an event" {

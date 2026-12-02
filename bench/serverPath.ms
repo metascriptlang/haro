@@ -1604,6 +1604,7 @@ async function serveBench(): Promise<int32> {
 		tailnet: null,
 		screenLimit: MAX_SCREEN_BYTES,
 		log: (line: string): void => { console.error(line); },
+		kept: "",
 	});
 	if (!started.ok) {
 		console.error(`bench server: ${started.error}`);

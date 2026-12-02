@@ -1,3 +1,4 @@
+import { isDir } from "std/fs";
 import { Shell, closed, localCwd, opened } from "../controller/shell";
 import { Drained, Where, label } from "../controller/io";
 import { TermError } from "../controller/term";
@@ -91,10 +92,11 @@ async function start(
 	id: PaneId,
 	origin: PaneId | null,
 	rect: CellRect,
+	kept: string = "",
 ): Promise<TermError | null> {
 	const shell = new Shell({
 		command: h.launch.command,
-		cwd: await h.cwdFor(origin ?? h.focused),
+		cwd: kept != "" && isDir(kept) ? kept : await h.cwdFor(origin ?? h.focused),
 		recording: null,
 		shellScripts: h.launch.shellScripts,
 		paneId: id as int32,
@@ -135,6 +137,10 @@ export function resize(this h: PaneHost, id: PaneId, cols: int32, rows: int32): 
 	if (pane === null) { return; }
 	pane.shell.fit(cols, rows, 0, 0);
 	pane.shell.settleSize();
+}
+
+export async function reopen(this h: PaneHost, id: PaneId, rect: CellRect, kept: string): Promise<TermError | null> {
+	return await h.start(id, null, rect, kept);
 }
 
 export async function apply(this h: PaneHost, e: WorkspaceEvent): Promise<TermError | null> {

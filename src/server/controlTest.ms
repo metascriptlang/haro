@@ -23,6 +23,7 @@ when (!windows) {
 			tailnet: null,
 			screenLimit: MAX_SCREEN_BYTES,
 			log: (line: string): void => {},
+			kept: "",
 		});
 		if (!started.ok) { throw new Error(`no server: ${started.error}`); }
 		return started.value;

@@ -653,6 +653,7 @@ test "the first window of a fresh real server shows its first shell's opening ou
 			tailnet: null,
 			screenLimit: MAX_SCREEN_BYTES,
 			log: (line: string): void => {},
+			kept: "",
 		});
 		assert started.ok;
 		if (!started.ok) { return; }

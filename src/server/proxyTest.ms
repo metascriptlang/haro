@@ -51,6 +51,7 @@ when (!windows) {
 			tailnet: null,
 			screenLimit: MAX_SCREEN_BYTES,
 			log: (line: string): void => {},
+			kept: "",
 		});
 		assert started.ok;
 		if (!started.ok) { return; }

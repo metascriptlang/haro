@@ -14,7 +14,12 @@ import {
 	activeSession,
 	apply,
 	create,
+	focusedPane,
+	layout,
+	restored,
+	sessionWith,
 } from "../workspace/workspace";
+import { forgetKeptWorkspace, keptWorkspacePath, readKeptWorkspace, setAside, writeKeptWorkspace } from "./workspaceFile";
 import { SessionSelection, applySelected, followPane, selectedSession, selectedTab } from "../workspace/session/selection";
 import { PaneContext } from "../workspace/paneContext";
 import {
@@ -29,6 +34,7 @@ import {
 	open,
 	readsUnseen,
 	release,
+	reopen,
 	snapshot,
 	wake as wakePanes,
 	write,
@@ -92,6 +98,7 @@ const JUMP_BYTES: int64 = 8 * 1024 * 1024;
 const FLOW_BYTES: int64 = 256 * 1024;
 const STALL_MS: float64 = 250;
 const FLUSH_ON_EXIT_MS: int32 = 2000;
+const KEEP_AFTER_MS: int32 = 500;
 const MAX_ADMITTING: int32 = 8;
 const LOCAL: string = "local";
 const PACED_RTT_MS: float64 = 20;
@@ -134,6 +141,7 @@ export struct ServerSetup {
 	tailnet: TailnetListen | null;
 	screenLimit: int32;
 	log: (line: string) => void;
+	kept: string;
 }
 
 enum Sight {
@@ -241,6 +249,8 @@ export class Server {
 	rows: int32 = DEFAULT_ROWS;
 	jobs: (() => Promise<void>)[] = [];
 	typed: Typed[] = [];
+	keeping: number | null = null;
+	emptied: boolean = false;
 	unseen: PaneId[] = [];
 	working: boolean = false;
 	recheckQueued: boolean = false;
@@ -318,6 +328,62 @@ function broadcastLayouts(this s: Server): void {
 	for (const c of s.clients) {
 		if (c.attached) { s.sendLayout(c); }
 	}
+	s.keepSoon();
+}
+
+function keepSoon(this s: Server): void {
+	if (s.setup.kept == "" || s.stopping || s.emptied || s.keeping !== null) { return; }
+	s.keeping = setTimeout((): void => {
+		s.keeping = null;
+		s.keepNow();
+	}, KEEP_AFTER_MS);
+}
+
+function keepNow(this s: Server): void {
+	if (s.setup.kept == "" || s.emptied || s.workspace.tabs.length == 0) { return; }
+	const live = s.paneIds();
+	const wrote = writeKeptWorkspace(s.setup.kept, {
+		sessions: s.workspace.sessions, tabs: s.workspace.tabs, active: s.workspace.active,
+		contexts: s.hostOf().contexts().filter((context: PaneContext): boolean => live.includes(context.pane)),
+	});
+	if (!wrote.ok) { s.log(`the workspace was not kept: ${wrote.error}`); }
+}
+
+async function reopenKept(this s: Server): Promise<void> {
+	const path = s.setup.kept;
+	const read = readKeptWorkspace(path);
+	if (!read.ok) {
+		const aside = setAside(path);
+		s.log(`the kept workspace was not reopened: ${read.error}${aside == "" ? "" : `; it was moved to ${aside}`}`);
+		return;
+	}
+	const kept = read.value;
+	if (kept === null) { return; }
+	const restored = Workspace.restored(s.setup.dividerCells, kept.sessions, kept.tabs, kept.active);
+	if (!restored.ok) {
+		const aside = setAside(path);
+		s.log(`the kept workspace was not reopened: ${restored.error.toString()}${aside == "" ? "" : `; it was moved to ${aside}`}`);
+		return;
+	}
+	s.workspace = restored.value;
+	const failed: PaneId[] = [];
+	for (const tab of s.workspace.tabs) {
+		const session = s.workspace.sessionWith(tab.session);
+		const cols = session !== null && session.cols > 0 ? session.cols : s.cols;
+		const rows = session !== null && session.rows > 0 ? session.rows : s.rows;
+		for (const placed of tab.layout(cols, rows, s.workspace.dividerCells)) {
+			const id = placed.pane.id;
+			const context = kept.contexts.find((c: PaneContext): boolean => c.pane == id);
+			const refused = await s.hostOf().reopen(id, placed.rect, context?.cwd ?? "");
+			if (refused !== null) {
+				s.log(`pane ${id as int32} did not reopen: ${refused.toString()}`);
+				failed.push(id);
+			}
+		}
+	}
+	s.hostOf().focused = s.workspace.focusedPane();
+	s.log(`reopened the kept workspace: ${s.workspace.tabs.length} tab(s), ${s.paneIds().length} pane(s)`);
+	for (const pane of failed) { await s.run({ kind: CommandKind.ClosePane, pane: pane }); }
 }
 
 function broadcastEvent(this s: Server, event: WorkspaceEvent): void {
@@ -583,6 +649,8 @@ async function run(this s: Server, c: WorkspaceCommand, client: Client | null = 
 			failed.push(e.pane);
 		}
 		if (e.kind == EventKind.WorkspaceEmpty) {
+			s.emptied = true;
+			forgetKeptWorkspace(s.setup.kept);
 			s.log(`the last pane closed after ${c.kind.toString()}`);
 			s.stop(0);
 			return;
@@ -864,6 +932,12 @@ async function shutdown(this s: Server, code: int32): Promise<void> {
 	s.admitting = [];
 	serverWakeClose();
 	s.wake?.close();
+	const keeping = s.keeping;
+	if (keeping !== null) {
+		clearTimeout(keeping);
+		s.keeping = null;
+		s.keepNow();
+	}
 	const host = s.host;
 	if (host !== null) { await host.closeAll(); }
 	for (const c of s.clients) { c.conn.finish(); }
@@ -942,6 +1016,7 @@ export async function start(this typeof Server, setup: ServerSetup): Promise<Res
 		await s.finished;
 		return Result.err("the pty wake did not open");
 	}
+	await s.reopenKept();
 	const tailnet = setup.tailnet;
 	if (tailnet !== null) { s.listenTailnet(tailnet); }
 	s.log(`serving ${setup.socket}`);
@@ -985,6 +1060,7 @@ export async function serveOn(
 		tailnet: tailnetOf(tailnet, log),
 		screenLimit: MAX_SCREEN_BYTES,
 		log: log,
+		kept: keptWorkspacePath(socketPath()),
 	});
 	if (!started.ok) {
 		log(`haro server: ${started.error}`);

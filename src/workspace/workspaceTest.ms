@@ -12,6 +12,7 @@ import {
 	DEFAULT_DIVIDER_CELLS,
 	Direction,
 	EventKind,
+	Session,
 	Tab,
 	Workspace,
 	WorkspaceCommand,
@@ -22,6 +23,7 @@ import {
 	focusedPane,
 	layout,
 	openSides,
+	restored,
 	tabWith,
 } from "./workspace";
 
@@ -542,4 +544,25 @@ test "commands that need a focused pane are refused on an empty workspace" {
 		};
 		assert refusal(w, up) == WorkspaceError.EmptyWorkspace;
 	}
+}
+
+function refusedRestore(sessions: Session[], tabs: Tab[], active: TabId | null): WorkspaceError | null {
+	const r = Workspace.restored(DEFAULT_DIVIDER_CELLS, sessions, tabs, active);
+	return r.ok ? null : r.error;
+}
+
+test "a restored workspace keeps its tabs and issues ids after the kept ones" {
+	const w = opened();
+	split(w, 1, Axis.SideBySide);
+	must(w, { kind: CommandKind.NewTab });
+	const back = Workspace.restored(DEFAULT_DIVIDER_CELLS, w.sessions, w.tabs, w.active);
+	assert back.ok;
+	if (!back.ok) { return; }
+	const r = back.value;
+	assert r.tabs.length == 2 && r.active !== null && w.active !== null && r.active == w.active;
+	const made = split(r, 3, Axis.Stacked);
+	assert made.some((e: WorkspaceEvent): boolean => e.kind == EventKind.PaneOpened && e.pane !== null && e.pane == pane(4));
+	assert refusedRestore(w.sessions, [], null) == WorkspaceError.EmptyWorkspace;
+	assert refusedRestore([], w.tabs, null) == WorkspaceError.UnknownSession;
+	assert refusedRestore(w.sessions, [w.tabs[0], w.tabs[0]], null) == WorkspaceError.UnknownPane;
 }

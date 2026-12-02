@@ -186,6 +186,40 @@ export function create(
 	});
 }
 
+export function restored(
+	this typeof Workspace,
+	dividerCells: DividerCells,
+	sessions: Session[],
+	tabs: Tab[],
+	active: TabId | null,
+): Result<Workspace, WorkspaceError> {
+	const w = try Workspace.create(dividerCells);
+	if (tabs.length == 0) { return Result.err(WorkspaceError.EmptyWorkspace); }
+	const seen: int32[] = [];
+	for (const t of tabs) {
+		if (!sessions.some((x: Session): boolean => x.id == t.session)) {
+			return Result.err(WorkspaceError.UnknownSession);
+		}
+		for (const p of t.root.panes()) {
+			if (seen.includes(p.id as int32)) { return Result.err(WorkspaceError.UnknownPane); }
+			seen.push(p.id as int32);
+			if (p.id as int32 > w.issuedPanes) { w.issuedPanes = p.id as int32; }
+			if (p.focusedAt > w.clock) { w.clock = p.focusedAt; }
+		}
+		if (t.id as int32 > w.issuedTabs) { w.issuedTabs = t.id as int32; }
+	}
+	for (const x of sessions) {
+		if (x.id as int32 > w.issuedSessions) { w.issuedSessions = x.id as int32; }
+	}
+	if (active !== null && !tabs.some((t: Tab): boolean => t.id == active)) {
+		return Result.err(WorkspaceError.UnknownTab);
+	}
+	w.sessions = sessions;
+	w.tabs = tabs;
+	w.active = active ?? tabs[0].id;
+	return Result.ok(w);
+}
+
 export function layout(
 	this tab: Tab,
 	cols: int32,

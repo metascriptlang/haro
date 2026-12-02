@@ -1,7 +1,7 @@
 import { actionNamed, actionNames } from "../input/bindings";
 import { HostId } from "../workspace/hosted";
 import { Axis, PaneId, SessionId, TabId } from "../workspace/tree";
-import { AppCommand, AppCommandKind, commandOf } from "./command";
+import { AppCommand, AppCommandKind, CommandEntry, commandOf } from "./command";
 
 enum Parameter {
 	Host,
@@ -223,14 +223,25 @@ export function parseDo(args: string[]): Result<AppCommand, string> {
 	};
 }
 
+export function commandCatalog(): CommandEntry[] {
+	const entries: CommandEntry[] = [];
+	for (const form of FORMS) {
+		entries.push({ name: form.name, args: form.parameters.map(parameterName), optional: form.optional });
+	}
+	for (const name of actionNames().split(", ")) {
+		if (commandForm(name) === null && namedCommand(name) !== null) {
+			entries.push({ name: name, args: [], optional: false });
+		}
+	}
+	return entries;
+}
+
 export function commandHelp(): string {
 	let help = "Window command grammar:\n";
 	for (const form of FORMS) { help += `  ${usage(form)}\n`; }
 	help += "No-argument window commands:\n";
-	for (const name of actionNames().split(", ")) {
-		if (commandForm(name) === null && namedCommand(name) !== null) {
-			help += `  ${name}\n`;
-		}
+	for (const entry of commandCatalog()) {
+		if (entry.args.length == 0) { help += `  ${entry.name}\n`; }
 	}
 	help += "HOST: decimal digits, 0..2147483647.\n";
 	help += "PANE, TAB and SESSION: decimal digits, 1..2147483647.\n";

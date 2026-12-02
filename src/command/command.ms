@@ -109,6 +109,12 @@ export struct AppCommand = match (kind: AppCommandKind) {
 	AppCommandKind.DismissAgentFinder => {},
 };
 
+export struct CommandEntry {
+	name: string;
+	args: string[];
+	optional: boolean;
+}
+
 export function commandOf(action: Action): AppCommand | null {
 	match (action) {
 		Action.CloseWindow => { return { kind: AppCommandKind.CloseWindow }; },

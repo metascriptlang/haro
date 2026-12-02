@@ -8,6 +8,7 @@ import { ClosePrompt, HostDialogView, NoticeView, TabRenameView } from "../../sr
 import { FrameView } from "../../src/surface/frame";
 import { AgentFinderView } from "../../src/surface/finder";
 import { SidebarHost, ViewTheme } from "../../src/surface/sidebar";
+import { KeyEntry } from "../../src/input/bindings";
 import {
 	HaroSurface, ResumeView, SurfaceMetrics, SurfaceValue, TitleStrip, ViewStore, WindowView,
 } from "../../src/surface/contract";
@@ -21,6 +22,7 @@ export {
 	SidebarAgent, SidebarHost, SidebarPane, SidebarSession, SidebarTab, ViewTheme,
 } from "../../src/surface/sidebar";
 export { CellMetrics, HaroSurface, TitleStrip, ViewStore, WindowView } from "../../src/surface/contract";
+export { KeyEntry } from "../../src/input/bindings";
 
 extern function hostRead(name: string, arg: string): string from "haro.read";
 extern function hostRun(command: string): void from "haro.run";
@@ -73,6 +75,7 @@ export function haroSurface(): HaroSurface {
 		agentFinder: live<AgentFinderView | null>("agentFinder"),
 		resume: live<ResumeView>("resume"),
 		window: live<WindowView>("window"),
+		keys: live<KeyEntry[]>("keys"),
 		notice: (pane: HostPane): NoticeView | null => {
 			version();
 			return decoded<NoticeView | null>("notice", JSON.stringify(pane));

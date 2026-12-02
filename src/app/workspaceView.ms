@@ -15,7 +15,7 @@ import {
 	RemoteHost,
 	SidebarSide,
 } from "../config/config";
-import { Action } from "../input/bindings";
+import { Action, KeyEntry, keyList } from "../input/bindings";
 import { AppCommand, AppCommandKind, commandOf } from "../command/command";
 import { Rgb } from "../vt/vt";
 import { chromeBackground } from "./theme";
@@ -1735,6 +1735,10 @@ export function surface(this v: WorkspaceView): HaroSurface {
 			};
 		}),
 		window: accessor((): WindowView => ({ platform: platform, active: appState() == "active" })),
+		keys: accessor((): KeyEntry[] => {
+			const _reconfigured = v.chrome();
+			return keyList(v.config.keybinds);
+		}),
 		notice: (at: HostPane): NoticeView | null => {
 			const p = v.paneAt(at);
 			return p === null ? null : p.model.notice.noticeView();

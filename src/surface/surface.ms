@@ -28,6 +28,7 @@ export {
 } from "../app/components/ui/marks";
 export { Line, Reply, Tone, replyToClose, visible, wrap } from "../input/paste";
 export { modsOf } from "../keys/keys";
+export { KeyEntry } from "../input/bindings";
 export {
 	Box, DividerStyle, FrameLayoutView, FrameLine, FrameLook, FramePane,
 	FrameView, Segment, TitleSpot, DEFAULT_FRAME_LOOK, dragStep, lineBox,

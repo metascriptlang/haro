@@ -1,4 +1,5 @@
 import { accessor } from "../../../neon/src/core/signal";
+import { KeyEntry, keyList } from "../input/bindings";
 import { MockNode, mockToString } from "../../../neon/src/render/host";
 import {
 	AgentFinderView, ResumeView, AppCommand, ClosePrompt, HaroSurface, HostAsk, HostDialogView,
@@ -52,6 +53,7 @@ export function mockSurface(): HaroSurface {
 		agentFinder: accessor((): AgentFinderView | null => null),
 		resume: accessor((): ResumeView => ({ on: false, sessions: 0 })),
 		window: accessor((): WindowView => ({ platform: "darwin", active: true })),
+		keys: accessor((): KeyEntry[] => keyList([])),
 		notice: (at: HostPane): NoticeView | null => null,
 		paneBackground: (at: HostPane): string => "#101010",
 		run: (command: AppCommand): void => {

@@ -1,5 +1,6 @@
 import { Accessor } from "../../../neon/src/core/signal";
 import { AppCommand } from "../command/command";
+import { KeyEntry } from "../input/bindings";
 import { HostPane } from "../workspace/hosted";
 import { ClosePrompt, HostDialogView, NoticeView, TabRenameView } from "./dialog";
 import { FrameView } from "./frame";
@@ -59,6 +60,7 @@ export interface HaroSurface {
 	agentFinder: Accessor<AgentFinderView | null>;
 	resume: Accessor<ResumeView>;
 	window: Accessor<WindowView>;
+	keys: Accessor<KeyEntry[]>;
 	notice: (pane: HostPane) => NoticeView | null;
 	paneBackground: (pane: HostPane) => string;
 	run: (command: AppCommand) => void;

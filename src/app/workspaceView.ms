@@ -242,7 +242,8 @@ interface PaneHooks {
 
 export interface WorkspaceView {
 	host: WindowHost;
-	config: Config;
+	config: Accessor<Config>;
+	setConfig: Setter<Config>;
 	launch: PaneLaunch;
 	hosts: LinkedHost[];
 	issuedHosts: int32;
@@ -384,9 +385,11 @@ export function open(
 	const [look, setLook] = createSignal<FrameLook>(lookOf(started));
 	const [chrome, setChrome] = createSignal<Chrome>(chromeOf(started));
 	const [inset, setInset] = createSignal<number>(started.padding);
+	const [config, setConfig] = createSignal<Config>(started, { equals: false });
 	const v: WorkspaceView = {
 		host: host,
-		config: started,
+		config: config,
+		setConfig: setConfig,
 		launch: {
 			command: command,
 			shellScripts: shellScripts,
@@ -452,7 +455,7 @@ function made(
 ): LinkedHost {
 	const id = v.issuedHosts as HostId;
 	v.issuedHosts += 1;
-	const created = Workspace.create(dividerCellsOf(v.config));
+	const created = Workspace.create(dividerCellsOf(v.config()));
 	if (!created.ok) {
 		throw new Error(`workspace: ${created.error.toString()}`);
 	}
@@ -465,7 +468,7 @@ function made(
 		keyHook: h.keyHook,
 		shellHook: h.shellHook,
 		metrics: v.font.metrics,
-		started: v.config,
+		started: v.config(),
 		stats: h.stats,
 	};
 	const panes = Panes.open(v.launch, paneHost, 0, 0);
@@ -704,8 +707,8 @@ export function connect(this v: WorkspaceView): void {
 function reconfigure(this v: WorkspaceView, change: ConfigChange): void {
 	if (change.outcome === ConfigOutcome.Refused) { return; }
 	const c = change.config;
-	const dragged = c.sidebarWidth == v.config.sidebarWidth ? v.chrome().sidebarCols : null;
-	v.config = c;
+	const dragged = c.sidebarWidth == v.config().sidebarWidth ? v.chrome().sidebarCols : null;
+	v.setConfig(c);
 	v.launch.cwd = newPaneCwdOf(c);
 	v.setLook(lookOf(c));
 	v.setChrome({ ...chromeOf(c), sidebarCols: dragged ?? c.sidebarWidth as int32 });
@@ -1126,7 +1129,7 @@ function showHosts(this v: WorkspaceView): void {
 }
 
 function paneTitle(this v: WorkspaceView, h: LinkedHost, id: PaneId): string {
-	return v.config.paneTitle == PaneTitle.None ? "" : v.paneLabelOf(h, id);
+	return v.config().paneTitle == PaneTitle.None ? "" : v.paneLabelOf(h, id);
 }
 
 function paneLabelOf(this v: WorkspaceView, h: LinkedHost, id: PaneId): string {
@@ -1238,7 +1241,7 @@ async function askClose(
 	then: WorkspaceCommand | null,
 ): Promise<void> {
 	if (v.confirm.visible()) { return; }
-	const confirming = v.config.confirmClose;
+	const confirming = v.config().confirmClose;
 	const busy = confirming ? await v.busyCount(h, ids) : 0;
 	const pending: HostCommand | null = then === null ? null : { host: h.id, command: then };
 	if (!closeNeedsConfirm(busy == 0, confirming)) {
@@ -1398,7 +1401,7 @@ export function swapPane(this v: WorkspaceView, at: HostPane, active: PaneId): v
 }
 
 function resized(this v: WorkspaceView, direction: Direction): void {
-	const cells = v.config.paneResizeStep as int32;
+	const cells = v.config().paneResizeStep as int32;
 	v.send({ kind: CommandKind.Resize, direction: direction, cells: cells });
 }
 
@@ -1730,21 +1733,20 @@ export function surface(this v: WorkspaceView): HaroSurface {
 			const _changed = v.tabs();
 			const contexts = v.shownHost().contexts;
 			return {
-				on: v.config.agentResume,
+				on: v.config().agentResume,
 				sessions: contexts.filter((c: PaneContext): boolean => c.resumes != "").length as int32,
 			};
 		}),
 		window: accessor((): WindowView => ({ platform: platform, active: appState() == "active" })),
 		keys: accessor((): KeyEntry[] => {
-			const _reconfigured = v.chrome();
-			return keyList(v.config.keybinds);
+			return keyList(v.config().keybinds);
 		}),
 		notice: (at: HostPane): NoticeView | null => {
 			const p = v.paneAt(at);
 			return p === null ? null : p.model.notice.noticeView();
 		},
 		paneBackground: (at: HostPane): string =>
-			v.paneAt(at)?.model.background() ?? v.config.background.hexOf(),
+			v.paneAt(at)?.model.background() ?? v.config().background.hexOf(),
 		theme: accessor((): ViewTheme => {
 			const c = v.chrome();
 			return {
@@ -1877,7 +1879,7 @@ function measured(this v: WorkspaceView, h: LinkedHost, link: ServerLink, ms: fl
 	if (h.link !== link) { return; }
 	const was = latencyText(h.rttMs);
 	h.rttMs = ms;
-	h.predicting = predicts(v.config.remotePrediction, ms, h.predicting);
+	h.predicting = predicts(v.config().remotePrediction, ms, h.predicting);
 	for (const pane of h.panes.running) { pane.shell.predict(h.predicting, ms); }
 	if (latencyText(ms) != was) { v.showHosts(); }
 }

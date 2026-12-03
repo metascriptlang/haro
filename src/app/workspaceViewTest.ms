@@ -2,6 +2,8 @@ import { removeAll } from "std/fs";
 import { join } from "std/fs/path";
 import { tmpDir } from "std/os";
 import { flush } from "../../../neon/src/core/runtime";
+import { createEffect } from "../../../neon/src/core/effect";
+import { Cleanup } from "../../../neon/src/core/types";
 import { NeonEvent, neonEvent } from "../../../neon/src/render/event";
 import {
 	ViewHandle, MeasureRect, MeasureError,
@@ -11,11 +13,11 @@ import { CloseReason, Connection, connectToUnix, listenUnix } from "../server/tr
 import { MAX_SCREEN_BYTES, Message, MessageKind, OLDEST_PROTOCOL, ScreenFormat, encode } from "../server/protocol";
 import { append } from "../pty/bytes";
 import { Server, start, stop } from "../server/serve";
-import { defaults } from "../config/config";
+import { defaults, parse } from "../config/config";
 import { HookPane, KeyAnswer, UNHANDLED } from "../config/hooks";
 import { KeyEvent } from "../keys/keys";
 import { CommandDone, writeText } from "../vt/vt";
-import { Action } from "../input/bindings";
+import { Action, KeyEntry } from "../input/bindings";
 import { AppCommandKind } from "../command/command";
 import { HostAsk } from "./components/features/hosts/hostDialog";
 import { Closing, ask } from "./components/features/confirm/confirmClose";
@@ -1137,6 +1139,30 @@ test "a dragged sidebar width stays through a config reload until the config cha
 		wider.sidebarWidth = 40;
 		notes.configured({ outcome: ConfigOutcome.Loaded, config: wider, family: family, error: "" });
 		assert h.sidebarCols() == 40, `${h.sidebarCols()}`;
+	} finally { await v.quit(); }
+}
+
+test "a view's keys and resume follow a reload that changes only them" {
+	const notes = new Notes();
+	const v = WorkspaceView.open(hostOf(notes), defaults(), "", null, null, null);
+	try {
+		v.connect();
+		const h = v.surface();
+		const zooms = (): int32 =>
+			h.keys().filter((k: KeyEntry): boolean => k.action == "toggle_pane_zoom").length as int32;
+		const before = zooms();
+		let seen: string[] = [];
+		createEffect(
+			(): string => `${zooms()} ${h.resume().on}`,
+			(now: string, was: string | null): Cleanup | null => { seen.push(now); return null; },
+		);
+		flush();
+		const changed = parse(`{"keybinds":[{"keys":"ctrl+k","action":"toggle_pane_zoom"}],"agentResume":false}`);
+		assert changed.ok, changed.ok ? "" : changed.error;
+		registerChromeFont();
+		notes.configured({ outcome: ConfigOutcome.Loaded, config: changed.value, family: CHROME_FONT_FAMILY, error: "" });
+		flush();
+		assert seen.join(",") == `${before} true,${before + 1} false`, seen.join(",");
 	} finally { await v.quit(); }
 }
 

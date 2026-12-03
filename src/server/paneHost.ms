@@ -140,6 +140,7 @@ export function resize(this h: PaneHost, id: PaneId, cols: int32, rows: int32): 
 }
 
 export async function reopen(this h: PaneHost, id: PaneId, rect: CellRect, kept: string): Promise<TermError | null> {
+	await h.stop(id);
 	return await h.start(id, null, rect, kept);
 }
 

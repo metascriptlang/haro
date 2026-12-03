@@ -20,7 +20,7 @@ import {
 	push,
 } from "./protocol";
 import { screenText } from "./screenRig";
-import { Server, ServerSetup, TailnetListen, enqueue, start, stop, tailnetListen } from "./serve";
+import { Server, ServerSetup, TailnetListen, enqueue, lostByExit, start, stop, tailnetListen } from "./serve";
 import { PeerInfo, TailnetAllow, TailnetError, TailnetFault, TailnetSelf } from "./tailnet";
 import { CloseReason, Connection, connectToTcp, connectToUnix } from "./transport";
 import { ServerLink } from "../client/link";
@@ -72,6 +72,7 @@ when (!windows) {
 			kept: "",
 			resumeAgents: false,
 			resumeAfterMs: 0,
+			restartAfterMs: 50,
 		};
 	}
 
@@ -175,6 +176,10 @@ when (!windows) {
 			if (m.kind == MessageKind.Output && m.pane == pane) { text += m.bytes.asString(); }
 		}
 		return text;
+	}
+
+	function screensOf(p: Peer, pane: PaneId): int32 {
+		return p.got.filter((m: Message): boolean => m.kind == MessageKind.Screen && m.pane == pane).length as int32;
 	}
 
 	function seqsRise(p: Peer, pane: PaneId): boolean {
@@ -419,6 +424,36 @@ when (!windows) {
 		assert await until((): boolean => ended.code >= 0), logged.text;
 		assert !exists(kept), logged.text;
 		cleanUp(socket);
+	}
+
+	test "a pane whose shell is killed keeps its place, restarts in its folder, resumes its agent and keeps the workspace" {
+		assert lostByExit(137) && lostByExit(129) && !lostByExit(0) && !lostByExit(1) && !lostByExit(128) && !lostByExit(255);
+		const socket = socketIn();
+		const logged = new Logged();
+		const dir = socket.slice(0, socket.lastIndexOf("/"));
+		const kept = `${dir}/workspace.bin`;
+		const folder = `${dir}-work/lost-folder`;
+		assert ensureDir(folder).ok;
+		const s = await serving({ ...setupAt(socket, logged), kept: kept, resumeAgents: true, resumeAfterMs: 300 });
+		const ended = ending(s);
+		const a = await attached(socket, vtBuild());
+		typed(a, `cd '${folder}' && printf '\\033]7;file://%s%s\\007' "$(hostname)" "$PWD"\r`);
+		assert await until((): boolean => lastCwd(a, FIRST).endsWith("/lost-folder")), `${lastCwd(a, FIRST)} ${logged.text}`;
+		const recorded = await askAgent(socket, FIRST, "claude", "s1", "");
+		assert recorded.ok;
+		const shots = screensOf(a, FIRST);
+		typed(a, "kill -9 $$\r");
+		assert await until((): boolean => logged.text.includes("pane 1 resumed: claude --resume s1")), logged.text;
+		assert logged.text.includes("pane 1 lost: its shell was killed (exit 137)"), logged.text;
+		assert logged.text.includes("pane 1 restarted in ") && logged.text.includes("/lost-folder"), logged.text;
+		assert ended.code < 0, `the server ended: ${logged.text}`;
+		assert await until((): boolean => exists(kept)), logged.text;
+		assert await until((): boolean => screensOf(a, FIRST) > shots), `no fresh screen after the restart: ${logged.text}`;
+		typed(a, "printf 'at:%s:\\n' \"$PWD\"\r");
+		assert await until((): boolean => printed(a, FIRST).includes("/lost-folder:")), `${printed(a, FIRST)} ${logged.text}`;
+		await stopped(s, ended);
+		cleanUp(socket);
+		const _work = removeAll(`${dir}-work`);
 	}
 
 	test "a damaged kept workspace is set aside and the server starts fresh" {

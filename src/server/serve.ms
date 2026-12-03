@@ -4,7 +4,7 @@ import { Config, PaneCwd } from "../config/config";
 import { ptySetWake } from "../pty/nativePty.h";
 import { append } from "../pty/bytes";
 import { vtBuild } from "../vt/vt";
-import { DividerCells, Pane, PaneId, panes } from "../workspace/tree";
+import { CellRect, DividerCells, Pane, PaneId, panes } from "../workspace/tree";
 import {
 	CommandKind,
 	EventKind,
@@ -77,6 +77,7 @@ import {
 } from "./transport";
 import { Trace, follow, handed, jumped, received as traceReceived, save, sentUpTo, tracing, wrote } from "./trace";
 import { serverWake, serverWakeClose, serverWakeOpen } from "./wake.h";
+import { TermError } from "../controller/term";
 
 when (windows) {
 	@include("windows.h");
@@ -101,6 +102,9 @@ const STALL_MS: float64 = 250;
 const FLUSH_ON_EXIT_MS: int32 = 2000;
 const KEEP_AFTER_MS: int32 = 500;
 const RESUME_AFTER_MS: int32 = 4000;
+const RESTART_AFTER_MS: int32 = 1500;
+const STEADY_MS: float64 = 10000;
+const RESTART_STEPS: int32[] = [1, 2, 4, 8, 20, 40];
 const MAX_ADMITTING: int32 = 8;
 const LOCAL: string = "local";
 const PACED_RTT_MS: float64 = 20;
@@ -147,6 +151,7 @@ export struct ServerSetup {
 	kept: string;
 	resumeAgents: boolean;
 	resumeAfterMs: int32;
+	restartAfterMs: int32;
 }
 
 enum Sight {
@@ -234,6 +239,14 @@ struct PaneExit {
 	code: int32;
 }
 
+struct LostPane {
+	pane: PaneId;
+	step: int32;
+	startedAt: float64;
+}
+
+export function lostByExit(code: int32): boolean { return code > 128 && code <= 192; }
+
 function settle(code: int32): void {}
 
 export class Server {
@@ -261,6 +274,7 @@ export class Server {
 	working: boolean = false;
 	recheckQueued: boolean = false;
 	exits: PaneExit[] = [];
+	lost: LostPane[] = [];
 	stopping: boolean = false;
 	resolve: (code: int32) => void = settle;
 	readonly trace: Trace | null = tracing();
@@ -412,18 +426,12 @@ async function reopenKept(this s: Server): Promise<void> {
 	}
 	s.workspace = restored.value;
 	const failed: PaneId[] = [];
-	for (const tab of s.workspace.tabs) {
-		const session = s.workspace.sessionWith(tab.session);
-		const cols = session !== null && session.cols > 0 ? session.cols : s.cols;
-		const rows = session !== null && session.rows > 0 ? session.rows : s.rows;
-		for (const placed of tab.layout(cols, rows, s.workspace.dividerCells)) {
-			const id = placed.pane.id;
-			const context = kept.contexts.find((c: PaneContext): boolean => c.pane == id);
-			const refused = await s.hostOf().reopen(id, placed.rect, context?.cwd ?? "");
-			if (refused !== null) {
-				s.log(`pane ${id as int32} did not reopen: ${refused.toString()}`);
-				failed.push(id);
-			}
+	for (const id of s.paneIds()) {
+		const context = kept.contexts.find((c: PaneContext): boolean => c.pane == id);
+		const refused = await s.reopenPane(id, context?.cwd ?? "");
+		if (refused !== null) {
+			s.log(`pane ${id as int32} did not reopen: ${refused.toString()}`);
+			failed.push(id);
 		}
 	}
 	s.hostOf().focused = s.workspace.focusedPane();
@@ -431,10 +439,7 @@ async function reopenKept(this s: Server): Promise<void> {
 	for (const pane of failed) { await s.run({ kind: CommandKind.ClosePane, pane: pane }); }
 	const live = s.paneIds();
 	s.agents = kept.agents.filter((r: AgentRecord): boolean => live.includes(r.pane));
-	if (s.setup.resumeAgents && s.agents.length > 0) {
-		const waiting = s.agents.map((r: AgentRecord): AgentRecord => r);
-		setTimeout((): void => { s.resumeAgents(waiting); }, s.setup.resumeAfterMs);
-	}
+	s.resumeSoon(s.agents);
 }
 
 function resumeAgents(this s: Server, waiting: AgentRecord[]): void {
@@ -690,10 +695,69 @@ async function closeExited(this s: Server): Promise<void> {
 	const exits = s.exits;
 	s.exits = [];
 	for (const e of exits) {
+		if (lostByExit(e.code) && !s.stopping && s.paneIds().includes(e.pane)) {
+			s.keepLost(e.pane, `its shell was killed (exit ${e.code})`);
+			continue;
+		}
 		s.log(`pane ${e.pane as int32} exited with ${e.code}`);
 		s.broadcast({ kind: MessageKind.Exited, pane: e.pane, code: e.code });
 		await s.run({ kind: CommandKind.ClosePane, pane: e.pane });
 	}
+}
+
+function keepLost(this s: Server, pane: PaneId, why: string): void {
+	const now = Date.now();
+	const was = s.lost.find((l: LostPane): boolean => l.pane == pane) ?? null;
+	const step = was === null || (was.startedAt > 0 && now - was.startedAt >= STEADY_MS) ? 0 :
+		Math.min(was.step + 1, RESTART_STEPS.length - 1) as int32;
+	s.lost = s.lost.filter((l: LostPane): boolean => !(l.pane == pane));
+	s.lost.push({ pane: pane, step: step, startedAt: 0 });
+	const delay = RESTART_STEPS[step] * s.setup.restartAfterMs;
+	s.log(`pane ${pane as int32} lost: ${why}; a new shell starts in its folder in ${delay} ms`);
+	setTimeout((): void => { s.enqueue(async (): Promise<void> => { await s.restartLost(pane); }); }, delay);
+}
+
+function rectOf(this s: Server, pane: PaneId): CellRect | null {
+	for (const tab of s.workspace.tabs) {
+		const session = s.workspace.sessionWith(tab.session);
+		const cols = session !== null && session.cols > 0 ? session.cols : s.cols;
+		const rows = session !== null && session.rows > 0 ? session.rows : s.rows;
+		for (const placed of tab.layout(cols, rows, s.workspace.dividerCells)) {
+			if (placed.pane.id == pane) { return placed.rect; }
+		}
+	}
+	return null;
+}
+
+async function reopenPane(this s: Server, pane: PaneId, cwd: string): Promise<TermError | null> {
+	const rect = s.rectOf(pane);
+	if (rect === null) { throw new Error(`internal: pane ${pane as int32} reopens outside every tab`); }
+	const refused = await s.hostOf().reopen(pane, rect, cwd);
+	for (const c of s.clients) {
+		if (!c.attached) { continue; }
+		c.viewFor(pane).sight = Sight.Skipped;
+		s.resyncWhenIdle(c);
+	}
+	return refused;
+}
+
+function resumeSoon(this s: Server, records: AgentRecord[]): void {
+	if (!s.setup.resumeAgents || records.length == 0) { return; }
+	const waiting = [...records];
+	setTimeout((): void => { s.resumeAgents(waiting); }, s.setup.resumeAfterMs);
+}
+
+async function restartLost(this s: Server, pane: PaneId): Promise<void> {
+	if (s.stopping || !s.paneIds().includes(pane)) { return; }
+	const cwd = s.hostOf().contexts().find((c: PaneContext): boolean => c.pane == pane)?.cwd ?? "";
+	const refused = await s.reopenPane(pane, cwd);
+	if (refused !== null) {
+		s.keepLost(pane, `a new shell did not start: ${refused.toString()}`);
+		return;
+	}
+	for (let i = 0; i < s.lost.length; i++) { if (s.lost[i].pane == pane) { s.lost[i].startedAt = Date.now(); } }
+	s.log(`pane ${pane as int32} restarted in ${cwd == "" ? "its start folder" : cwd}`);
+	s.resumeSoon(s.agents.filter((r: AgentRecord): boolean => r.pane == pane));
 }
 
 async function run(this s: Server, c: WorkspaceCommand, client: Client | null = null): Promise<void> {
@@ -734,6 +798,7 @@ async function run(this s: Server, c: WorkspaceCommand, client: Client | null = 
 
 function forget(this s: Server, pane: PaneId): void {
 	s.agents = s.agents.filter((r: AgentRecord): boolean => !(r.pane == pane));
+	s.lost = s.lost.filter((l: LostPane): boolean => !(l.pane == pane));
 	s.typed = s.typed.filter((t: Typed): boolean => !(t.pane == pane));
 	s.unseen = s.unseen.filter((p: PaneId): boolean => !(p == pane));
 	for (const c of s.clients) {
@@ -1139,6 +1204,7 @@ export async function serveOn(
 		kept: options.kept,
 		resumeAgents: config.agentResume,
 		resumeAfterMs: RESUME_AFTER_MS,
+		restartAfterMs: RESTART_AFTER_MS,
 	});
 	if (!started.ok) {
 		log(`haro server: ${started.error}`);

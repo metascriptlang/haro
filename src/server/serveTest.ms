@@ -1,4 +1,4 @@
-import { ensureDir, exists, mkdir, removeAll, writeFile } from "std/fs";
+import { chmod, ensureDir, exists, mkdir, removeAll, writeFile } from "std/fs";
 import { connectUnix, createUnixSocket, recvAsync, send as sendRaw } from "std/net";
 import { join } from "std/fs/path";
 import { tmpDir } from "std/os";
@@ -434,7 +434,15 @@ when (!windows) {
 		const kept = `${dir}/workspace.bin`;
 		const folder = `${dir}-work/lost-folder`;
 		assert ensureDir(folder).ok;
-		const s = await serving({ ...setupAt(socket, logged), kept: kept, resumeAgents: true, resumeAfterMs: 300 });
+		const bin = `${dir}-work/bin`;
+		assert ensureDir(bin).ok;
+		assert writeFile(`${bin}/claude`, "#!/bin/sh\necho \"stub claude $*\"\n").ok;
+		assert chmod(`${bin}/claude`, 493).ok;
+		const setup = setupAt(socket, logged);
+		const s = await serving({
+			...setup, launch: { ...setup.launch, command: `PATH='${bin}':"$PATH" exec sh` },
+			kept: kept, resumeAgents: true, resumeAfterMs: 300,
+		});
 		const ended = ending(s);
 		const a = await attached(socket, vtBuild());
 		typed(a, `cd '${folder}' && printf '\\033]7;file://%s%s\\007' "$(hostname)" "$PWD"\r`);
@@ -449,6 +457,7 @@ when (!windows) {
 		assert ended.code < 0, `the server ended: ${logged.text}`;
 		assert await until((): boolean => exists(kept)), logged.text;
 		assert await until((): boolean => screensOf(a, FIRST) > shots), `no fresh screen after the restart: ${logged.text}`;
+		assert await until((): boolean => printed(a, FIRST).includes("stub claude --resume s1")), `${printed(a, FIRST)} ${logged.text}`;
 		typed(a, "printf 'at:%s:\\n' \"$PWD\"\r");
 		assert await until((): boolean => printed(a, FIRST).includes("/lost-folder:")), `${printed(a, FIRST)} ${logged.text}`;
 		await stopped(s, ended);

@@ -1,4 +1,6 @@
 import { Accessor, Setter, createSignal, untrack } from "../../../../../../neon/src/core/signal";
+import { onSettled } from "../../../../../../neon/src/core/effect";
+import { Cleanup } from "../../../../../../neon/src/core/types";
 import { For, Show } from "../../../../../../neon/src/macros/ui/flow";
 import { NeonNode } from "../../../../../../neon/src/render/node";
 import { NeonEvent } from "../../../../../../neon/src/render/event";
@@ -155,7 +157,9 @@ export function HostDialog(props: { haro: HaroSurface }): NeonNode {
 				<View
 					style={{ ...card, width: width() }}
 					focusable
-					ref={(h: ViewHandle): void => { h.focus(); }}
+					ref={(handle: ViewHandle): void => {
+						onSettled((): Cleanup | null => { handle.focus(); return null; });
+					}}
 					onKeyDown={pickKey}>
 					<CellText
 						metrics={m}
@@ -182,7 +186,9 @@ export function HostDialog(props: { haro: HaroSurface }): NeonNode {
 					<Line metrics={m} text="Label" dim={true} />
 					<TextInput
 						style={field}
-						autoFocus={true}
+						ref={(handle: TextInputHandle): void => {
+							onSettled((): Cleanup | null => { handle.focus(); return null; });
+						}}
 						value={d().label}
 						onChangeText={(t: string): void => {
 							h.run({ kind: AppCommandKind.EditHostLabel, label: t });

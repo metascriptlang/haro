@@ -10,9 +10,10 @@ export struct PopupEntry {
 	id: string;
 }
 
-export function PopupStack(props: {
-	entries: Accessor<PopupEntry[]>;
-	children: (entry: Accessor<PopupEntry>) => NeonNode;
+export function PopupStack<T extends PopupEntry>(props: {
+	entries: Accessor<T[]>;
+	children: (entry: Accessor<T>) => NeonNode;
+	active?: Accessor<boolean>;
 	dismiss: (id: string) => void;
 	restore: () => void;
 }): NeonNode {
@@ -24,28 +25,23 @@ export function PopupStack(props: {
 		}
 	);
 
-	return <For each={props.entries()} keyed={(e: PopupEntry): string => e.id}>
-		{(entry: Accessor<PopupEntry>): NeonNode => {
+	return <For each={props.entries()} keyed={(e: T): string => e.id}>
+		{(entry: Accessor<T>): NeonNode => {
 			const id = untrack((): string => entry().id);
 			const isTop = (): boolean => {
 				const e = props.entries();
-				return e.length > 0 && e[e.length - 1].id === id;
+				return (props.active?.() ?? true) && e.length > 0 && e[e.length - 1].id === id;
 			};
-			return <PopupLayer
-				entry={entry()}
-				isTop={isTop()}
-				dismiss={(): void => props.dismiss(id)}
-				render={props.children}
-			/>;
+			return <PopupLayer isTop={isTop()} dismiss={(): void => props.dismiss(id)}
+				render={(): NeonNode => props.children(entry)} />;
 		}}
 	</For>;
 }
 
 function PopupLayer(props: {
-	entry: Accessor<PopupEntry>;
 	isTop: Accessor<boolean>;
 	dismiss: () => void;
-	render: (entry: Accessor<PopupEntry>) => NeonNode;
+	render: () => NeonNode;
 }): NeonNode {
 	let handle: ViewHandle | null = null;
 
@@ -63,18 +59,19 @@ function PopupLayer(props: {
 	);
 
 	const key = (e: NeonEvent): void => {
-		if (e.code === "Escape") {
+		if (e.code === "Escape" && props.isTop()) {
 			e.stopPropagation();
-			props.dismiss();
+			if (!e.repeat) { props.dismiss(); }
 		}
 	};
 
 	return <View
-		style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
+		style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0,
+			pointerEvents: props.isTop() ? "auto" : "none" }}
 		focusable
 		ref={(h: ViewHandle): void => { handle = h; }}
 		onPointerUp={(e: NeonEvent): void => { e.stopPropagation(); }}
 		onKeyDown={key}>
-		{props.render(props.entry)}
+		{props.render()}
 	</View>;
 }

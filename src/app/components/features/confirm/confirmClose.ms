@@ -1,4 +1,6 @@
 import { Accessor, Setter, createSignal } from "../../../../../../neon/src/core/signal";
+import { onSettled } from "../../../../../../neon/src/core/effect";
+import { Cleanup } from "../../../../../../neon/src/core/types";
 import { flush } from "../../../../../../neon/src/core/runtime";
 import { For, Show } from "../../../../../../neon/src/macros/ui/flow";
 import { NeonNode } from "../../../../../../neon/src/render/node";
@@ -121,7 +123,9 @@ export function ConfirmClose(props: { haro: HaroSurface }): NeonNode {
 					borderWidth: 1, borderColor: DIALOG_BORDER,
 				}}
 				focusable
-				ref={(h: ViewHandle): void => { h.focus(); }}
+				ref={(handle: ViewHandle): void => {
+					onSettled((): Cleanup | null => { handle.focus(); return null; });
+				}}
 				onKeyDown={(e: NeonEvent): void => {
 					match (keyReply(e)) {
 						Reply.Confirm => confirm(),

@@ -2,7 +2,7 @@ import { NeonNode } from "../../../neon/src/render/node";
 import { NeonEvent } from "../../../neon/src/render/event";
 import { Style } from "../../../neon/src/render/style";
 import { For, ForUnkeyed, Show } from "../../../neon/src/macros/ui/flow";
-import { Accessor } from "../../../neon/src/core/signal";
+import { Accessor, untrack } from "../../../neon/src/core/signal";
 import { createEffect } from "../../../neon/src/core/effect";
 import { Cleanup } from "../../../neon/src/core/types";
 import { PixelRatio } from "../../../neon/src/api/pixelRatio";
@@ -17,7 +17,8 @@ import { PaneMenu } from "./components/features/workspace/paneMenu";
 import { PaneFrame, paneHeaderHeight } from "./components/features/workspace/paneFrame";
 import { paneHeaderAdapter } from "./components/features/workspace/paneHeaderSlot";
 import { Brand, PANE_MARGIN, StatusBar, TabBar, TopBar, paneRightMargin } from "./components/features/workspace/chrome";
-import { Overridable, UserViews } from "./userViews";
+import { GuestPopupEntry, Overridable, PopupSlot, UserViews, dismissPopup } from "./userViews";
+import { PopupStack } from "./components/layout/popupStack";
 import { Sidebar, SidebarDrag, SidebarEdge } from "./components/features/sidebar/sidebar";
 import { ConfirmClose } from "./components/features/confirm/confirmClose";
 import { HostDialog } from "./components/features/hosts/hostDialog";
@@ -29,10 +30,13 @@ import { CursorTrail } from "./components/content/cursor";
 import {
 	WorkspaceView,
 	begin,
+	builtInOwnsKeyboard,
 	connect,
 	dismissPaneMenu,
+	giveKeyboardToPane,
 	laidOut,
 	paneAt,
+	paneOwnsKeyboard,
 	relayout,
 	surface,
 	swapPane,
@@ -57,7 +61,7 @@ function RunningPaneView(props: { view: WorkspaceView; at: HostPane }): NeonNode
 	if (running === null) { throw new Error(`internal: pane ${id as int32} is shown before it runs`); }
 	const m = running.model;
 	return <View style={{ flexGrow: 1 }}>
-		<TerminalPane model={m} focused={v.layout().focused == id} />
+		<TerminalPane model={m} focused={v.layout().focused == id && v.paneOwnsKeyboard()} />
 		<CursorTrail model={m.cursor} />
 		<PasteDialog
 			model={m.dialog}
@@ -89,6 +93,8 @@ function HostFrame(props: { view: WorkspaceView; menu: (at: HostPane, x: number,
 
 export function App(v: WorkspaceView, views: UserViews | null = null): NeonNode {
 	const h = v.surface();
+	const popups = (): GuestPopupEntry[] => views?.popups() ?? [];
+	v.guestPopupOpen = (): boolean => popups().length > 0;
 	views?.watch(h);
 	v.connect();
 	createEffect(
@@ -172,6 +178,15 @@ export function App(v: WorkspaceView, views: UserViews | null = null): NeonNode 
 				{(root: Accessor<HaroLayout>): NeonNode =>
 					<LayoutView node={root()} block={block} />}
 			</ForUnkeyed>
+			<PopupStack entries={popups()} active={!v.builtInOwnsKeyboard()}
+				dismiss={(id: string): void => { views?.dismissPopup(id); }}
+				restore={(): void => { v.giveKeyboardToPane(); }}>
+				{(popup: Accessor<GuestPopupEntry>): NeonNode => {
+					const entry = untrack((): GuestPopupEntry => popup());
+					return <PopupSlot views={views} id={entry.id} name={entry.view}
+						input={entry.input} fallback={(): NeonNode => <View />} />;
+				}}
+			</PopupStack>
 			<PaneMenu haro={h} menu={v.paneMenu} dismiss={(): void => { v.dismissPaneMenu(); }}
 				swap={(at, active): void => { v.swapPane(at, active); }} />
 			<AgentFinder haro={v.surface()} />

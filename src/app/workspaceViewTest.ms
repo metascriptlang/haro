@@ -1,6 +1,7 @@
-import { removeAll } from "std/fs";
+import { realpath, removeAll, writeFile } from "std/fs";
 import { join } from "std/fs/path";
-import { tmpDir } from "std/os";
+import { homeDir, tmpDir } from "std/os";
+import { cwd } from "std/process";
 import { flush } from "../../../neon/src/core/runtime";
 import { createEffect } from "../../../neon/src/core/effect";
 import { Cleanup } from "../../../neon/src/core/types";
@@ -8,12 +9,15 @@ import { NeonEvent, neonEvent } from "../../../neon/src/render/event";
 import {
 	ViewHandle, MeasureRect, MeasureError,
 } from "../../../neon/src/components/primitives";
-import { HostNode, mockHost, mockNode } from "../../../neon/src/render/host";
+import { HostNode, mockHost, mockNode, render } from "../../../neon/src/render/host";
+import { DevNode } from "../../../neon/src/devtools/driver";
+import { WindowArea, windowHost, windowNode } from "../../../neon/src/platform/void/windowHost";
+import { DEFAULT_FONT } from "../../../void/src/void2d/font";
 import { CloseReason, Connection, connectToUnix, listenUnix } from "../server/transport";
 import { MAX_SCREEN_BYTES, Message, MessageKind, OLDEST_PROTOCOL, ScreenFormat, encode } from "../server/protocol";
 import { append } from "../pty/bytes";
 import { Server, start, stop } from "../server/serve";
-import { defaults, parse } from "../config/config";
+import { Config, defaults, parse } from "../config/config";
 import { HookPane, KeyAnswer, UNHANDLED } from "../config/hooks";
 import { KeyEvent } from "../keys/keys";
 import { CommandDone, writeText } from "../vt/vt";
@@ -35,6 +39,8 @@ import { dialUnix } from "../client/connect";
 import { Stats, empty } from "./stats";
 import { registerChromeFont } from "./components/ui/chromeText";
 import { CHROME_FONT_FAMILY } from "./theme";
+import { App } from "./app";
+import { UserViews, close, reload } from "./userViews";
 import { ConfigChange, ConfigOutcome } from "./components/features/terminal/paneModel";
 import { PaneContext, empty } from "../workspace/paneContext";
 import { RunningPane, paneOf } from "./panes";
@@ -50,6 +56,7 @@ import {
 	addHost,
 	addHosts,
 	addRemote,
+	askHost,
 	laidOut,
 	redraw,
 	newTabOn,
@@ -471,6 +478,12 @@ test "typing in quick succession reaches the server in the order it was typed" {
 	cleanUp(path);
 }
 
+function paneNavigationConfig(): Config {
+	const config = parse(`{"keybinds":[{"keys":"ctrl+h","action":"focus_pane_left"},{"keys":"ctrl+l","action":"focus_pane_right"}]}`);
+	if (!config.ok) { throw new Error(config.error); }
+	return config.value;
+}
+
 function ctrlKey(code: string): NeonEvent {
 	const e = neonEvent("keydown");
 	e.code = code;
@@ -486,7 +499,7 @@ test "ctrl h and l move between side-by-side panes, and at the window's edge rea
 	const got = await attach(link, vtBuild(), 80, 24, 5000);
 	assert got.ok;
 	if (!got.ok) { return; }
-	const v = WorkspaceView.open(hostOf(notes), defaults(), "", null, null, null, link, got.value);
+	const v = WorkspaceView.open(hostOf(notes), paneNavigationConfig(), "", null, null, null, link, got.value);
 	v.connect();
 	await v.attachTo(link, got.value);
 	assert await until((): boolean => focusedIs(v, 2));
@@ -578,7 +591,7 @@ test "ctrl h reaches Neovim in a pane that runs it, and moves the focus again on
 	const got = await attach(link, vtBuild(), 80, 24, 5000);
 	assert got.ok;
 	if (!got.ok) { return; }
-	const v = WorkspaceView.open(hostOf(notes), defaults(), "", null, null, null, link, got.value);
+	const v = WorkspaceView.open(hostOf(notes), paneNavigationConfig(), "", null, null, null, link, got.value);
 	v.connect();
 	await v.attachTo(link, got.value);
 	assert await until((): boolean => focusedIs(v, 2));
@@ -673,6 +686,134 @@ test "a pane menu keeps keyboard focus on redraw and swaps live panes by identit
 		assert takes > 0 && focusedIs(v, 2) && runningIds(v) == "1,2";
 		assert await shows(v, 1, "one-marker") && await shows(v, 2, "two-marker");
 	} finally { await v.detachPanes(); fake.close(); cleanUp(path); }
+}
+
+function viewText(node: DevNode, text: string): DevNode | null {
+	if (node.tag === "text" && node.text === text) { return node; }
+	for (const child of node.children) {
+		const found = viewText(child, text);
+		if (found !== null) { return found; }
+	}
+	return null;
+}
+
+test "guest popup Escape stays above terminal input across redraw and stock dialogs" {
+	registerChromeFont();
+	const path = freshPath();
+	const fake = fakeWithTwoPanes(path);
+	const link = await linked(path);
+	const got = await attach(link, vtBuild(), 80, 24, 5000);
+	assert got.ok;
+	if (!got.ok) { return; }
+	const host = hostOf(new Notes());
+	host.fontFamily = CHROME_FONT_FAMILY;
+	const v = WorkspaceView.open(host, defaults(), "", null, null, null, link, got.value);
+	const file = join(path.slice(0, path.lastIndexOf("/")), "views.ms");
+	const views = new UserViews({
+		file, api: `${cwd()}/assets/haro`, neon: realpath(`${cwd()}/../neon`),
+		metascript: `${homeDir()}/.metascript`,
+	});
+	let area: WindowArea | null = null;
+	let dispose: () => void = (): void => {};
+	try {
+		assert writeFile(file, `import { HaroViews, NeonNode, NeonEvent, View, Text, Pressable, ViewProps, openPopup } from "haro/views";
+function Popup(props: ViewProps): NeonNode { return <View><Text>{props.popupId ?? "?"}</Text></View>; }
+function Launcher(props: ViewProps): NeonNode {
+	return <Pressable style={{width: 140, height: 32}} onPress={(e: NeonEvent): void => {
+		const first = openPopup("popup");
+		const second = openPopup("popup");
+	}}><Text>Launch guest popups</Text></Pressable>;
+}
+export const views: HaroViews = { topBar: Launcher, popup: Popup };
+`).ok;
+		const errors: string[] = [];
+		views.onError = (message: string): void => { errors.push(message); };
+		const loaded = views.reload();
+		assert loaded.ok, loaded.ok ? "" : loaded.error;
+		const window = windowHost({
+			name: "popup-test", font: DEFAULT_FONT, family: CHROME_FONT_FAMILY,
+			pixelWidth: (): int32 => 900, pixelHeight: (): int32 => 600,
+			requestFrame: (): void => {}, dirty: (): void => {},
+			setImeRect: (x: int32, y: int32, w: int32, h: int32): void => {},
+			setCursor: null, opened: (a: WindowArea): void => { area = a; },
+			released: (a: WindowArea): void => {},
+		});
+		dispose = render((h, parent, before): void => App(v, views)(h, parent, before),
+			window, windowNode("window"));
+		const mounted = area as WindowArea | null;
+		assert mounted !== null;
+		if (mounted === null) { return; }
+		const vh = mounted.vh;
+		const layout = (): void => {
+			flush();
+			vh.layout(900.0, 600.0);
+			flush();
+		};
+		const press = (code: string, text: string = ""): void => {
+			const e = neonEvent("keydown");
+			e.code = code;
+			e.key = code;
+			e.text = text;
+			vh.keyDown(e);
+			layout();
+		};
+		assert await until((): boolean => {
+			layout();
+			return v.focusedModel()?.grid !== null && v.focusedModel() !== null;
+		});
+		v.redraw();
+		layout();
+		const pane = v.layout().focused as int32;
+		const before = seqOf(fake, pane);
+		press("KeyZ", "z");
+		assert await until((): boolean => seqOf(fake, pane) == before + 1);
+		const launcher = viewText(vh.snapshot(), "Launch guest popups");
+		assert launcher !== null, errors.join("\n");
+		if (launcher === null) { return; }
+		const x = launcher.x + launcher.w / 2.0;
+		const y = launcher.y + launcher.h / 2.0;
+		vh.pointerDown(x, y, 1);
+		vh.pointerUp(x, y, 1);
+		layout();
+		assert views.popups().length == 2, errors.join("\n");
+		assert viewText(vh.snapshot(), "p0") !== null && viewText(vh.snapshot(), "p1") !== null;
+		v.redraw();
+		layout();
+		v.askHost();
+		layout();
+		assert v.hostDialog.ask() == HostAsk.Pick;
+		press("Escape");
+		assert v.hostDialog.ask() == HostAsk.Closed, "Escape closes the stock host picker";
+		assert views.popups().length == 2;
+		v.run({ kind: AppCommandKind.AddHost });
+		layout();
+		assert v.hostDialog.ask() == HostAsk.Add;
+		press("Escape");
+		assert v.hostDialog.ask() == HostAsk.Closed, "Escape closes the stock add-host dialog";
+		assert views.popups().length == 2;
+		v.confirm.ask({ what: Closing.Window, program: "vim", count: 1 }, 8, 900);
+		layout();
+		assert v.confirm.visible();
+		press("Escape");
+		assert !v.confirm.visible(), "Escape closes stock confirmation";
+		assert views.popups().length == 2;
+		press("Escape");
+		assert views.popups().length == 1 && views.popups()[0].id === "p0";
+		v.redraw();
+		layout();
+		press("Escape");
+		assert views.popups().length == 0;
+		press("KeyE", "e");
+		assert await until((): boolean => seqOf(fake, pane) >= before + 2);
+		assert seqOf(fake, pane) == before + 2 && await shows(v, pane, "ze");
+		assert errors.length == 0, errors.join("\n");
+	} finally {
+		dispose();
+		views.close();
+		await v.detachPanes();
+		fake.close();
+		cleanUp(path);
+	}
 }
 
 test "closing a server pane asks first only when the server says its shell runs a program" {

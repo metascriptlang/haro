@@ -258,17 +258,19 @@ function serve(v: UserViews): void {
 		}
 		const id = `p${v.nextPopupId}`;
 		v.nextPopupId = v.nextPopupId + 1;
-		const entries = untrack((): GuestPopupEntry[] => v.popups());
-		v.setPopups([...entries, { id, view, input }]);
+		v.setPopups((entries: GuestPopupEntry[]): GuestPopupEntry[] =>
+			[...entries, { id, view, input }]);
 		return boxString(id);
 	}, "(string, string) => string");
 	implementRoutine("haro.popup.close", (a: RaiserValue[]): RaiserValue => {
-		const v = popupOwner("popup.close");
-		const id = unboxString(a[0]);
-		const entries = untrack((): GuestPopupEntry[] => v.popups());
-		v.setPopups(entries.filter((e: GuestPopupEntry): boolean => e.id !== id));
+		popupOwner("popup.close").dismissPopup(unboxString(a[0]));
 		return boxVoid();
 	}, "(string) => void");
+}
+
+export function dismissPopup(this v: UserViews, id: string): void {
+	v.setPopups((entries: GuestPopupEntry[]): GuestPopupEntry[] =>
+		entries.filter((e: GuestPopupEntry): boolean => e.id !== id));
 }
 
 export function watch(this v: UserViews, h: HaroSurface): void {

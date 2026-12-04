@@ -264,6 +264,7 @@ export interface WorkspaceView {
 	setTabRename: Setter<TabRenameView | null>;
 	agentFinder: Accessor<AgentFinderView | null>;
 	setAgentFinder: Setter<AgentFinderView | null>;
+	guestPopupOpen: () => boolean;
 	kept: RemoteHost[];
 	store: ViewStore;
 	layout: Accessor<FrameLayout>;
@@ -415,6 +416,7 @@ export function open(
 		setTabRename: setTabRename,
 		agentFinder: agentFinder,
 		setAgentFinder: setAgentFinder,
+		guestPopupOpen: (): boolean => false,
 		kept: [],
 		store: openViewStore(host.viewStore, (problem: string): void => {
 			host.report.note(problem);
@@ -1193,11 +1195,17 @@ export function redraw(this v: WorkspaceView): void {
 	v.giveKeyboardToPane();
 }
 
+export function builtInOwnsKeyboard(this v: WorkspaceView): boolean {
+	return v.confirm.visible() || v.hostDialog.visible() || v.tabRename() !== null ||
+		v.paneMenu() !== null || v.agentFinder() !== null;
+}
+
+export function paneOwnsKeyboard(this v: WorkspaceView): boolean {
+	return !v.builtInOwnsKeyboard() && !v.guestPopupOpen();
+}
+
 export function giveKeyboardToPane(this v: WorkspaceView): void {
-	if (!v.confirm.visible() && !v.hostDialog.visible() &&
-		v.tabRename() === null && v.paneMenu() === null && v.agentFinder() === null) {
-		v.focusedModel()?.grid?.focus();
-	}
+	if (v.paneOwnsKeyboard()) { v.focusedModel()?.grid?.focus(); }
 }
 
 function exited(this v: WorkspaceView, id: HostPane, code: int32): void {
@@ -1290,7 +1298,8 @@ export function confirmed(this v: WorkspaceView): void {
 export function cancelled(this v: WorkspaceView): void {
 	v.confirm.dismiss();
 	v.closing = null;
-	v.focusedModel()?.grid?.focus();
+	flush();
+	v.giveKeyboardToPane();
 }
 
 export function askClosePane(this v: WorkspaceView, id: HostPane): void {
@@ -1474,7 +1483,7 @@ function agentFinderShut(this v: WorkspaceView): void {
 export function hostDialogShut(this v: WorkspaceView): void {
 	v.hostDialog.shut();
 	flush();
-	v.focusedModel()?.grid?.focus();
+	v.giveKeyboardToPane();
 }
 
 export function addRemote(this v: WorkspaceView, label: string, dial: Dial): LinkedHost {

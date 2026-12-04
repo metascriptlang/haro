@@ -32,7 +32,9 @@ test "popup stack: Escape closes top only, state retained, focus chain intact" {
 	let bChildHandle: ViewHandle | null = null;
 	const bChildKeys: string[] = [];
 
-	const dispose = render(element(<View style={{ flexGrow: 1 }}>
+	let windowReleases = 0;
+	const dispose = render(element(<View style={{ flexGrow: 1 }}
+		onPointerUp={(e: NeonEvent): void => { windowReleases++; focusBg(); }}>
 		<View focusable
 			ref={(h: ViewHandle): void => { focusBg = (): void => { h.focus(); }; }}
 			onKeyDown={(e: NeonEvent): void => { bgKeys.push(e.code); }} />
@@ -74,8 +76,10 @@ test "popup stack: Escape closes top only, state retained, focus chain intact" {
 
 	try {
 		layout();
-		focusBg();
-		flush();
+		vh.pointerDown(300, 200, 1);
+		vh.pointerUp(300, 200, 1);
+		layout();
+		assert windowReleases == 1, "window received pointer release before any popup";
 
 		// Baseline: a key reaches the background before any popup opens.
 		press("KeyZ");
@@ -109,6 +113,7 @@ test "popup stack: Escape closes top only, state retained, focus chain intact" {
 		layout();
 
 		// A's layer still holds focus after pointer release; background still at baseline.
+		assert windowReleases == 1, "popup release reached window focus handler";
 		const bLenAfterClose = bChildKeys.length;
 		press("KeyW");
 		assert bChildKeys.length === bLenAfterClose, "B's guest (gone) did not receive KeyW";

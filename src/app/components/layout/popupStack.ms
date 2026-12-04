@@ -73,6 +73,7 @@ function PopupLayer(props: {
 		style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
 		focusable
 		ref={(h: ViewHandle): void => { handle = h; }}
+		onPointerUp={(e: NeonEvent): void => { e.stopPropagation(); }}
 		onKeyDown={key}>
 		{props.render(props.entry)}
 	</View>;

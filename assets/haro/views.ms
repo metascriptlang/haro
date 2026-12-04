@@ -12,6 +12,7 @@ export { NeonEvent } from "neon/src/render/event";
 export interface ViewProps {
 	haro: HaroSurface;
 	input?: string;
+	popupId?: string;
 }
 
 export type HaroView = (props: ViewProps) => NeonNode;
@@ -21,6 +22,17 @@ export type HaroViews = Record<string, HaroView>;
 export interface DefinedView<T> {
 	render: HaroView;
 	block: (id: string, props: T) => HaroLayout;
+}
+
+extern function hostOpenPopup(view: string, input: string): string from "haro.popup.open";
+extern function hostClosePopup(id: string): void from "haro.popup.close";
+
+export function openPopup(view: string, input: string = "{}"): string {
+	return hostOpenPopup(view, input);
+}
+
+export function closePopup(id: string): void {
+	hostClosePopup(id);
 }
 
 export function defineView<T>(name: string, component: (props: T) => NeonNode): DefinedView<T> {

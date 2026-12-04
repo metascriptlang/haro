@@ -67,7 +67,11 @@ function guestEntry(s: ViewSources): Result<string, string> {
 		"export function mountView(root: int32, name: string, input: string): void {\n" +
 		"\tconst view = views.get(name);\n" +
 		"\tif (view === null) { throw new Error(`views.ms gives no ${name} view`); }\n" +
-		"\tmountGuest(root, (): NeonNode => view({ haro: haroSurface(), input }));\n}\n");
+		"\tmountGuest(root, (): NeonNode => view({ haro: haroSurface(), input }));\n}\n" +
+		"export function mountPopup(root: int32, name: string, input: string, id: string): void {\n" +
+		"\tconst view = views.get(name);\n" +
+		"\tif (view === null) { throw new Error(`views.ms gives no ${name} popup view`); }\n" +
+		"\tmountGuest(root, (): NeonNode => view({ haro: haroSurface(), input, popupId: id }));\n}\n");
 }
 
 function entryOf(s: ViewSources): string {
@@ -109,6 +113,12 @@ function inspectGuest(p: GuestProgram, bytes: Uint8Array): Result<ViewRegistry, 
 	return registryOf(p);
 }
 
+export struct GuestPopupEntry {
+	id: string;
+	view: string;
+	input: string;
+}
+
 export class UserViews {
 	sources: ViewSources;
 	compiler: GuestProgram | null = null;
@@ -119,6 +129,10 @@ export class UserViews {
 	layoutText: string = "null";
 	names: Accessor<string[]>;
 	setNames: Setter<string[]>;
+	popups: Accessor<GuestPopupEntry[]>;
+	setPopups: Setter<GuestPopupEntry[]>;
+	nextPopupId: int32 = 0;
+	loadingViews: boolean = false;
 	onError: (message: string) => void = (message: string): void => { console.error(message); };
 	surface: HaroSurface | null = null;
 
@@ -130,6 +144,9 @@ export class UserViews {
 		const [names, setNames] = createSignal<string[]>([]);
 		this.names = names;
 		this.setNames = setNames;
+		const [popups, setPopups] = createSignal<GuestPopupEntry[]>([]);
+		this.popups = popups;
+		this.setPopups = setPopups;
 	}
 }
 
@@ -205,6 +222,13 @@ function served(): HaroSurface {
 	return v.surfaceOf();
 }
 
+function popupOwner(call: string): UserViews {
+	const v = serving;
+	if (v === null) { throw new Error(`haro ${call}: no views guest is active`); }
+	if (v.loadingViews) { throw new Error(`haro ${call}: cannot change popups while loading views.ms`); }
+	return v;
+}
+
 function serve(v: UserViews): void {
 	const other = serving;
 	if (other !== null && other !== v) { throw new Error("internal: two views.ms guests share one process's haro routines"); }
@@ -225,6 +249,26 @@ function serve(v: UserViews): void {
 		served().store.set(unboxString(a[0]), unboxString(a[1]));
 		return boxVoid();
 	}, "(string, string) => void");
+	implementRoutine("haro.popup.open", (a: RaiserValue[]): RaiserValue => {
+		const v = popupOwner("popup.open");
+		const view = unboxString(a[0]);
+		const input = unboxString(a[1]);
+		if (!untrack((): boolean => v.names().includes(view))) {
+			throw new Error(`haro popup.open: no view named "${view}" is registered`);
+		}
+		const id = `p${v.nextPopupId}`;
+		v.nextPopupId = v.nextPopupId + 1;
+		const entries = untrack((): GuestPopupEntry[] => v.popups());
+		v.setPopups([...entries, { id, view, input }]);
+		return boxString(id);
+	}, "(string, string) => string");
+	implementRoutine("haro.popup.close", (a: RaiserValue[]): RaiserValue => {
+		const v = popupOwner("popup.close");
+		const id = unboxString(a[0]);
+		const entries = untrack((): GuestPopupEntry[] => v.popups());
+		v.setPopups(entries.filter((e: GuestPopupEntry): boolean => e.id !== id));
+		return boxVoid();
+	}, "(string) => void");
 }
 
 export function watch(this v: UserViews, h: HaroSurface): void {
@@ -256,6 +300,7 @@ export function close(this v: UserViews): void {
 	v.setLayout(null);
 	v.layoutText = "null";
 	v.setNames([]);
+	v.setPopups([]);
 	for (const p of [v.compiler, v.runner]) { if (p !== null) { closeGuest(p); } }
 	v.compiler = null;
 	v.runner = null;
@@ -291,6 +336,7 @@ export function reload(this v: UserViews): Result<string[], string> {
 	if (!saved.ok) { return Result.err(described(saved.error)); }
 	const runner = v.runner as GuestProgram;
 	const candidate = v.loaded ? try opened(s) : runner;
+	v.loadingViews = true;
 	try {
 		const registry = try inspectGuest(candidate, saved.value);
 		if (v.loaded && !refreshSavedGuest(runner, saved.value).ok) {
@@ -303,6 +349,7 @@ export function reload(this v: UserViews): Result<string[], string> {
 				if (!restarted.ok) { return Result.err(described(restarted.error)); }
 			}
 		}
+		v.loadingViews = false;
 		v.loaded = true;
 		const text = JSON.stringify(registry.layout);
 		if (v.layoutText != text) {
@@ -310,8 +357,13 @@ export function reload(this v: UserViews): Result<string[], string> {
 			v.setLayout(registry.layout);
 		}
 		v.setNames(registry.names);
+		const prevPopups = untrack((): GuestPopupEntry[] => v.popups());
+		if (prevPopups.some((e: GuestPopupEntry): boolean => !registry.names.includes(e.view))) {
+			v.setPopups(prevPopups.filter((e: GuestPopupEntry): boolean => registry.names.includes(e.view)));
+		}
 		return Result.ok(registry.names);
 	} finally {
+		v.loadingViews = false;
 		if (candidate !== v.runner) { closeGuest(candidate); }
 	}
 }
@@ -344,4 +396,20 @@ export function Overridable(props: {
 				fallback: props.fallback() })}
 		</View>}
 	</For>;
+}
+
+export function PopupSlot(props: {
+	views: UserViews | null;
+	id: string;
+	name: string;
+	input: string;
+	fallback: () => NeonNode;
+}): NeonNode {
+	const v = props.views;
+	if (v === null) { return props.fallback(); }
+	const runner = v.runner;
+	if (runner === null) { return props.fallback(); }
+	return GuestSlot({ program: runner, view: "mountPopup",
+		args: [hostString(props.name), hostString(props.input), hostString(props.id)],
+		fallback: props.fallback() });
 }

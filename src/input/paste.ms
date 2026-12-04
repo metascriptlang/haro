@@ -50,6 +50,25 @@ export function warningFor(text: string, bracketed: boolean): Warning {
 	return Warning.None;
 }
 
+const SHELL_SAFE = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789@%+=:,./_-";
+
+export function shellQuoted(path: string): string {
+	let safe = path != "";
+	for (let i = 0; i < path.length; i++) {
+		if (!SHELL_SAFE.includes(path.charAt(i))) { safe = false; }
+	}
+	if (safe) { return path; }
+	when (windows) {
+		return `"${path}"`;
+	} else {
+		return `'${path.replaceAll("'", "'\\''")}'`;
+	}
+}
+
+export function droppedPaths(paths: string[]): string {
+	return paths.map((p: string): string => shellQuoted(p)).join(" ");
+}
+
 const CTRL_ONLY = modSet(KeyMod.Ctrl);
 
 export function replyToClose(code: string, mods: BitSet<KeyMod>): Reply {
@@ -336,4 +355,16 @@ test "the read dialog names the access, says how big the clipboard is and previe
 	assert d.top[d.top.length - 1] == ({ text: "2 lines, 12 characters", tone: Tone.Dim } as Line);
 	assert d.code.length == 2;
 	assert d.code[1] == ({ text: "token", tone: Tone.Code } as Line);
+}
+
+test "dropped paths are typed shell-quoted and space-separated, a plain path as it is" {
+	assert droppedPaths(["/tmp/a.txt"]) == "/tmp/a.txt";
+	when (windows) {
+		assert droppedPaths(["C:\\My Files\\a.png", "C:\\b.txt"]) == "\"C:\\My Files\\a.png\" \"C:\\b.txt\"";
+	} else {
+		assert droppedPaths(["/tmp/My File.png", "/tmp/ảnh.png"]) == "'/tmp/My File.png' '/tmp/ảnh.png'";
+		assert shellQuoted("/tmp/it's") == "'/tmp/it'\\''s'";
+		assert shellQuoted("/tmp/a\nb") == "'/tmp/a\nb'";
+		assert shellQuoted("/tmp/$HOME;rm") == "'/tmp/$HOME;rm'";
+	}
 }

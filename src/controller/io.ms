@@ -28,7 +28,7 @@ import {
 import { Mark } from "./mark";
 import { answer } from "../session/session";
 import { Asks, Controls, Hit, holding, refit, takeAsks, typed, vtOf } from "./controls";
-import { cancel, clipboardAsked, clipboardText, confirm } from "./clipboard";
+import { cancel, clipboardAsked, clipboardText, confirm, drop } from "./clipboard";
 import { act, closeKey, closeWindow, keyDown, keyUp } from "./keyboard";
 import {
 	autoscrollTick,
@@ -363,6 +363,10 @@ export function cancelDialog(this io: Io): void {
 
 export function pasted(this io: Io, clipboard: string): void {
 	io.check(Where.Clipboard, io.controls.clipboardText(io.term, clipboard));
+}
+
+export function dropped(this io: Io, paths: string[]): void {
+	io.check(Where.Paste, io.controls.drop(io.term, paths));
 }
 
 export function decorate(this io: Io, d: Decoration): void {

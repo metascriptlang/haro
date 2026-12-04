@@ -1,5 +1,5 @@
 import { KeyEvent } from "../keys/keys";
-import { Reply, replyTo, replyToRead, warningFor, Warning } from "../input/paste";
+import { Reply, droppedPaths, replyTo, replyToRead, warningFor, Warning } from "../input/paste";
 import { clear, copyText } from "../input/pointer";
 import { answerClipboard, modes } from "../vt/vt";
 import { PasteCheck, Term, TermError, vtFailed } from "./term";
@@ -105,6 +105,11 @@ export function answerHeld(this c: Controls, t: Term, e: KeyEvent): Result<boole
 		Reply.Cancel => { try c.cancel(t); },
 		Reply.Ignore => {},
 	}
+	return Result.ok(true);
+}
+
+export function drop(this c: Controls, t: Term, paths: string[]): Result<boolean, TermError> {
+	try c.paste(t, droppedPaths(paths));
 	return Result.ok(true);
 }
 

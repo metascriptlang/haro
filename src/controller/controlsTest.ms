@@ -2,7 +2,7 @@ import { MouseButton } from "./mouseButton";
 import { selected } from "../input/pointer";
 import { Term } from "./term";
 import { Controls, holding, refit, typed } from "./controls";
-import { Pasted, cancel, clipboardAsked, confirm, normalized, paste } from "./clipboard";
+import { Pasted, cancel, clipboardAsked, confirm, drop, normalized, paste } from "./clipboard";
 import { keyDown } from "./keyboard";
 import { pointerDown, roll } from "./mouse";
 import { Warning } from "../input/paste";
@@ -156,4 +156,21 @@ test "a width change drops the selection, a height change keeps it" {
 		assert c.refit(t, 20, 4).ok;
 		assert !c.pointer.selected();
 	}, 10, 3).ok;
+}
+
+test "dropped files are typed as their quoted paths, bracketed when the program asked, and never pressed Enter" {
+	assert onTerm("ready", (t: Term, sink: Sink): void => {
+		const c = Controls.open();
+		assert c.drop(t, ["/tmp/a.txt", "/tmp/b c.txt"]).ok;
+		when (windows) {
+			assert sink.sent == "/tmp/a.txt \"/tmp/b c.txt\"", sink.sent;
+		} else {
+			assert sink.sent == "/tmp/a.txt '/tmp/b c.txt'", sink.sent;
+		}
+	}).ok;
+	assert onTerm("\x1b[?2004h", (t: Term, framed: Sink): void => {
+		const c = Controls.open();
+		assert c.drop(t, ["/tmp/a.txt"]).ok;
+		assert framed.sent == "\x1b[200~/tmp/a.txt\x1b[201~", framed.sent;
+	}).ok;
 }

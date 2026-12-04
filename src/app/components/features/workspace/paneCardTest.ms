@@ -18,6 +18,11 @@ import { PaneFrame } from "./paneFrame";
 import { CommandKind, Workspace, activeTab, apply, create } from "../../../../workspace/workspace";
 import { Box } from "../../../../surface/surface";
 import { frameLayoutView, frameOf } from "./frameLayout";
+import { cwd } from "std/process";
+import { homeDir } from "std/os";
+import { ensureDir, realpath, removeAll, writeFile } from "std/fs";
+import { UserViews, ViewSources } from "../../../userViews";
+import { paneHeaderAdapter } from "./paneHeaderSlot";
 
 function borders(root: MockNode): Style[] {
 	const out: Style[] = [];
@@ -455,4 +460,90 @@ test "a pane title shows its path from ~, marks a working agent and nothing for 
 		}
 		assert mockToString(root).includes(SPINNER_FRAMES[1]), "the spinner did not turn";
 	} finally { dispose(); }
+}
+
+function sourcesForPaneCard(name: string): ViewSources {
+	const dir = `${cwd()}/out/paneCardTest/${name}`;
+	const _gone = removeAll(dir);
+	if (!ensureDir(`${dir}/config`).ok) { throw new Error(`cannot create ${dir}/config`); }
+	return {
+		file: `${dir}/config/views.ms`,
+		api: `${cwd()}/assets/haro`,
+		neon: realpath(`${cwd()}/../neon`),
+		metascript: `${homeDir()}/.metascript`,
+	};
+}
+
+test "pane header registered via UserViews shows qualified pane ids and falls back to stock after deregistration" {
+	const s = sourcesForPaneCard("paneHeader");
+	const viewSrc = "import { HaroViews, NeonNode, View, Text, ViewProps } from \"haro/views\";\n" +
+		"function PaneHeaderView(props: ViewProps): NeonNode {\n" +
+		"\treturn <View><Text>{props.input ?? \"\"}</Text></View>;\n" +
+		"}\n" +
+		"export const views: HaroViews = { other: PaneHeaderView, paneHeader: PaneHeaderView };\n";
+	if (!writeFile(s.file, viewSrc).ok) { throw new Error(`cannot write ${s.file}`); }
+	const views = new UserViews(s);
+	const errors: string[] = [];
+	views.onError = (message: string): void => { errors.push(message); };
+	const initial: FrameView = {
+		host: 7 as HostId, inset: 4, look: DEFAULT_FRAME_LOOK,
+		layout: {
+			cols: 80, rows: 25, divider: { cols: 1, rows: 1 }, focused: 1 as PaneId, zoomed: false,
+			panes: [
+				{ id: 1 as PaneId, rect: { x: 0, y: 0, cols: 39, rows: 25 } },
+				{ id: 2 as PaneId, rect: { x: 40, y: 0, cols: 40, rows: 25 } },
+			],
+			lines: [], segments: [], titles: [],
+		},
+	};
+	const h = mockSurface();
+	h.frame = accessor((): FrameView => initial);
+	const commands: AppCommand[] = [];
+	h.run = (c: AppCommand): void => { commands.push(c); };
+	const built: HostPane[] = [];
+	const root = mockNode("root");
+	const dispose = render(element(<PaneFrame haro={h}
+		header={paneHeaderAdapter(views)}
+		pane={(at: HostPane): NeonNode => { built.push(at); return <View style={{ flexGrow: 1 }} />; }} />),
+		mockHost(), root as unknown as HostNode);
+	try {
+		flush();
+		assert !mockToString(root).includes('"pane":'),
+			`negative: stock before reload has no pane id: ${mockToString(root)}`;
+		const loaded = views.reload();
+		flush();
+		assert loaded.ok, loaded.ok ? "" : loaded.error;
+		const str = mockToString(root);
+		for (const id of [1, 2]) {
+			const at: HostPane = { host: 7 as HostId, pane: id as PaneId };
+			assert str.includes(JSON.stringify(at)), `missing ${JSON.stringify(at)}: ${str}`;
+		}
+		assert built.length == 2, `body mounts: ${built.length}`;
+		assert writeFile(s.file, viewSrc.replace(", paneHeader: PaneHeaderView", "")).ok;
+		const unloaded = views.reload();
+		flush();
+		assert unloaded.ok, unloaded.ok ? "" : unloaded.error;
+		assert unloaded.value.join(",") == "other";
+		const after = mockToString(root);
+		assert !after.includes('"pane":'), `expected no pane ids after removal: ${after}`;
+		const headers = eventNodes(root, "onPointerEnter");
+		assert headers.length == 2, `expected 2 headers: ${headers.length}`;
+		fireEventWith(headers[1], "onPointerEnter", neonEvent("pointerenter"));
+		flush();
+		assert mockToString(headers[1]).includes(ICON_CLOSE),
+			`expected stock ICON_CLOSE after fallback: ${mockToString(headers[1])}`;
+		pressIcon(headers[1], ICON_CLOSE);
+		const closeCmd = commands[commands.length - 1];
+		assert closeCmd.kind == AppCommandKind.ClosePane,
+			`expected ClosePane: ${closeCmd.kind.toString()}`;
+		if (closeCmd.kind == AppCommandKind.ClosePane) {
+			const target: HostPane = { host: 7 as HostId, pane: 2 as PaneId };
+			assert closeCmd.pane == target, `close target: ${JSON.stringify(closeCmd.pane)}`;
+		}
+		assert built.length == 2, `body mounts after reload: ${built.length}`;
+		assert errors.length == 0, `unexpected errors: ${errors.join("\n")}`;
+	} finally {
+		dispose();
+		views.close();
+	}
 }

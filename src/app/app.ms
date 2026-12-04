@@ -15,6 +15,7 @@ import { cancelDialog, confirmDialog } from "./components/features/terminal/pane
 import { TerminalPane } from "./components/features/terminal/terminalPane";
 import { PaneMenu } from "./components/features/workspace/paneMenu";
 import { PaneFrame, paneHeaderHeight } from "./components/features/workspace/paneFrame";
+import { paneHeaderAdapter } from "./components/features/workspace/paneHeaderSlot";
 import { Brand, PANE_MARGIN, StatusBar, TabBar, TopBar, paneRightMargin } from "./components/features/workspace/chrome";
 import { Overridable, UserViews } from "./userViews";
 import { Sidebar, SidebarDrag, SidebarEdge } from "./components/features/sidebar/sidebar";
@@ -76,10 +77,12 @@ function SidebarOf(props: { view: WorkspaceView; views: UserViews | null }): Neo
 		fallback={(): NeonNode => <Sidebar haro={v.surface()} />} />;
 }
 
-function HostFrame(props: { view: WorkspaceView; menu: (at: HostPane, x: number, y: number) => void }): NeonNode {
+function HostFrame(props: { view: WorkspaceView; menu: (at: HostPane, x: number, y: number) => void; views?: UserViews | null }): NeonNode {
 	const v = props.view;
+	const uv = props.views ?? null;
 	return <PaneFrame haro={v.surface()} contextMenu={props.menu}
 		remainderAtLeft={(): boolean => !v.sidebarShown() || v.chrome().sidebarLeft}
+		header={paneHeaderAdapter(uv)}
 		pane={(at: HostPane): NeonNode => <PaneView view={v} at={at} />}
 	/>;
 }
@@ -107,7 +110,7 @@ export function App(v: WorkspaceView, views: UserViews | null = null): NeonNode 
 		<View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}
 			onLayout={(e: NeonEvent): void => { v.laidOut(e); }}>
 			<For each={[v.shown()]} keyed={(id: HostId): number => id as int32}>
-				{(shown: Accessor<HostId>): NeonNode => <HostFrame view={v} menu={openMenu} />}
+				{(shown: Accessor<HostId>): NeonNode => <HostFrame view={v} menu={openMenu} views={views} />}
 			</For>
 		</View>
 	</View>;

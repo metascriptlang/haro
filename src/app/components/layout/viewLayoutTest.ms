@@ -1,4 +1,4 @@
-import { mockHost, mockNode, mockToString, HostNode, render }
+import { MockNode, mockHost, mockNode, mockToString, HostNode, render }
 	from "../../../../../neon/src/render/host";
 import { NeonNode } from "../../../../../neon/src/render/node";
 import { Text } from "../../../../../neon/src/components/primitives";
@@ -76,4 +76,88 @@ test "invalid nested layout fields are refused with the offending location" {
 		const checked = checkLayout(root, []);
 		assert !checked.ok && checked.error.includes("layout.children[0]");
 	}
+}
+
+function flatMock(n: MockNode): MockNode[] {
+	const out: MockNode[] = [n];
+	for (const c of n.children) { for (const x of flatMock(c)) { out.push(x); } }
+	return out;
+}
+
+test "minSize and maxSize reject non-finite negative and inverted bounds at the offending location" {
+	const cases: HaroLayout[] = [
+		{ kind: "block", view: "sessions", minSize: -1 },
+		{ kind: "block", view: "sessions", maxSize: -1 },
+		{ kind: "block", view: "sessions", minSize: Infinity },
+		{ kind: "block", view: "sessions", maxSize: NaN },
+		{ kind: "block", view: "sessions", minSize: 200, maxSize: 100 },
+	];
+	for (const node of cases) {
+		const root: HaroLayout = { kind: "column", children: [node] };
+		const r = checkLayout(root, []);
+		assert !r.ok && r.error.includes("layout.children[0]"),
+			`expected error at layout.children[0], got: ${r.ok ? "ok" : r.error}`;
+	}
+}
+
+test "minSize on a row child maps to minWidth; on a column child to minHeight; unset preserves defaults" {
+	const block = (name: string): NeonNode => <Text>{name}</Text>;
+
+	const rowLayout: HaroLayout = { kind: "row", children: [
+		{ kind: "block", view: "sessions", minSize: 100, maxSize: 300 },
+	] };
+	assert checkLayout(rowLayout, []).ok;
+	const rowOut = mockNode("root");
+	const d1 = render(element(<LayoutView node={rowLayout} block={block} />),
+		mockHost(), rowOut as unknown as HostNode);
+	const rowHit = flatMock(rowOut).filter(n =>
+		n.tag == "view" && n.style !== null &&
+		n.style.minWidth === 100 && n.style.maxWidth === 300 &&
+		n.style.minHeight === 0 && n.style.maxHeight === null);
+	assert rowHit.length == 1, `expected one row-child view with minWidth 100; tree: ${mockToString(rowOut)}`;
+	d1();
+
+	const colLayout: HaroLayout = { kind: "column", children: [
+		{ kind: "block", view: "sessions", minSize: 50, maxSize: 200 },
+	] };
+	assert checkLayout(colLayout, []).ok;
+	const colOut = mockNode("root");
+	const d2 = render(element(<LayoutView node={colLayout} block={block} />),
+		mockHost(), colOut as unknown as HostNode);
+	const colHit = flatMock(colOut).filter(n =>
+		n.tag == "view" && n.style !== null &&
+		n.style.minHeight === 50 && n.style.maxHeight === 200 &&
+		n.style.minWidth === 0 && n.style.maxWidth === null);
+	assert colHit.length == 1, `expected one col-child view with minHeight 50; tree: ${mockToString(colOut)}`;
+	d2();
+
+	const noSizeLayout: HaroLayout = { kind: "row", children: [
+		{ kind: "block", view: "sessions" },
+	] };
+	const noOut = mockNode("root");
+	const d3 = render(element(<LayoutView node={noSizeLayout} block={block} />),
+		mockHost(), noOut as unknown as HostNode);
+	const noHit = flatMock(noOut).filter(n =>
+		n.tag == "view" && n.style !== null &&
+		n.style.minWidth === 0 && n.style.maxWidth === null &&
+		n.style.minHeight === 0 && n.style.maxHeight === null);
+	assert noHit.length >= 2, `expected both views to keep default bounds; tree: ${mockToString(noOut)}`;
+	d3();
+}
+
+test "a stack node is bounded by its parent row; its body children have no axis bound" {
+	const sBlock = (name: string): NeonNode => <Text>{name}</Text>;
+	const stackLayout: HaroLayout = { kind: "row", children: [
+		{ kind: "stack", id: "s", minSize: 50, maxSize: 400, active: "a", children: [
+			{ kind: "block", id: "a", view: "sessions", maxSize: 10 },
+		] },
+	] };
+	assert checkLayout(stackLayout, []).ok;
+	const sOut = mockNode("root");
+	const sd = render(element(<LayoutView node={stackLayout} block={sBlock} />), mockHost(), sOut as unknown as HostNode);
+	const stackHit = flatMock(sOut).filter(n => n.tag == "view" && n.style !== null && n.style.minWidth === 50 && n.style.maxWidth === 400);
+	assert stackHit.length == 1, "expected stack view bounded by row (minWidth 50, maxWidth 400)";
+	const wrongBound = flatMock(sOut).filter(n => n.tag == "view" && n.style !== null && n.style.maxHeight === 10);
+	assert wrongBound.length == 0, "active stack child must not have maxHeight 10 from its maxSize";
+	sd();
 }

@@ -18,6 +18,8 @@ export interface HaroLayout {
 	background?: string;
 	border?: LayoutBorder;
 	radius?: float64;
+	minSize?: float64;
+	maxSize?: float64;
 }
 
 export const SHIPPED_VIEWS: string[] = [
@@ -39,7 +41,7 @@ export function checkLayout(root: HaroLayout, names: string[]): Result<void, str
 		if (node.px !== null && node.weight !== null) {
 			return Result.err(`${at}: choose px or weight, not both`);
 		}
-		for (const n of [node.px, node.gap, node.padding, node.radius, node.border?.width]) {
+		for (const n of [node.px, node.gap, node.padding, node.radius, node.border?.width, node.minSize, node.maxSize]) {
 			if (n !== null && (!Number.isFinite(n) || n < 0)) {
 				return Result.err(`${at}: dimensions must be finite and non-negative`);
 			}
@@ -47,6 +49,11 @@ export function checkLayout(root: HaroLayout, names: string[]): Result<void, str
 		const weight = node.weight;
 		if (weight !== null && (!Number.isFinite(weight) || weight <= 0)) {
 			return Result.err(`${at}: weight must be finite and positive`);
+		}
+		const minSize = node.minSize;
+		const maxSize = node.maxSize;
+		if (minSize !== null && maxSize !== null && minSize > maxSize) {
+			return Result.err(`${at}: minSize must not exceed maxSize`);
 		}
 		const view = node.view;
 		const children = node.children;

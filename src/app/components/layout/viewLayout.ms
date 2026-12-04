@@ -24,12 +24,16 @@ function children(node: HaroLayout): Child[] {
 	}));
 }
 
-function box(node: HaroLayout, shown: boolean): Style {
+function box(node: HaroLayout, shown: boolean, parentAxis: "row" | "column" | null): Style {
 	return {
 		display: shown ? "flex" : "none",
 		flexDirection: node.kind == "row" ? "row" : "column",
 		flexGrow: node.px === null ? node.weight ?? 1 : 0,
-		flexBasis: node.px ?? 0, flexShrink: 0, minWidth: 0, minHeight: 0,
+		flexBasis: node.px ?? 0, flexShrink: 0,
+		minWidth: parentAxis == "row" ? node.minSize ?? 0 : 0,
+		minHeight: parentAxis == "column" ? node.minSize ?? 0 : 0,
+		maxWidth: parentAxis == "row" ? node.maxSize : null,
+		maxHeight: parentAxis == "column" ? node.maxSize : null,
 		gap: node.gap, padding: node.padding, backgroundColor: node.background,
 		borderWidth: node.border?.width, borderColor: node.border?.color,
 		borderRadius: node.radius, overflow: "hidden",
@@ -40,6 +44,7 @@ export function LayoutView(props: {
 	node: Accessor<HaroLayout>;
 	block: (name: string, input: string) => NeonNode;
 	selected?: Accessor<boolean>;
+	parentAxis?: Accessor<"row" | "column" | null>;
 }): NeonNode {
 	const shown = (): boolean =>
 		(props.selected?.() ?? true) && !props.node().hidden;
@@ -48,7 +53,11 @@ export function LayoutView(props: {
 		const view = props.node().view;
 		return view === null ? [] : [view];
 	};
-	return <View style={box(props.node(), shown())}>
+	const childAxis = (): "row" | "column" | null => {
+		const k = props.node().kind;
+		return k == "row" ? "row" : k == "column" ? "column" : null;
+	};
+	return <View style={box(props.node(), shown(), props.parentAxis?.() ?? null)}>
 		<Show when={visited()}>
 			<For each={names()}>{(name: string): NeonNode =>
 				<For each={[props.node().input ?? "{}"]}>{(input: string): NeonNode => props.block(name, input)}</For>}
@@ -57,7 +66,8 @@ export function LayoutView(props: {
 				usesIndex={false}>
 				{(child: Accessor<Child>): NeonNode =>
 					<LayoutView node={child().node} block={props.block}
-						selected={shown() && child().selected} />}
+						selected={shown() && child().selected}
+						parentAxis={childAxis()} />}
 			</ForKeyedBy>
 		</Show>
 	</View>;

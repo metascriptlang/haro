@@ -75,6 +75,7 @@ function rigWith(
 	axis: Axis = Axis.SideBySide,
 	hosts: SidebarHost[] = [],
 	remainderAtLeft: boolean = false,
+	header?: (at: HostPane, stock: () => NeonNode) => NeonNode,
 ): Rig {
 	const created = Workspace.create(divider);
 	if (!created.ok) { throw new Error("divider refused"); }
@@ -118,7 +119,8 @@ function rigWith(
 			_ => { throw new Error(`unexpected frame command ${c.kind.toString()}`); },
 		}
 	};
-	render(element(<PaneFrame haro={h} remainderAtLeft={(): boolean => remainderAtLeft} pane={(at: HostPane): NeonNode => {
+	render(element(<PaneFrame haro={h} remainderAtLeft={(): boolean => remainderAtLeft}
+		header={header} pane={(at: HostPane): NeonNode => {
 		r.built.push(at);
 		return <View style={{ flexGrow: 1 }} />;
 	}} />), vh.host, vh.root);
@@ -350,4 +352,29 @@ test "a thin line without divider cells is grabbed around it and snaps to cell b
 	flush();
 	assert r.log.join("|") == "move 1 3", r.log.join("|");
 	assert laidOut(r.w).lines[0].at == 44;
+}
+
+test "stock PaneHeader renders title when no header callback is given" {
+	const r = rigWith({ cols: 1, rows: 1 }, DEFAULT_FRAME_LOOK, false, Axis.SideBySide,
+		[longPathHost()]);
+	flush();
+	laidOutView(r.vh);
+	assert r.built.length == 2, `expected 2 body calls: ${r.built.length}`;
+	const texts = r.vh.tree.nodes.flatMap((n) =>
+		n !== null ? [r.vh.describe(n).text] : []).filter((t) => t != "");
+	assert texts.some((t: string): boolean => t.includes("Claude Code")),
+		`expected "Claude Code" in text nodes: ${texts.join("|")}`;
+}
+
+test "header callback can delegate to stock PaneHeader" {
+	const r = rigWith({ cols: 1, rows: 1 }, DEFAULT_FRAME_LOOK, false, Axis.SideBySide,
+		[longPathHost()], false,
+		(at: HostPane, stock: () => NeonNode): NeonNode => stock());
+	flush();
+	laidOutView(r.vh);
+	assert r.built.length == 2, `expected 2 body calls: ${r.built.length}`;
+	const texts = r.vh.tree.nodes.flatMap((n) =>
+		n !== null ? [r.vh.describe(n).text] : []).filter((t) => t != "");
+	assert texts.some((t: string): boolean => t.includes("Claude Code")),
+		`expected "Claude Code" via stock() in text nodes: ${texts.join("|")}`;
 }

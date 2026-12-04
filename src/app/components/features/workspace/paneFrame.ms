@@ -23,6 +23,7 @@ export interface PaneFrameProps {
 	pane: (at: HostPane) => NeonNode;
 	remainderAtLeft?: () => boolean;
 	contextMenu?: (at: HostPane, x: number, y: number) => void;
+	header?: (at: HostPane, stock: () => NeonNode) => NeonNode;
 }
 
 interface Drag {
@@ -206,6 +207,7 @@ export function PaneFrame(props: PaneFrameProps): NeonNode {
 	const paneView = (item: Accessor<FramePane>): NeonNode => {
 		const at = untrack((): HostPane => ({ host: h.frame().host, pane: item().id }));
 		const [hovered, setHovered] = createSignal<boolean>(false);
+		const stock = (): NeonNode => <PaneHeader haro={h} at={at} hovered={hovered} />;
 		const box = (): Box => {
 			const f = frame();
 			return paneBox(item().rect, f.cols, f.rows, m.cellWidth(), m.rowHeight(), look().gapPixels);
@@ -237,7 +239,7 @@ export function PaneFrame(props: PaneFrameProps): NeonNode {
 					backgroundColor: h.paneBackground(at) }}
 					onHoverIn={(e: NeonEvent): void => { setHovered(true); }}
 					onHoverOut={(e: NeonEvent): void => { setHovered(false); }}>
-					<PaneHeader haro={h} at={at} hovered={hovered} />
+					{props.header ? props.header(at, stock) : stock()}
 					<View style={{ position: "absolute", left: 0, right: 0, bottom: 0,
 						height: LINE_PIXELS, backgroundColor: CHROME_BORDER }} />
 				</Pressable>

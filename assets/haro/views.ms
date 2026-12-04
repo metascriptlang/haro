@@ -3,6 +3,7 @@ import { HaroSurface } from "./surface";
 import { HaroLayout } from "../../src/surface/viewLayout";
 
 export { HaroLayout, LayoutBorder } from "../../src/surface/viewLayout";
+export { TerminalMenuProps } from "../../src/surface/frame";
 export { NeonNode } from "neon/src/render/hostTypes";
 export { View, Text, Pressable } from "neon/src/components/primitives";
 export { Show, For } from "neon/src/macros/ui/flow";

@@ -13,7 +13,8 @@ import { Notice } from "./components/features/notice/notice";
 import { PasteDialog } from "./components/features/paste/pasteDialog";
 import { cancelDialog, confirmDialog } from "./components/features/terminal/paneEvents";
 import { TerminalPane } from "./components/features/terminal/terminalPane";
-import { PaneMenu } from "./components/features/workspace/paneMenu";
+import { PaneMenu, PaneMenuTarget } from "./components/features/workspace/paneMenu";
+import { TerminalMenuProps } from "../surface/frame";
 import { PaneFrame, paneHeaderHeight } from "./components/features/workspace/paneFrame";
 import { paneHeaderAdapter } from "./components/features/workspace/paneHeaderSlot";
 import { Brand, PANE_MARGIN, StatusBar, TabBar, TopBar, paneRightMargin } from "./components/features/workspace/chrome";
@@ -108,6 +109,18 @@ export function App(v: WorkspaceView, views: UserViews | null = null): NeonNode 
 	const openMenu = (at: HostPane, x: number, y: number): void => {
 		v.setPaneMenu({ at: at, x: x, y: y, active: h.frame().layout.focused });
 	};
+	createEffect(
+		(): boolean => v.paneMenu() !== null,
+		(open: boolean, was: boolean | null): Cleanup | null => {
+			if (!open && was === true) { v.giveKeyboardToPane(); }
+			return null;
+		},
+	);
+	const customMenu = (target: PaneMenuTarget, stock: () => NeonNode): NeonNode => {
+		const input: TerminalMenuProps = { at: target.at, active: target.active };
+		return <Overridable views={views} name="terminalMenu" input={JSON.stringify(input)}
+			box={{ flexDirection: "column" }} fallback={stock} />;
+	};
 	const drag: SidebarDrag = { held: false, from: 0, width: 0 };
 	const rightSidebar = (): boolean => v.sidebarShown() && !v.chrome().sidebarLeft;
 	const terminals = (): NeonNode => <View style={{ flexGrow: 1, flexShrink: 1,
@@ -188,6 +201,7 @@ export function App(v: WorkspaceView, views: UserViews | null = null): NeonNode 
 				}}
 			</PopupStack>
 			<PaneMenu haro={h} menu={v.paneMenu} dismiss={(): void => { v.dismissPaneMenu(); }}
+				custom={views?.names().includes("terminalMenu") ? customMenu : null}
 				swap={(at, active): void => { v.swapPane(at, active); }} />
 			<AgentFinder haro={v.surface()} />
 			<HostDialog haro={v.surface()} />

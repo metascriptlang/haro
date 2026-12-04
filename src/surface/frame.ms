@@ -1,5 +1,10 @@
 import { Axis, CellRect, DividerCells, PaneId, along } from "../workspace/tree";
-import { HostId } from "../workspace/hosted";
+import { HostId, HostPane } from "../workspace/hosted";
+
+export struct TerminalMenuProps {
+	at: HostPane;
+	active: PaneId;
+}
 
 export enum DividerStyle {
 	Cell,

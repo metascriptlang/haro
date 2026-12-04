@@ -697,6 +697,121 @@ function viewText(node: DevNode, text: string): DevNode | null {
 	return null;
 }
 
+test "a guest terminal menu targets the clicked pane and leaves the stock menu available" {
+	registerChromeFont();
+	const path = freshPath();
+	const fake = fakeWithTwoPanes(path);
+	const link = await linked(path);
+	const got = await attach(link, vtBuild(), 80, 24, 5000);
+	assert got.ok;
+	if (!got.ok) { return; }
+	const host = hostOf(new Notes());
+	host.fontFamily = CHROME_FONT_FAMILY;
+	const v = WorkspaceView.open(host, defaults(), "", null, null, null, link, got.value);
+	const file = join(path.slice(0, path.lastIndexOf("/")), "views.ms");
+	const views = new UserViews({
+		file, api: `${cwd()}/assets/haro`, neon: realpath(`${cwd()}/../neon`),
+		metascript: `${homeDir()}/.metascript`,
+	});
+	let area: WindowArea | null = null;
+	let dispose: () => void = (): void => {};
+	try {
+		assert writeFile(file, `import { HaroViews, NeonNode, NeonEvent, Text, Pressable, ViewProps, TerminalMenuProps } from "haro/views";
+import { AppCommandKind } from "haro/surface";
+function Menu(props: ViewProps): NeonNode {
+	const decoded = JSON.parse<TerminalMenuProps>(props.input ?? "{}");
+	if (!decoded.ok) { throw new Error(decoded.error); }
+	const target = decoded.value;
+	return <Pressable style={{height: 32}} onPress={(e: NeonEvent): void => {
+		props.haro.run({ kind: AppCommandKind.DismissPaneMenu });
+		props.haro.run({ kind: AppCommandKind.SwapPanes, pane: target.at, target: target.active });
+	}}><Text>{\`Swap pane \${target.at.pane as int32} with \${target.active as int32}\`}</Text></Pressable>;
+}
+export const views: HaroViews = { terminalMenu: Menu };
+`).ok;
+		const errors: string[] = [];
+		views.onError = (message: string): void => { errors.push(message); };
+		const loaded = views.reload();
+		assert loaded.ok, loaded.ok ? "" : loaded.error;
+		const window = windowHost({
+			name: "menu-test", font: DEFAULT_FONT, family: CHROME_FONT_FAMILY,
+			pixelWidth: (): int32 => 900, pixelHeight: (): int32 => 600,
+			requestFrame: (): void => {}, dirty: (): void => {},
+			setImeRect: (x: int32, y: int32, w: int32, h: int32): void => {},
+			setCursor: null, opened: (a: WindowArea): void => { area = a; },
+			released: (a: WindowArea): void => {},
+		});
+		dispose = render((h, parent, before): void => App(v, views)(h, parent, before),
+			window, windowNode("window"));
+		const mounted = area as WindowArea | null;
+		assert mounted !== null;
+		if (mounted === null) { return; }
+		const vh = mounted.vh;
+		const layout = (): void => {
+			flush();
+			vh.layout(900.0, 600.0);
+			flush();
+			vh.layout(900.0, 600.0);
+		};
+		const clicked: HostPane = { host: v.primary().id, pane: 1 as PaneId };
+		assert await until((): boolean => {
+			layout();
+			return focusedIs(v, 2) && v.paneAt(clicked)?.model.grid !== null;
+		});
+		const grid = v.paneAt(clicked)!.model.grid!;
+		const open = (): void => {
+			const rect = grid.getBoundingClientRect();
+			assert rect.width > 0 && rect.height > 0;
+			const x = (rect.x + rect.width / 2) as float32;
+			const y = (rect.y + rect.height / 2) as float32;
+			vh.pointerDown(x, y, 2);
+			vh.pointerUp(x, y, 2);
+			layout();
+			const target = v.paneMenu();
+			assert target !== null && target.at.host == clicked.host &&
+				target.at.pane == clicked.pane && focusedIs(v, 2);
+		};
+		open();
+		const label = "Swap pane 1 with 2";
+		assert viewText(vh.snapshot(), label) !== null, errors.join("\n");
+		assert viewText(vh.snapshot(), "Split right") === null;
+		const escape = neonEvent("keydown");
+		escape.code = "Escape";
+		vh.keyDown(escape);
+		layout();
+		assert v.paneMenu() === null;
+		open();
+		const item = viewText(vh.snapshot(), label);
+		assert item !== null;
+		if (item === null) { return; }
+		const x = item.x + item.w / 2;
+		const y = item.y + item.h / 2;
+		vh.pointerDown(x, y, 1);
+		vh.pointerUp(x, y, 1);
+		layout();
+		assert v.paneMenu() === null, errors.join("\n");
+		assert await until((): boolean => treeIds(v) == "2,1");
+		assert v.paneAt(clicked)!.model.grid === grid;
+		open();
+		assert writeFile(file, `import { HaroViews } from "haro/views";
+export const views: HaroViews = {};
+`).ok;
+		const removed = views.reload();
+		assert removed.ok, removed.ok ? "" : removed.error;
+		layout();
+		assert viewText(vh.snapshot(), label) === null;
+		assert viewText(vh.snapshot(), "Split right") !== null;
+		assert v.paneAt(clicked)!.model.grid === grid;
+		assert errors.length == 0, errors.join("\n");
+	} finally {
+		dispose();
+		views.close();
+		await v.detachPanes();
+		fake.close();
+		cleanUp(path);
+	}
+}
+
 test "guest popup Escape stays above terminal input across redraw and stock dialogs" {
 	registerChromeFont();
 	const path = freshPath();

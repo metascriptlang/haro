@@ -1586,6 +1586,7 @@ export function run(this v: WorkspaceView, c: AppCommand): void {
 			if (id !== null) { v.askClosePane(id); }
 		},
 		AppCommandKind.FocusPane => { v.focusPane(c.pane); },
+		AppCommandKind.DismissPaneMenu => { v.setPaneMenu(null); },
 		AppCommandKind.FocusDirection => {
 			v.send({ kind: CommandKind.FocusDirection, direction: c.direction, from: null });
 		},

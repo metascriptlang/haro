@@ -1,4 +1,4 @@
-import { Accessor, createSignal } from "../../../../../../neon/src/core/signal";
+import { Accessor, createSignal, untrack } from "../../../../../../neon/src/core/signal";
 import { onSettled } from "../../../../../../neon/src/core/effect";
 import { Cleanup } from "../../../../../../neon/src/core/types";
 import { For, Show } from "../../../../../../neon/src/macros/ui/flow";
@@ -14,24 +14,30 @@ import {
 
 export struct PaneMenuTarget { at: HostPane; active: PaneId; x: number; y: number }
 
+type MenuContent = (target: PaneMenuTarget, stock: () => NeonNode) => NeonNode;
+
 struct MenuItem { label: string; icon: string; key: string; run: () => void }
 
 export function PaneMenu(props: {
 	haro: HaroSurface; menu: Accessor<PaneMenuTarget | null>; dismiss: () => void;
 	swap: (at: HostPane, active: PaneId) => void;
+	custom?: Accessor<MenuContent | null>;
 }): NeonNode {
 	const targets = (): PaneMenuTarget[] => {
 		const t = props.menu();
 		return t === null ? [] : [t];
 	};
 	return <For each={targets()} keyed={(t: PaneMenuTarget): string => `${t.at.host as int32}:${t.at.pane as int32}`}>
-		{(t: Accessor<PaneMenuTarget>): NeonNode => <OpenMenu haro={props.haro} target={t()} dismiss={props.dismiss} swap={props.swap} />}
+		{(t: Accessor<PaneMenuTarget>): NeonNode => <OpenMenu haro={props.haro}
+			target={t()} dismiss={props.dismiss} swap={props.swap}
+			custom={props.custom?.() ?? null} />}
 	</For>;
 }
 
 function OpenMenu(props: {
 	haro: HaroSurface; target: PaneMenuTarget; dismiss: () => void;
 	swap: (at: HostPane, active: PaneId) => void;
+	custom: Accessor<MenuContent | null>;
 }): NeonNode {
 	const h = props.haro;
 	const t = props.target;
@@ -58,12 +64,15 @@ function OpenMenu(props: {
 	const [selected, select] = createSignal<int32>(0);
 	const [width, setWidth] = createSignal<number>(0);
 	const [height, setHeight] = createSignal<number>(0);
+	const [panelHeight, setPanelHeight] = createSignal<number>(0);
+	const custom = props.custom;
 	const key = (e: NeonEvent): void => {
+		e.stopPropagation();
+		if (e.code == "Escape") { if (!e.repeat) { props.dismiss(); } return; }
+		if (custom() !== null) { return; }
 		const rows = items();
 		const n = rows.length as int32;
-		e.stopPropagation();
-		if (e.code == "Escape") { props.dismiss(); }
-		else if (e.code == "ArrowDown") { select((selected() + 1) % n); }
+		if (e.code == "ArrowDown") { select((selected() + 1) % n); }
 		else if (e.code == "ArrowUp") { select((selected() + n - 1) % n); }
 		else if (e.code == "Enter") { choose(rows[e.ctrlKey ? 2 : Math.min(selected(), n - 1) as int32]); }
 	};
@@ -82,14 +91,26 @@ function OpenMenu(props: {
 			<View style={{ flexGrow: 1 }}><ChromeText text={item().label} color={CHROME_STRONG} /></View>
 			<Show when={item().key != ""}><ChromeCaption text={item().key} color={CHROME_MUTED} /></Show>
 		</Pressable>;
+	const stock = (): NeonNode =>
+		<For each={items()} keyed={(i: MenuItem): string => i.label}>{row}</For>;
+	const customContent = (): NeonNode => {
+		const render = untrack((): MenuContent | null => custom());
+		return render === null ? stock() : render(t, stock);
+	};
 	return <View style={StyleSheet.absoluteFill}
+		onPointerUp={(e: NeonEvent): void => { e.stopPropagation(); }}
 		onLayout={(e: NeonEvent): void => { setWidth(e.width); setHeight(e.height); }}>
 		<Pressable style={StyleSheet.absoluteFill} onPress={props.dismiss} />
 		<View focusable ref={(v: ViewHandle): void => { handle = v; }} onKeyDown={key}
-			style={{ position: "absolute", width: 228, maxWidth: "100%", padding: 4, borderWidth: 1, borderRadius: 7,
-				left: Math.max(0, Math.min(t.x, width() - 228)), top: Math.max(0, Math.min(t.y, height() - items().length * 29 - 10)),
-				borderColor: CHROME_BORDER, backgroundColor: CHROME_PANEL }}>
-			<For each={items()} keyed={(i: MenuItem): string => i.label}>{row}</For>
+			style={{ position: "absolute", width: 228, maxWidth: "100%", padding: 4,
+				borderWidth: 1, borderRadius: 7,
+				left: Math.max(0, Math.min(t.x, width() - 228)),
+				top: Math.max(0, Math.min(t.y, height() - panelHeight())),
+				borderColor: CHROME_BORDER, backgroundColor: CHROME_PANEL }}
+			onLayout={(e: NeonEvent): void => { setPanelHeight(e.height); }}>
+			<Show when={custom() !== null} fallback={stock()}>
+				{customContent()}
+			</Show>
 		</View>
 	</View>;
 }

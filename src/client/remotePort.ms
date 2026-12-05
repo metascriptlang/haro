@@ -66,5 +66,9 @@ export function remotePortOf(shell: Shell, send: (bytes: Vec<uint8>) => void): I
 			local.pasted(clipboard);
 			flush();
 		},
+		dropped: (paths: string[]): void => {
+			local.dropped(paths);
+			flush();
+		},
 	};
 }

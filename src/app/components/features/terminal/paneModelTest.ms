@@ -31,7 +31,7 @@ import { commandOf } from "../../../../command/command";
 import { HookPane, KeyAnswer, UNHANDLED } from "../../../../config/hooks";
 import { KeyEvent, NO_MODS, modSet } from "../../../../keys/keys";
 import { OPEN_MOD } from "../../../../input/pointer";
-import { cancelDialog, committed, confirmDialog, keyReleased } from "./paneEvents";
+import { cancelDialog, committed, confirmDialog, droppedFiles, keyReleased } from "./paneEvents";
 import { Io, Where, open, port } from "../../../../controller/io";
 import { Term, TermError } from "../../../../controller/term";
 import { View, fitRows, hexOf, open, text } from "../../../frame";
@@ -917,5 +917,21 @@ test "a closed pane clears its timers and arms none again, and its cursor stops 
 		assert m.stats.tally.refreshes == 1;
 		m.fitGrid(10, 5, 8, 16);
 		assert m.sizeTimer === null;
+	}).ok;
+}
+
+test "files dropped on a pane are typed into its terminal as their quoted paths, and an empty drop types nothing" {
+	assert onTerm("ready", (t: Term, sink: Sink): void => {
+		const m = paneOf(t, noCalls());
+		m.droppedFiles(neonEvent("drop"));
+		assert sink.sent == "", sink.sent;
+		const e = neonEvent("drop");
+		e.files = ["/tmp/a.txt", "/tmp/My File.png"];
+		m.droppedFiles(e);
+		when (windows) {
+			assert sink.sent == "/tmp/a.txt \"/tmp/My File.png\"", sink.sent;
+		} else {
+			assert sink.sent == "/tmp/a.txt '/tmp/My File.png'", sink.sent;
+		}
 	}).ok;
 }

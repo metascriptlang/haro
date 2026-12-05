@@ -127,6 +127,12 @@ export function wheeled(this m: PaneModel, e: NeonEvent): void {
 	m.scheduleRefresh();
 }
 
+export function droppedFiles(this m: PaneModel, e: NeonEvent): void {
+	if (e.files.length == 0) { return; }
+	m.io.dropped(e.files);
+	m.scheduleRefresh();
+}
+
 export function confirmDialog(this m: PaneModel): void {
 	m.io.confirmDialog();
 	m.refresh();

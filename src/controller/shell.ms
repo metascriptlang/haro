@@ -47,6 +47,7 @@ import {
 	move,
 	open,
 	pasted,
+	dropped,
 	press,
 	release,
 	relight,
@@ -180,6 +181,7 @@ export actor Shell {
 	confirmDialog(): void { this.io?.confirmDialog(); }
 	cancelDialog(): void { this.io?.cancelDialog(); }
 	pasted(clipboard: string): void { this.io?.pasted(clipboard); }
+	dropped(paths: string[]): void { this.io?.dropped(paths); }
 	decorate(d: Decoration): void { this.io?.decorate(d); }
 	undecorate(id: int32): void { this.io?.undecorate(id); }
 	annotate(a: Annotation): void { this.io?.annotate(a); }
@@ -404,6 +406,11 @@ export function portOf(shell: Shell): IoPort {
 		confirmDialog: (): void => { shell.confirmDialog(); },
 		cancelDialog: (): void => { shell.cancelDialog(); },
 		pasted: (clipboard: string): void => { shell.pasted(clipboard); },
+		dropped: (paths: string[]): void => {
+			const sent: string[] = [];
+			for (const path of paths) { sent.push(path); }
+			shell.dropped(move sent);
+		},
 		decorate: (d: Decoration): void => { shell.decorate(d); },
 		undecorate: (id: int32): void => { shell.undecorate(id); },
 		annotate: (a: Annotation): void => { shell.annotate(a); },

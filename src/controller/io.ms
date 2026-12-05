@@ -196,6 +196,7 @@ export interface IoPort {
 	confirmDialog: () => void;
 	cancelDialog: () => void;
 	pasted: (clipboard: string) => void;
+	dropped: (paths: string[]) => void;
 	decorate: (d: Decoration) => void;
 	undecorate: (id: int32) => void;
 	annotate: (a: Annotation) => void;
@@ -539,6 +540,7 @@ export function port(this io: Io): IoPort {
 		confirmDialog: (): void => { io.confirmDialog(); },
 		cancelDialog: (): void => { io.cancelDialog(); },
 		pasted: (clipboard: string): void => { io.pasted(clipboard); },
+		dropped: (paths: string[]): void => { io.dropped(paths); },
 		decorate: (d: Decoration): void => { io.decorate(d); },
 		undecorate: (id: int32): void => { io.undecorate(id); },
 		annotate: (a: Annotation): void => { io.annotate(a); },

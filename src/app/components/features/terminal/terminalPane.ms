@@ -11,6 +11,7 @@ import { PaneModel, laidOut } from "./paneModel";
 import {
 	committed,
 	dragged,
+	droppedFiles,
 	focusChanged,
 	keyed,
 	keyReleased,
@@ -69,7 +70,8 @@ export function TerminalPane(props: {
 		onPointerUp={(e: NeonEvent): void => { if (e.button != 2) { m.released(e); } }}
 		onFocus={(e: NeonEvent): void => { m.focusChanged(true); }}
 		onBlur={(e: NeonEvent): void => { m.focusChanged(false); }}
-		onWheel={(e: NeonEvent): void => { m.wheeled(e); }}>
+		onWheel={(e: NeonEvent): void => { m.wheeled(e); }}
+		onDrop={(e: NeonEvent): void => { m.droppedFiles(e); }}>
 		<View
 			style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}
 			onLayout={(e: NeonEvent): void => { m.laidOut(e); }}>

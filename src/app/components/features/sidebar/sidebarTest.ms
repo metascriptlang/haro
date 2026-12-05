@@ -502,7 +502,7 @@ test "dragging the sidebar edge resizes it in whole cells, into the rail and bac
 	} finally { dispose(); }
 }
 
-test "a session avatar matches the agent icon in both sidebar widths" {
+test "a session avatar sits smaller than the agent icon, with tight corners, in both sidebar widths" {
 	const r = rig();
 	try {
 		r.setHosts([withAgent(host(7, "first"), ProgramState.Idle, "Claude Code")]);
@@ -516,10 +516,12 @@ test "a session avatar matches the agent icon in both sidebar widths" {
 			let badges: int32 = 0;
 			const walk = (n: MockNode): void => {
 				const style = n.style;
-				if (style?.width == icon?.width && style?.height == icon?.height &&
-					style?.backgroundColor != null && mockToString(n).includes(">S<")) {
-					if (style?.borderRadius != 4) {
-						throw new Error("expected a 4 pt session avatar radius");
+				const side = style?.width;
+				if (typeof side === "number" && style?.backgroundColor != null && style?.height == side &&
+					mockToString(n).includes(">S<")) {
+					const radius = style?.borderRadius;
+					if (side >= 16 || typeof radius !== "number" || radius > side / 5) {
+						throw new Error(`expected a session avatar under the 16 pt icon with tight corners, got ${side} pt radius ${style?.borderRadius}`);
 					}
 					badges += 1;
 				}

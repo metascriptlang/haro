@@ -47,7 +47,9 @@ export struct SidebarRow {
 const AVATAR_COLORS: string[] = [
 	"#3b82f6", "#f97316", "#22a06b", "#8b5cf6", "#ec4899", "#eab308",
 ];
-const AVATAR_FONT_SIZE: float32 = (CHROME_ICON_SIZE * 11 / 18) as float32;
+export const AVATAR_SIZE: float64 = 13;
+const AVATAR_RADIUS: float64 = 2.5;
+export const AVATAR_FONT_SIZE: float32 = (AVATAR_SIZE * 11 / 18) as float32;
 const ROW_HEIGHT: float64 = 24;
 const AGENT_ROW_HEIGHT: float64 = 30;
 export const SIDEBAR_PADDING: float64 = 6;
@@ -356,12 +358,12 @@ export function Sidebar(props: { haro: HaroSurface }): NeonNode {
 			</View>
 		</View>;
 	const avatar = (item: Accessor<SidebarRow>): NeonNode =>
-		<View style={{ width: CHROME_ICON_SIZE, height: CHROME_ICON_SIZE,
-			borderRadius: 4, alignItems: "center", justifyContent: "center",
+		<View style={{ width: AVATAR_SIZE, height: AVATAR_SIZE,
+			borderRadius: AVATAR_RADIUS, alignItems: "center", justifyContent: "center",
 			backgroundColor: item().role == RowRole.Dim
 				? CHROME_BORDER : avatarColor(item().host, item().id) }}>
 			<ChromeAvatarLetter text={avatarInitial(item().text)}
-				size={AVATAR_FONT_SIZE} box={CHROME_ICON_SIZE} />
+				size={AVATAR_FONT_SIZE} box={AVATAR_SIZE} />
 		</View>;
 	const sessionRow = (item: Accessor<SidebarRow>): NeonNode =>
 		<View style={{

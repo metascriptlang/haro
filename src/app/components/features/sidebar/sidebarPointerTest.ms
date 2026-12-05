@@ -21,7 +21,7 @@ import {
 } from "../../../../surface/surface";
 import { mockSurface } from "../../../surfaceTestSupport";
 import { registerChromeFont } from "../../ui/chromeText";
-import { Sidebar } from "./sidebar";
+import { AVATAR_FONT_SIZE, AVATAR_SIZE, Sidebar } from "./sidebar";
 
 function tab(id: int32, active: boolean): SidebarTab {
 	return {
@@ -111,7 +111,7 @@ test "larger sidebar labels still truncate and fit at the rail threshold" {
 		assert textNode(compact, session) === null && textNode(compact, agent) === null;
 		const initial = visibleLabel(vh, "S");
 		const box = vh.describe(initial);
-		assert Math.abs((initial.style?.fontSize ?? 0) - 9.78) < 0.01;
+		assert Math.abs((initial.style?.fontSize ?? 0) - AVATAR_FONT_SIZE) < 0.01;
 		assert box.x >= 0 && box.x < 52;
 	} finally { dispose(); }
 }
@@ -135,9 +135,9 @@ function assertAvatarInkCentred(vh: VoidHost, initial: string, scale: float32): 
 	const y = Math.floor(label.y * scale) + glyph.y + glyph.h / 2;
 	const dx = x - (badge.x + badge.w / 2) * scale;
 	const dy = y - (badge.y + badge.h / 2) * scale;
-	if (badge.w != 16 || badge.h != 16 ||
-		Math.abs((node.style?.fontSize ?? 0) - 9.78) >= 0.01) {
-		throw new Error(`${initial}: expected 9.78 pt type in a 16 pt avatar`);
+	if (badge.w != AVATAR_SIZE || badge.h != AVATAR_SIZE ||
+		Math.abs((node.style?.fontSize ?? 0) - AVATAR_FONT_SIZE) >= 0.01) {
+		throw new Error(`${initial}: expected ${AVATAR_FONT_SIZE} pt type in a ${AVATAR_SIZE} pt avatar`);
 	}
 	if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
 		throw new Error(`${initial} at ${scale}x: ink off centre by (${dx}, ${dy}) device pixels`);

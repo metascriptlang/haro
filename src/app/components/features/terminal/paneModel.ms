@@ -558,8 +558,16 @@ function menuClicked(this m: PaneModel, id: string): void {
 		Action.ResetFontSize |
 		Action.OpenConfig |
 		Action.ReloadConfig => { m.hosted(action); },
-		_ => { m.io.act(action); },
+		_ => {
+			m.perform(action);
+			return;
+		},
 	}
+	m.refresh();
+}
+
+export function perform(this m: PaneModel, action: Action): void {
+	m.io.act(action);
 	m.refresh();
 }
 

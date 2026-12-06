@@ -515,7 +515,7 @@ test "ctrl h and l move between side-by-side panes, and at the window's edge rea
 	cleanUp(path);
 }
 
-test "a view reads each pane's scroll, at the end of its history with nothing selected" {
+test "a view reads each pane's scroll and the selection a pane action makes in the focused pane" {
 	const path = freshPath();
 	const fake = fakeWithTwoPanes(path);
 	const notes = new Notes();
@@ -531,6 +531,11 @@ test "a view reads each pane's scroll, at the end of its history with nothing se
 	const scroll = scrollOf();
 	assert scroll !== null && scroll.fromBottom == 0 && scroll.len > 0 && scroll.total >= scroll.len;
 	assert v.sidebarHosts()[0].tabs[0].panes[0].selection === null;
+	v.run({ kind: AppCommandKind.PaneAction, pane: null, action: Action.SelectAll });
+	const selectedIn = (): int32 => v.sidebarHosts()[0].tabs[0].panes.filter((p): boolean => p.selection !== null).length as int32;
+	assert await until((): boolean => selectedIn() == 1), `${selectedIn()} panes selected`;
+	v.run({ kind: AppCommandKind.PaneAction, pane: { host: 0 as HostId, pane: 99 as PaneId }, action: Action.SelectAll });
+	assert notes.lines.some((l): boolean => l.includes("SelectAll: no pane 99")), notes.lines.join("|");
 	assert notes.fatal == "";
 	await v.detachPanes();
 	fake.close();

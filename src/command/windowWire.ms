@@ -1,4 +1,4 @@
-import { AppCommand, AppCommandKind } from "./command";
+import { AppCommand, AppCommandKind, paneCommandOf } from "./command";
 import { SidebarHost, ViewTheme } from "../surface/sidebar";
 import { FrameView } from "../surface/frame";
 import { HostDialogView } from "../surface/dialog";
@@ -171,6 +171,15 @@ export function readWindowRequest(text: string): Result<WindowRequest, string> {
 		},
 		AppCommandKind.GotoTab => {
 			if (c.index < 0) { return Result.err("invalid tab index"); }
+		},
+		AppCommandKind.PaneAction => {
+			if (c.pane !== null && ((c.pane.host as int32) < 0 ||
+				(c.pane.pane as int32) < 1)) {
+				return Result.err("invalid host or pane identifier");
+			}
+			if (paneCommandOf(c.action) === null) {
+				return Result.err(`${c.action.toString()} is not a pane action`);
+			}
 		},
 		_ => {},
 	}

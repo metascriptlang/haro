@@ -2,7 +2,7 @@ import { actionNamed, actionNames } from "../input/bindings";
 import { HostId } from "../workspace/hosted";
 import { Axis, PaneId, SessionId, TabId } from "../workspace/tree";
 import { Direction } from "../workspace/workspace";
-import { AppCommand, AppCommandKind, FontChange, commandOf } from "./command";
+import { AppCommand, AppCommandKind, FontChange, commandOf, paneCommandOf } from "./command";
 import { commandHelp, parseDo } from "./cli";
 
 function parsed(args: string[]): AppCommand {
@@ -11,12 +11,12 @@ function parsed(args: string[]): AppCommand {
 	return result.value;
 }
 
-test "parseDo accepts exactly the named actions that map to app commands" {
+test "parseDo accepts exactly the named actions that map to window or pane commands" {
 	for (const name of actionNames().split(", ")) {
 		const action = actionNamed(name);
 		assert action !== null;
 		if (action === null) { continue; }
-		const expected = commandOf(action);
+		const expected = commandOf(action) ?? paneCommandOf(action);
 		const result = parseDo([name]);
 		if (expected === null) { assert !result.ok, name; }
 		else {
@@ -214,7 +214,7 @@ test "parseDo move_divider keeps both axes and signed int32 amounts" {
 test "parseDo refuses empty unknown and non window names" {
 	const cases: string[][] = [
 		[], [""], ["unknown"], ["NewTab"], ["new-tab"], [" new_tab"],
-		["send_text"], ["copy"],
+		["send_text"],
 		["confirm_close"], ["submit_host", "label", "address"],
 	];
 	for (const args of cases) {
@@ -346,7 +346,7 @@ test "commandHelp lists only parseable forms and describes numeric domains" {
 	assert help.includes("targets remain unspecified.");
 	for (const name of actionNames().split(", ")) {
 		const action = actionNamed(name);
-		if (action !== null && commandOf(action) === null) {
+		if (action !== null && commandOf(action) === null && paneCommandOf(action) === null) {
 			assert !help.includes(`  ${name}\n`), name;
 		}
 	}
@@ -372,4 +372,12 @@ test "commandHelp lists only parseable forms and describes numeric domains" {
 		assert parseDo(args).ok, line;
 		if (line.includes("[")) { assert parseDo([words[0]]).ok; }
 	}
+}
+
+test "a pane action runs on the focused pane and is listed with the window commands" {
+	const scroll = parsed(["scroll_page_up"]);
+	assert scroll.kind == AppCommandKind.PaneAction && scroll.pane === null && scroll.action.toString() == "PageUp";
+	assert parsed(["copy"]).kind == AppCommandKind.PaneAction;
+	assert commandHelp().includes("  select_all\n") && commandHelp().includes("  scroll_to_bottom\n");
+	assert !commandHelp().includes("  send_text\n");
 }

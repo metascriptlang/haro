@@ -1,7 +1,7 @@
 import { actionNamed, actionNames } from "../input/bindings";
 import { HostId } from "../workspace/hosted";
 import { Axis, PaneId, SessionId, TabId } from "../workspace/tree";
-import { AppCommand, AppCommandKind, CommandEntry, commandOf } from "./command";
+import { AppCommand, AppCommandKind, CommandEntry, commandOf, paneCommandOf } from "./command";
 
 enum Parameter {
 	Host,
@@ -109,7 +109,7 @@ function namedCommand(name: string): AppCommand | null {
 		return { kind: AppCommandKind.NewSession, host: null, name: null };
 	}
 	const action = actionNamed(name);
-	return action === null ? null : commandOf(action);
+	return action === null ? null : (commandOf(action) ?? paneCommandOf(action));
 }
 
 function decimal(token: string, parameter: Parameter): Result<int32, string> {

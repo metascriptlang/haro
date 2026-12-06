@@ -1,6 +1,7 @@
 import { Axis, PaneId, SessionId, TabId } from "../workspace/tree";
 import { HostId } from "../workspace/hosted";
 import { AppCommand, AppCommandKind } from "./command";
+import { Action } from "../input/bindings";
 import {
 	MAX_WINDOW_PACKET_BYTES, WindowPacket, WindowReply, WindowReplyKind,
 	WindowRequest, WindowRequestKind, readWindowReply, readWindowRequest,
@@ -54,6 +55,8 @@ test "the window wire preserves real nullable distinct and nested commands" {
 		{ kind: AppCommandKind.ReloadConfig },
 		{ kind: AppCommandKind.CloseWindow },
 		{ kind: AppCommandKind.SubmitHost, label: "café", address: "a\nb" },
+		{ kind: AppCommandKind.PaneAction, pane: null, action: Action.PageUp },
+		{ kind: AppCommandKind.PaneAction, pane: { host: 3 as HostId, pane: 2 as PaneId }, action: Action.Copy },
 	];
 	for (const command of commands) {
 		const request: WindowRequest = { kind: WindowRequestKind.Run, command };
@@ -179,4 +182,15 @@ test "acceptance and error replies use the ordinary tagged JSON codec" {
 		assert got.ok, got.ok ? "" : got.error;
 		assert JSON.stringify(got.value) == text;
 	}
+}
+
+test "a pane action request names a pane action and a real pane" {
+	const run = (pane: int32, action: Action): boolean => readWindowRequest(JSON.stringify({
+		kind: WindowRequestKind.Run,
+		command: { kind: AppCommandKind.PaneAction, pane: { host: 0 as HostId, pane: pane as PaneId }, action: action },
+	} as WindowRequest)).ok;
+	assert run(1, Action.SelectAll);
+	assert !run(0, Action.SelectAll);
+	assert !run(1, Action.CloseWindow);
+	assert !run(1, Action.SplitRight);
 }

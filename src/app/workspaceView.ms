@@ -97,6 +97,7 @@ import {
 	ShellHook,
 	Timing,
 	notify,
+	perform,
 	placeCursor,
 } from "./components/features/terminal/paneModel";
 import {
@@ -1708,6 +1709,15 @@ export function run(this v: WorkspaceView, c: AppCommand): void {
 			v.focusPane(c.pane);
 		},
 		AppCommandKind.DismissAgentFinder => { v.agentFinderShut(); },
+		AppCommandKind.PaneAction => {
+			const at = c.pane ?? v.focusedAt();
+			const p = at === null ? null : v.paneAt(at);
+			if (p === null) {
+				v.host.report.note(`${c.action.toString()}: no pane ${at === null ? "has the focus" : `${at.pane as int32} on host ${at.host as int32}`}`);
+				return;
+			}
+			p.model.perform(c.action);
+		},
 		AppCommandKind.DismissNotice => {
 			const p = v.paneAt(c.pane);
 			if (p !== null) { p.model.notice.dismissNotice(); }

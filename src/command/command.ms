@@ -55,6 +55,7 @@ export enum AppCommandKind {
 	FindAgent,
 	FilterAgents,
 	StepAgent,
+	PaneAction,
 	ChooseAgent,
 	DismissAgentFinder,
 }
@@ -107,12 +108,23 @@ export struct AppCommand = match (kind: AppCommandKind) {
 	AppCommandKind.StepAgent => { by: int32 },
 	AppCommandKind.ChooseAgent => { pane: HostPane },
 	AppCommandKind.DismissAgentFinder => {},
+	AppCommandKind.PaneAction => { pane: HostPane | null, action: Action },
 };
 
 export struct CommandEntry {
 	name: string;
 	args: string[];
 	optional: boolean;
+}
+
+export function paneCommandOf(action: Action): AppCommand | null {
+	return match (action) {
+		Action.Copy | Action.Paste | Action.SelectAll | Action.ClearScrollback |
+		Action.LineUp | Action.LineDown | Action.PageUp | Action.PageDown |
+		Action.Top | Action.Bottom | Action.PromptUp | Action.PromptDown =>
+			({ kind: AppCommandKind.PaneAction, pane: null, action: action }),
+		_ => null,
+	};
 }
 
 export function commandOf(action: Action): AppCommand | null {

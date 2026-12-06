@@ -1,48 +1,23 @@
 import { Accessor, createSignal } from "../../../../../../neon/src/core/signal";
-import { createMemo } from "../../../../../../neon/src/core/memo";
-import { onCleanup } from "../../../../../../neon/src/core/cleanup";
 import { ForKeyedBy, Show } from "../../../../../../neon/src/macros/ui/flow";
 import { NeonNode } from "../../../../../../neon/src/render/node";
 import { NeonEvent } from "../../../../../../neon/src/render/event";
 import { View, ScrollView } from "../../../../../../neon/src/components/primitives";
 import {
-	AgentIcon, AgentStatus, AppCommandKind, CHROME_ICON_SIZE, CHROME_SMALL_ICON_SIZE,
+	AgentIcon, AgentStatus, AppCommandKind, CHROME_SMALL_ICON_SIZE,
 	ChromeAvatarLetter, ChromeCaption, ChromeIcon,
-	ChromeSmallIcon, ChromeText, ChromeTitle, CHROME_ALERT,
-	CHROME_BORDER, CHROME_LIVE, CHROME_SELECTED, CHROME_FOREGROUND, CHROME_MUTED,
+	ChromeSmallIcon, ChromeTitle,
+	CHROME_BORDER, CHROME_LIVE, CHROME_SELECTED, CHROME_MUTED,
 	CHROME_STRONG, HaroSurface, HostId, ICON_BRANCH, ICON_CHEVRON_DOWN,
 	ICON_CHEVRON_RIGHT, ICON_MONITOR, ICON_PLUS, ICON_SERVER, PaneId, ProgramNeed, ProgramState,
 	SidebarAgent, SidebarHost, SidebarPane, SidebarTab, SessionId,
 	draggedSidebarCols, machineName, sidebarPixels, sidebarRailed,
 } from "../../../../surface/surface";
-
-export enum RowKind {
-	Machine,
-	Session,
-	Group,
-	Agent,
-}
-
-export enum RowRole {
-	Selected,
-	Normal,
-	Dim,
-}
-
-export struct SidebarRow {
-	key: string;
-	kind: RowKind;
-	host: int32;
-	id: int32;
-	text: string;
-	detail: string;
-	role: RowRole;
-	state: ProgramState;
-	live: boolean;
-	collapsed: boolean;
-	app: string;
-	since: float64;
-}
+import {
+	AgentsSection, CAPTION_SIZE, FORGET_MS, INSET, IconColumn, MINUTE_MS, RowKind, RowRole,
+	SectionLabel, SidebarRow, TITLE_SIZE, agentRows, agentRowsOf, agesText, duration, readAges, trackAges,
+} from "./agentsSection";
+export { RowKind, RowRole, SidebarRow, duration } from "./agentsSection";
 
 const AVATAR_COLORS: string[] = [
 	"#3b82f6", "#f97316", "#22a06b", "#8b5cf6", "#ec4899", "#eab308",
@@ -51,9 +26,7 @@ export const AVATAR_SIZE: float64 = 13;
 const AVATAR_RADIUS: float64 = 2.5;
 export const AVATAR_FONT_SIZE: float32 = (AVATAR_SIZE * 11 / 18) as float32;
 const ROW_HEIGHT: float64 = 24;
-const AGENT_ROW_HEIGHT: float64 = 30;
 export const SIDEBAR_PADDING: float64 = 6;
-const OTHER_REPO = "other";
 
 export function avatarColor(host: int32, session: int32): string {
 	return AVATAR_COLORS[(((host as int64) + (session as int64)) % 6) as int32];
@@ -112,143 +85,6 @@ export function sidebarRows(hosts: SidebarHost[], collapsed: int32[]): SidebarRo
 	return rows;
 }
 
-const AGES_KEY = "agents.changed";
-const MINUTE_MS: float64 = 60000;
-const AGE_TICK_MS: int32 = 30000;
-const FORGET_MS: float64 = 30 * 24 * 60 * MINUTE_MS;
-const STATES: ProgramState[] = [ProgramState.Idle, ProgramState.Working, ProgramState.Done,
-	ProgramState.Blocked, ProgramState.Error];
-
-export interface AgentAges {
-	keys: string[];
-	states: ProgramState[];
-	at: float64[];
-}
-
-export function agentKey(h: SidebarHost, a: SidebarAgent): string {
-	return `${h.id == 0 ? "" : h.label}/${a.pane}/${a.id}`;
-}
-
-export function readAges(text: string | null): AgentAges {
-	const ages: AgentAges = { keys: [], states: [], at: [] };
-	if (text === null) { return ages; }
-	for (const line of text.split("\n")) {
-		const field = line.split("\t");
-		if (field.length != 3) { continue; }
-		const state = field[1].parseInt();
-		if (state < 0 || state >= STATES.length) { continue; }
-		ages.keys.push(field[0]);
-		ages.states.push(STATES[state as int32]);
-		ages.at.push(field[2].parseInt() as float64);
-	}
-	return ages;
-}
-
-export function agesText(ages: AgentAges): string {
-	const lines: string[] = [];
-	for (let i = 0; i < ages.keys.length; i++) {
-		lines.push(`${ages.keys[i]}\t${STATES.indexOf(ages.states[i])}\t${Math.floor(ages.at[i])}`);
-	}
-	return lines.join("\n");
-}
-
-function settled(state: ProgramState): ProgramState {
-	return state == ProgramState.Done ? ProgramState.Idle : state;
-}
-
-export function trackAges(ages: AgentAges, hosts: SidebarHost[], now: float64): boolean {
-	let dirty = false;
-	const listed: string[] = [];
-	for (const h of hosts) {
-		for (const agent of h.agents) {
-			const key = agentKey(h, agent);
-			listed.push(key);
-			const state = settled(agent.state);
-			const at = ages.keys.indexOf(key);
-			if (at >= 0 && ages.states[at] == state) { continue; }
-			if (at < 0) {
-				ages.keys.push(key);
-				ages.states.push(state);
-				ages.at.push(now);
-			} else {
-				ages.states[at] = state;
-				ages.at[at] = now;
-			}
-			dirty = true;
-		}
-	}
-	if (!dirty) { return false; }
-	for (let i = ages.keys.length - 1; i >= 0; i--) {
-		if (listed.includes(ages.keys[i]) || now - ages.at[i] <= FORGET_MS) { continue; }
-		ages.keys.splice(i, 1);
-		ages.states.splice(i, 1);
-		ages.at.splice(i, 1);
-	}
-	return true;
-}
-
-function sinceOf(ages: AgentAges, key: string): float64 {
-	const at = ages.keys.indexOf(key);
-	return at < 0 ? 0 : ages.at[at];
-}
-
-export function duration(ms: float64): string {
-	const minutes = Math.floor(ms / MINUTE_MS);
-	if (minutes < 1) { return "<1m"; }
-	if (minutes < 60) { return `${minutes}m`; }
-	const hours = Math.floor(minutes / 60);
-	return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
-}
-
-export function agentRows(hosts: SidebarHost[], ages: AgentAges): SidebarRow[] {
-	const rows: SidebarRow[] = [];
-	let previous = "";
-	for (const h of hosts) {
-		for (const agent of h.agents) {
-			const repo = agent.repo == "" ? OTHER_REPO : agent.repo;
-			const key = `${h.id}:pane:${agent.pane}:agent:${agent.id}`;
-			if (repo != previous) {
-				rows.push({
-					key: `repo:${key}`, kind: RowKind.Group, host: 0, id: 0,
-					text: repo, detail: "", role: RowRole.Dim,
-					state: ProgramState.Idle, live: true, collapsed: false, app: "", since: 0,
-				});
-				previous = repo;
-			}
-			rows.push({
-				key: key, kind: RowKind.Agent, host: h.id, id: agent.pane,
-				text: agent.title, detail: h.id == 0 ? "" : h.label,
-				role: !h.live ? RowRole.Dim :
-					h.shown && agent.focused ? RowRole.Selected : RowRole.Normal,
-				state: agent.state, live: h.live, collapsed: false, app: agent.app,
-				since: sinceOf(ages, agentKey(h, agent)),
-			});
-		}
-	}
-	return rows;
-}
-
-const INSET: float64 = 8;
-const ICON_GAP: float64 = 8;
-const CAPTION_SIZE: float64 = 12;
-const TEXT_SIZE: float64 = 13;
-const TITLE_SIZE: float64 = 14;
-
-function SectionLabel(props: { text: Accessor<string> }): NeonNode {
-	return <View style={{ height: 24, paddingLeft: INSET, flexShrink: 0,
-		justifyContent: "center" }}>
-		<ChromeCaption size={CAPTION_SIZE} text={props.text()} color={CHROME_MUTED} />
-	</View>;
-}
-
-function IconColumn(props: { children: NeonNode }): NeonNode {
-	return <View style={{ width: CHROME_ICON_SIZE, height: CHROME_ICON_SIZE,
-		marginRight: ICON_GAP, flexShrink: 0, alignItems: "center",
-		justifyContent: "center" }}>
-		{props.children}
-	</View>;
-}
-
 const SIDEBAR_GRAB_PIXELS: float64 = 8;
 
 export interface SidebarDrag {
@@ -288,23 +124,19 @@ export function SidebarEdge(props: { haro: HaroSurface; left: Accessor<boolean>;
 export function Sidebar(props: {
 	haro: HaroSurface;
 	section?: "sessions" | "agents";
+	slot?: (name: string, shipped: () => NeonNode) => NeonNode;
 }): NeonNode {
 	const h = props.haro;
+	const slot = props.slot ?? null;
+	const section = (name: string, shipped: () => NeonNode): NeonNode =>
+		slot === null ? shipped() : slot(name, shipped);
 	const m = h.metrics;
 	const well = (): string => h.theme().background;
 	const [folded, setFolded] = createSignal<string[]>(readFolded(h.store.get(FOLDED_KEY)));
 	const collapsed = (): int32[] => h.hosts()
 		.filter((x: SidebarHost): boolean => folded().includes(machineKey(x)))
 		.map((x: SidebarHost): int32 => x.id);
-	const ages = readAges(h.store.get(AGES_KEY));
-	const [now, setNow] = createSignal<float64>(Date.now());
-	const tick = setInterval((): void => { setNow(Date.now()); }, AGE_TICK_MS);
-	onCleanup((): void => { clearInterval(tick); });
-	const agents = createMemo((prev: SidebarRow[] | null): SidebarRow[] => {
-		const hosts = h.hosts();
-		if (trackAges(ages, hosts, Date.now())) { h.store.set(AGES_KEY, agesText(ages)); }
-		return agentRows(hosts, ages);
-	});
+	const agents = agentRowsOf(h);
 	const pressed = (r: SidebarRow, e: NeonEvent): void => {
 		if (e.button != 1) { return; }
 		const host = r.host as HostId;
@@ -396,47 +228,9 @@ export function Sidebar(props: {
 				</View>
 			</Show>
 		</View>;
-	const groupRow = (item: Accessor<SidebarRow>): NeonNode =>
-		<View style={{ height: 22, marginTop: 6, paddingLeft: INSET, flexShrink: 0,
-			justifyContent: "center" }}>
-			<ChromeCaption size={CAPTION_SIZE} text={item().text} color={CHROME_MUTED} />
-		</View>;
-	const agentRow = (item: Accessor<SidebarRow>): NeonNode =>
-		<View style={{
-			flexDirection: "row", height: AGENT_ROW_HEIGHT, marginBottom: 1,
-			alignItems: "center", flexShrink: 0,
-			paddingLeft: INSET, paddingRight: 6, borderRadius: 8,
-			backgroundColor: item().role == RowRole.Selected
-				? CHROME_SELECTED : well(),
-		}} onPointerDown={(e: NeonEvent): void => { pressed(item(), e); }}>
-			<IconColumn><AgentIcon app={item().app} small={false} /></IconColumn>
-			<View style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
-				<ChromeText size={TEXT_SIZE} text={item().text}
-					color={item().role == RowRole.Dim ? CHROME_MUTED : CHROME_FOREGROUND} />
-			</View>
-			<Show when={item().detail != ""}>
-				<View style={{ flexShrink: 1, minWidth: 0, marginLeft: 6 }}>
-					<ChromeCaption size={CAPTION_SIZE} text={item().detail}
-						color={CHROME_MUTED} />
-				</View>
-			</Show>
-			<Show when={item().since > 0}>
-				<View style={{ flexShrink: 0, marginLeft: 6 }}>
-					<ChromeCaption size={CAPTION_SIZE} color={CHROME_MUTED}
-						text={duration(now() - item().since)} />
-				</View>
-			</Show>
-			<View style={{ marginLeft: 6 }}>
-				<AgentStatus state={item().state} showLabel={true} />
-			</View>
-		</View>;
 	const sessionEntry = (item: Accessor<SidebarRow>, index: Accessor<number>): NeonNode =>
 		<Show when={item().kind == RowKind.Machine} fallback={sessionRow(item)}>
 			{machineRow(item)}
-		</Show>;
-	const agentEntry = (item: Accessor<SidebarRow>, index: Accessor<number>): NeonNode =>
-		<Show when={item().kind == RowKind.Group} fallback={agentRow(item)}>
-			{groupRow(item)}
 		</Show>;
 	const railRow = (item: Accessor<SidebarRow>, index: Accessor<number>): NeonNode =>
 		<Show when={item().kind == RowKind.Session || item().kind == RowKind.Agent}>
@@ -463,25 +257,8 @@ export function Sidebar(props: {
 			</ForKeyedBy>
 		</ScrollView>
 	</View>;
-	const agentsSection = (): NeonNode => <View style={{ flexDirection: "column",
-		flexGrow: 1, flexShrink: 1, minHeight: 0 }}>
-		<SectionLabel text="Agents" />
-		<ScrollView style={{ flexGrow: 1, flexShrink: 1, minHeight: 0 }}>
-			<ForKeyedBy each={agents()}
-				keyed={(r: SidebarRow): string => r.key} usesIndex={false}>
-				{agentEntry}
-			</ForKeyedBy>
-			<View style={{ paddingLeft: INSET, flexShrink: 0 }}>
-				<ChromeCaption size={CAPTION_SIZE} color={CHROME_MUTED} text={
-					agents().length == 0 ? "No reported agents" : ""} />
-				<ChromeCaption size={CAPTION_SIZE} color={CHROME_ALERT} text={h.hosts()
-					.map((host: SidebarHost): string => host.metadataError)
-					.filter((s: string): boolean => s != "").join(" · ")} />
-			</View>
-		</ScrollView>
-	</View>;
 	if (props.section == "sessions") { return sessionsSection(); }
-	if (props.section == "agents") { return agentsSection(); }
+	if (props.section == "agents") { return <AgentsSection haro={h} />; }
 	const rail = (): NeonNode =>
 		<ScrollView style={{ flexGrow: 1, flexShrink: 1, minHeight: 0 }}>
 			<ForKeyedBy each={sidebarRows(h.hosts(), collapsed())}
@@ -505,9 +282,9 @@ export function Sidebar(props: {
 		paddingTop: 2, backgroundColor: well(),
 	}}>
 		<Show when={!sidebarRailed(h.sidebarCols(), m.cellWidth())} fallback={rail()}>
-			{sessionsSection()}
+			{section("sessions", sessionsSection)}
 			<View style={{ height: 14, flexShrink: 0 }} />
-			{agentsSection()}
+			{section("agents", (): NeonNode => <AgentsSection haro={h} />)}
 		</Show>
 	</View>;
 }

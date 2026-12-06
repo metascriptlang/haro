@@ -164,7 +164,7 @@ test "shift hands the mouse back from an app that tracks it, and a wheel reporte
 	}).ok;
 }
 
-test "an open-modifier click on an http link opens it, on a link to a program or on text it does not" {
+test "an open-modifier click hands over the link under it, a link to a program too, and on text or without the modifier nothing" {
 	const text = "\x1b]8;;https://example.com/a\x07link\x1b]8;;\x07 " +
 		"\x1b]8;;file:///c:/x.exe\x07bad\x1b]8;;\x07 plain";
 	assert onTerm(text, (t: Term, sink: Sink): void => {
@@ -175,7 +175,8 @@ test "an open-modifier click on an http link opens it, on a link to a program or
 		assert board.opened == "https://example.com/a";
 		board.opened = "";
 		assert handled(settled(clip, c, t, c.pointerDown(t, MouseButton.Left, hitWith(6, 0, OPEN), 0)));
-		assert board.opened == "";
+		assert board.opened == "file:///c:/x.exe";
+		board.opened = "";
 		assert handled(settled(clip, c, t, c.pointerDown(t, MouseButton.Left, hitWith(12, 0, OPEN), 10000)));
 		assert board.opened == "";
 		assert handled(settled(clip, c, t, c.pointerDown(t, MouseButton.Left, hitWith(1, 0, NO_MODS), 20000)));

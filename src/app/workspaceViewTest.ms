@@ -76,6 +76,7 @@ import {
 	windowAction,
 	swapPane,
 	dismissPaneMenu,
+	openChecked,
 } from "./workspaceView";
 
 const WAIT_MS: float64 = 10000;
@@ -810,6 +811,15 @@ export const views: HaroViews = {};
 		fake.close();
 		cleanUp(path);
 	}
+}
+
+test "the stock link opener opens a web link and refuses a link to a program" {
+	const host = hostOf(new Notes());
+	const opened: string[] = [];
+	host.openLink = (uri: string): void => { opened.push(uri); };
+	openChecked(host, "https://example.com/a");
+	openChecked(host, "file:///c:/x.exe");
+	assert opened.join(",") == "https://example.com/a", opened.join(",");
 }
 
 test "a guest terminal menu targets the clicked pane and leaves the stock menu available" {

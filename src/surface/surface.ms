@@ -17,7 +17,7 @@ export { CellText } from "../app/components/ui/cellText";
 export {
 	ChromeAvatarLetter, ChromeCaption, ChromeClippedLine, ChromeClippedTitle, ChromeIcon,
 	ChromeSmallIcon, ChromeStatusIcon, ChromeStatusText, ChromeText, ChromeTitle,
-	CHROME_ICON_SIZE, iconSpan,
+	CHROME_ICON_SIZE, CHROME_SMALL_ICON_SIZE, iconSpan,
 } from "../app/components/ui/chromeText";
 export {
 	ICON_AGENT, ICON_BRANCH, ICON_CHEVRON_DOWN, ICON_CHEVRON_RIGHT, ICON_CLOSE,

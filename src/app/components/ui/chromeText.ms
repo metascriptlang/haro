@@ -163,6 +163,8 @@ export function ChromeIcon(props: {
 	}} spans={[{ text: props.icon(), style: { color: props.color() } }]} />;
 }
 
+export const CHROME_SMALL_ICON_SIZE: float64 = 14;
+
 export function ChromeSmallIcon(props: {
 	icon: Accessor<string>;
 	color: Accessor<string>;
@@ -170,8 +172,8 @@ export function ChromeSmallIcon(props: {
 	return <Text numberOfLines={1} style={{
 		fontFamily: ICON_FONT_FAMILY,
 		fontSize: 12,
-		width: 14,
-		height: 14,
+		width: CHROME_SMALL_ICON_SIZE,
+		height: CHROME_SMALL_ICON_SIZE,
 		flexShrink: 0,
 	}} spans={[{ text: props.icon(), style: { color: props.color() } }]} />;
 }

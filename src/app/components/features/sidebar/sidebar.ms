@@ -6,7 +6,7 @@ import { NeonNode } from "../../../../../../neon/src/render/node";
 import { NeonEvent } from "../../../../../../neon/src/render/event";
 import { View, ScrollView } from "../../../../../../neon/src/components/primitives";
 import {
-	AgentIcon, AgentStatus, AppCommandKind, CHROME_ICON_SIZE,
+	AgentIcon, AgentStatus, AppCommandKind, CHROME_ICON_SIZE, CHROME_SMALL_ICON_SIZE,
 	ChromeAvatarLetter, ChromeCaption, ChromeIcon,
 	ChromeSmallIcon, ChromeText, ChromeTitle, CHROME_ALERT,
 	CHROME_BORDER, CHROME_LIVE, CHROME_SELECTED, CHROME_FOREGROUND, CHROME_MUTED,
@@ -358,12 +358,15 @@ export function Sidebar(props: { haro: HaroSurface }): NeonNode {
 			</View>
 		</View>;
 	const avatar = (item: Accessor<SidebarRow>): NeonNode =>
-		<View style={{ width: AVATAR_SIZE, height: AVATAR_SIZE,
-			borderRadius: AVATAR_RADIUS, alignItems: "center", justifyContent: "center",
-			backgroundColor: item().role == RowRole.Dim
-				? CHROME_BORDER : avatarColor(item().host, item().id) }}>
-			<ChromeAvatarLetter text={avatarInitial(item().text)}
-				size={AVATAR_FONT_SIZE} box={AVATAR_SIZE} />
+		<View style={{ width: CHROME_SMALL_ICON_SIZE, height: CHROME_SMALL_ICON_SIZE,
+			flexShrink: 0, justifyContent: "center" }}>
+			<View style={{ width: AVATAR_SIZE, height: AVATAR_SIZE,
+				borderRadius: AVATAR_RADIUS, alignItems: "center", justifyContent: "center",
+				backgroundColor: item().role == RowRole.Dim
+					? CHROME_BORDER : avatarColor(item().host, item().id) }}>
+				<ChromeAvatarLetter text={avatarInitial(item().text)}
+					size={AVATAR_FONT_SIZE} box={AVATAR_SIZE} />
+			</View>
 		</View>;
 	const sessionRow = (item: Accessor<SidebarRow>): NeonNode =>
 		<View style={{

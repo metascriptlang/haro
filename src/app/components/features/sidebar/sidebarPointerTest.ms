@@ -22,6 +22,7 @@ import {
 import { mockSurface } from "../../../surfaceTestSupport";
 import { registerChromeFont } from "../../ui/chromeText";
 import { AVATAR_FONT_SIZE, AVATAR_SIZE, Sidebar } from "./sidebar";
+import { ICON_MONITOR, ICON_SERVER } from "../../ui/marks";
 
 function tab(id: int32, active: boolean): SidebarTab {
 	return {
@@ -232,4 +233,29 @@ test "after a click on a session's name the window's pointer-up gives the keyboa
 	vh.keyDown(neonEvent("keydown"));
 	flush();
 	assert log.join(" ") == "run blur up key", log.join(" ");
+}
+
+test "a session avatar starts at its machine icon's left edge" {
+	registerChromeFont();
+	for (const id of [0, 7]) {
+		let shown = machine();
+		shown.id = id;
+		shown.sessions[0].name = "Home";
+		const haro: HaroSurface = { ...mockSurface(), hosts: accessor((): SidebarHost[] => [shown]) };
+		const vh = createVoidHostWith(Scene2D.create(rgba(0.0, 0.0, 0.0, 1.0)), DEFAULT_FONT);
+		const dispose = render(element(<View style={{ flexDirection: "row" }}>
+			<Sidebar haro={haro} />
+		</View>), vh.host, vh.root);
+		try {
+			for (const scale of [1.0 as float32, 2.0 as float32]) {
+				vh.layout(160.0, 400.0, scale);
+				const icon = vh.describe(visibleLabel(vh, id == 0 ? ICON_MONITOR : ICON_SERVER));
+				const avatar = vh.tree.parentOf(visibleLabel(vh, "H"));
+				if (avatar === null) { throw new Error("no avatar for Home"); }
+				const badge = vh.describe(avatar);
+				assert badge.x == icon.x && badge.w <= icon.w,
+					`host ${id} at ${scale}x: avatar x ${badge.x} w ${badge.w}, machine icon x ${icon.x} w ${icon.w}`;
+			}
+		} finally { dispose(); }
+	}
 }

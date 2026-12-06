@@ -542,6 +542,33 @@ test "a view reads each pane's scroll and the selection a pane action makes in t
 	cleanUp(path);
 }
 
+test "send_text types into the named pane and swap_panes exchanges two panes' places" {
+	const path = freshPath();
+	const fake = fakeWithTwoPanes(path);
+	const notes = new Notes();
+	const link = await linked(path);
+	const got = await attach(link, vtBuild(), 80, 24, 5000);
+	assert got.ok;
+	if (!got.ok) { return; }
+	const v = WorkspaceView.open(hostOf(notes), defaults(), "", null, null, null, link, got.value);
+	v.connect();
+	await v.attachTo(link, got.value);
+	const order = (): string => v.sidebarHosts()[0].tabs[0].panes.map((p): string => `${p.id}`).join(",");
+	assert order() == "1,2", order();
+	const before = seqOf(fake, 2);
+	v.run({ kind: AppCommandKind.SendText, pane: { host: 0 as HostId, pane: 2 as PaneId }, text: "echo hi\n" });
+	assert await until((): boolean => seqOf(fake, 2) > before), `${seqOf(fake, 2)} inputs`;
+	assert seqOf(fake, 1) == 0;
+	v.run({ kind: AppCommandKind.SendText, pane: { host: 0 as HostId, pane: 99 as PaneId }, text: "x" });
+	assert notes.lines.some((l): boolean => l.includes("send_text: no pane 99")), notes.lines.join("|");
+	v.run({ kind: AppCommandKind.SwapPanes, pane: { host: 0 as HostId, pane: 1 as PaneId }, target: 2 as PaneId });
+	assert await until((): boolean => order() == "2,1"), order();
+	assert notes.fatal == "";
+	await v.detachPanes();
+	fake.close();
+	cleanUp(path);
+}
+
 test "ctrl h reaches Neovim in a pane that runs it, and moves the focus again once it quits" {
 	const path = freshPath();
 	const fake = fakeWithTwoPanes(path);

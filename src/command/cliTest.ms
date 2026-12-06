@@ -337,7 +337,9 @@ test "commandHelp lists only parseable forms and describes numeric domains" {
 	assert help.includes("  select_tab HOST TAB\n");
 	assert help.includes("  move_divider HOST PANE side_by_side|stacked BY\n");
 	assert help.includes("HOST: decimal digits, 0..2147483647.");
-	assert help.includes("PANE, TAB and SESSION: decimal digits, 1..2147483647.");
+	assert help.includes("PANE, TARGET, TAB and SESSION: decimal digits, 1..2147483647.");
+	assert help.includes("  swap_panes HOST PANE TARGET\n");
+	assert help.includes("  send_text HOST PANE TEXT\n");
 	assert help.includes("  new_session [HOST]\n");
 	assert help.includes("  select_session HOST SESSION\n");
 	assert help.includes("  rename_session HOST SESSION NAME\n");
@@ -359,6 +361,8 @@ test "commandHelp lists only parseable forms and describes numeric domains" {
 			const token = match (word) {
 				"HOST" => "7",
 				"PANE" => "11",
+				"TARGET" => "12",
+				"TEXT" => "echo hi",
 				"TAB" => "13",
 				"SESSION" => "17",
 				"NAME" => "build session",
@@ -379,5 +383,18 @@ test "a pane action runs on the focused pane and is listed with the window comma
 	assert scroll.kind == AppCommandKind.PaneAction && scroll.pane === null && scroll.action.toString() == "PageUp";
 	assert parsed(["copy"]).kind == AppCommandKind.PaneAction;
 	assert commandHelp().includes("  select_all\n") && commandHelp().includes("  scroll_to_bottom\n");
-	assert !commandHelp().includes("  send_text\n");
+}
+
+test "swap_panes and send_text parse their pane arguments and refuse a self swap, an empty text and a wrong arity" {
+	const swap = parsed(["swap_panes", "1", "2", "3"]);
+	assert swap.kind == AppCommandKind.SwapPanes && (swap.pane.host as int32) == 1 &&
+		(swap.pane.pane as int32) == 2 && (swap.target as int32) == 3;
+	const send = parsed(["send_text", "1", "2", "echo hi\n"]);
+	assert send.kind == AppCommandKind.SendText && (send.pane.pane as int32) == 2 && send.text == "echo hi\n";
+	assert !parseDo(["swap_panes", "1", "2", "2"]).ok;
+	assert !parseDo(["swap_panes", "1", "2"]).ok;
+	assert !parseDo(["swap_panes", "1", "2", "0"]).ok;
+	assert !parseDo(["send_text", "1", "2", ""]).ok;
+	assert !parseDo(["send_text", "1", "2"]).ok;
+	assert !parseDo(["send_text", "1", "0", "x"]).ok;
 }

@@ -56,6 +56,8 @@ export enum AppCommandKind {
 	FilterAgents,
 	StepAgent,
 	PaneAction,
+	SwapPanes,
+	SendText,
 	ChooseAgent,
 	DismissAgentFinder,
 }
@@ -109,6 +111,8 @@ export struct AppCommand = match (kind: AppCommandKind) {
 	AppCommandKind.ChooseAgent => { pane: HostPane },
 	AppCommandKind.DismissAgentFinder => {},
 	AppCommandKind.PaneAction => { pane: HostPane | null, action: Action },
+	AppCommandKind.SwapPanes => { pane: HostPane, target: PaneId },
+	AppCommandKind.SendText => { pane: HostPane, text: string },
 };
 
 export struct CommandEntry {

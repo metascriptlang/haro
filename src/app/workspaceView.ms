@@ -98,6 +98,7 @@ import {
 	Timing,
 	notify,
 	perform,
+	typeText,
 	placeCursor,
 } from "./components/features/terminal/paneModel";
 import {
@@ -1717,6 +1718,15 @@ export function run(this v: WorkspaceView, c: AppCommand): void {
 				return;
 			}
 			p.model.perform(c.action);
+		},
+		AppCommandKind.SwapPanes => { v.swapPane(c.pane, c.target); },
+		AppCommandKind.SendText => {
+			const p = v.paneAt(c.pane);
+			if (p === null) {
+				v.host.report.note(`send_text: no pane ${c.pane.pane as int32} on host ${c.pane.host as int32}`);
+				return;
+			}
+			p.model.typeText(c.text);
 		},
 		AppCommandKind.DismissNotice => {
 			const p = v.paneAt(c.pane);

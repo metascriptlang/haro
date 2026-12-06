@@ -57,6 +57,8 @@ test "the window wire preserves real nullable distinct and nested commands" {
 		{ kind: AppCommandKind.SubmitHost, label: "café", address: "a\nb" },
 		{ kind: AppCommandKind.PaneAction, pane: null, action: Action.PageUp },
 		{ kind: AppCommandKind.PaneAction, pane: { host: 3 as HostId, pane: 2 as PaneId }, action: Action.Copy },
+		{ kind: AppCommandKind.SwapPanes, pane: { host: 3 as HostId, pane: 2 as PaneId }, target: 4 as PaneId },
+		{ kind: AppCommandKind.SendText, pane: { host: 0 as HostId, pane: 1 as PaneId }, text: "ls\n\"é\"" },
 	];
 	for (const command of commands) {
 		const request: WindowRequest = { kind: WindowRequestKind.Run, command };
@@ -193,4 +195,22 @@ test "a pane action request names a pane action and a real pane" {
 	assert !run(0, Action.SelectAll);
 	assert !run(1, Action.CloseWindow);
 	assert !run(1, Action.SplitRight);
+}
+
+test "swap and send_text requests name real panes, two different panes and a nonempty text" {
+	const swap = (pane: int32, target: int32): boolean => readWindowRequest(JSON.stringify({
+		kind: WindowRequestKind.Run,
+		command: { kind: AppCommandKind.SwapPanes, pane: { host: 0 as HostId, pane: pane as PaneId }, target: target as PaneId },
+	} as WindowRequest)).ok;
+	assert swap(1, 2);
+	assert !swap(0, 2);
+	assert !swap(1, 0);
+	assert !swap(2, 2);
+	const send = (pane: int32, text: string): boolean => readWindowRequest(JSON.stringify({
+		kind: WindowRequestKind.Run,
+		command: { kind: AppCommandKind.SendText, pane: { host: 0 as HostId, pane: pane as PaneId }, text: text },
+	} as WindowRequest)).ok;
+	assert send(1, "x");
+	assert !send(0, "x");
+	assert !send(1, "");
 }

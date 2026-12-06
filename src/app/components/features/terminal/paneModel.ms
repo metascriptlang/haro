@@ -567,7 +567,12 @@ function menuClicked(this m: PaneModel, id: string): void {
 }
 
 export function perform(this m: PaneModel, action: Action): void {
-	m.io.act(action);
+	m.io.act(action, "");
+	m.refresh();
+}
+
+export function typeText(this m: PaneModel, text: string): void {
+	m.io.act(Action.SendText, text);
 	m.refresh();
 }
 

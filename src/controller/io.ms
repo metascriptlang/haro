@@ -189,7 +189,7 @@ export interface IoPort {
 	release: (button: MouseButton, h: Hit) => void;
 	wheel: (notches: float64, h: Hit) => void;
 	autoscroll: () => void;
-	act: (action: Action) => void;
+	act: (action: Action, text: string) => void;
 	openSides: (open: BitSet<Direction>) => void;
 	closeKey: () => void;
 	closeWindow: () => void;
@@ -342,8 +342,8 @@ export function autoscroll(this io: Io): void {
 	io.check(Where.Autoscroll, io.controls.autoscrollTick(io.term));
 }
 
-export function act(this io: Io, action: Action): void {
-	io.check(Where.Action, io.controls.act(io.term, action));
+export function act(this io: Io, action: Action, text: string): void {
+	io.check(Where.Action, io.controls.act(io.term, action, text));
 }
 
 export function closeKey(this io: Io): void {
@@ -533,7 +533,7 @@ export function port(this io: Io): IoPort {
 		release: (button: MouseButton, h: Hit): void => { io.release(button, h); },
 		wheel: (notches: float64, h: Hit): void => { io.wheel(notches, h); },
 		autoscroll: (): void => { io.autoscroll(); },
-		act: (action: Action): void => { io.act(action); },
+		act: (action: Action, text: string): void => { io.act(action, text); },
 		openSides: (open: BitSet<Direction>): void => { io.controls.openSides = open; },
 		closeKey: (): void => { io.closeKey(); },
 		closeWindow: (): void => { io.closeWindow(); },

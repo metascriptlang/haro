@@ -6,6 +6,8 @@ import { AppCommand, AppCommandKind, CommandEntry, commandOf, paneCommandOf } fr
 enum Parameter {
 	Host,
 	Pane,
+	Target,
+	Text,
 	Tab,
 	Axis,
 	By,
@@ -61,6 +63,18 @@ const FORMS: Readonly<Vec<CommandForm>> = [
 		optional: false,
 	},
 	{
+		name: "swap_panes",
+		kind: AppCommandKind.SwapPanes,
+		parameters: [Parameter.Host, Parameter.Pane, Parameter.Target],
+		optional: false,
+	},
+	{
+		name: "send_text",
+		kind: AppCommandKind.SendText,
+		parameters: [Parameter.Host, Parameter.Pane, Parameter.Text],
+		optional: false,
+	},
+	{
 		name: "select_tab",
 		kind: AppCommandKind.SelectTab,
 		parameters: [Parameter.Host, Parameter.Tab],
@@ -83,6 +97,8 @@ function parameterName(parameter: Parameter): string {
 	return match (parameter) {
 		Parameter.Host => "HOST",
 		Parameter.Pane => "PANE",
+		Parameter.Target => "TARGET",
+		Parameter.Text => "TEXT",
 		Parameter.Tab => "TAB",
 		Parameter.Axis => `${SIDE_BY_SIDE}|${STACKED}`,
 		Parameter.By => "BY",
@@ -153,6 +169,8 @@ export function parseDo(args: string[]): Result<AppCommand, string> {
 	}
 	let host: int32 = 0;
 	let pane: int32 = 0;
+	let target: int32 = 0;
+	let text = "";
 	let tab: int32 = 0;
 	let session: int32 = 0;
 	let sessionName = "";
@@ -172,15 +190,21 @@ export function parseDo(args: string[]): Result<AppCommand, string> {
 			sessionName = token;
 			continue;
 		}
+		if (parameter == Parameter.Text) {
+			if (token == "") { return Result.err("Expected nonempty TEXT"); }
+			text = token;
+			continue;
+		}
 		const parsed = decimal(token, parameter);
 		if (!parsed.ok) { return Result.err(parsed.error); }
 		match (parameter) {
 			Parameter.Host => { host = parsed.value; },
 			Parameter.Pane => { pane = parsed.value; },
+			Parameter.Target => { target = parsed.value; },
 			Parameter.Tab => { tab = parsed.value; },
 			Parameter.By => { by = parsed.value; },
 			Parameter.Session => { session = parsed.value; },
-			Parameter.Axis | Parameter.Name => {},
+			Parameter.Axis | Parameter.Name | Parameter.Text => {},
 		}
 	}
 	return match (form.kind) {
@@ -207,6 +231,18 @@ export function parseDo(args: string[]): Result<AppCommand, string> {
 		AppCommandKind.FocusPane => Result.ok({
 			kind: AppCommandKind.FocusPane,
 			pane: { host: host as HostId, pane: pane as PaneId },
+		}),
+		AppCommandKind.SwapPanes => pane == target ?
+			Result.err("Expected PANE and TARGET to differ") :
+			Result.ok({
+				kind: AppCommandKind.SwapPanes,
+				pane: { host: host as HostId, pane: pane as PaneId },
+				target: target as PaneId,
+			}),
+		AppCommandKind.SendText => Result.ok({
+			kind: AppCommandKind.SendText,
+			pane: { host: host as HostId, pane: pane as PaneId },
+			text: text,
 		}),
 		AppCommandKind.SelectTab => Result.ok({
 			kind: AppCommandKind.SelectTab,
@@ -244,7 +280,8 @@ export function commandHelp(): string {
 		if (entry.args.length == 0) { help += `  ${entry.name}\n`; }
 	}
 	help += "HOST: decimal digits, 0..2147483647.\n";
-	help += "PANE, TAB and SESSION: decimal digits, 1..2147483647.\n";
+	help += "PANE, TARGET, TAB and SESSION: decimal digits, 1..2147483647.\n";
+	help += "TEXT: one nonempty argument, typed into the pane as if typed (quote text containing spaces).\n";
 	help += "NAME: one nonempty argument (quote names containing spaces).\n";
 	help += "BY: decimal digits with optional + or -, -2147483648..2147483647.\n";
 	help += "Leading zeroes are accepted. Brackets mark optional arguments.\n";

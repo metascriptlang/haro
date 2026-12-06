@@ -181,6 +181,21 @@ export function readWindowRequest(text: string): Result<WindowRequest, string> {
 				return Result.err(`${c.action.toString()} is not a pane action`);
 			}
 		},
+		AppCommandKind.SwapPanes => {
+			if ((c.pane.host as int32) < 0 || (c.pane.pane as int32) < 1 ||
+				(c.target as int32) < 1) {
+				return Result.err("invalid host or pane identifier");
+			}
+			if ((c.pane.pane as int32) == (c.target as int32)) {
+				return Result.err("cannot swap a pane with itself");
+			}
+		},
+		AppCommandKind.SendText => {
+			if ((c.pane.host as int32) < 0 || (c.pane.pane as int32) < 1) {
+				return Result.err("invalid host or pane identifier");
+			}
+			if (c.text == "") { return Result.err("empty text"); }
+		},
 		_ => {},
 	}
 	return Result.ok(request);

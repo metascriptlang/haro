@@ -171,7 +171,7 @@ export actor Shell {
 	release(button: MouseButton, h: Hit): void { this.io?.release(button, h); }
 	wheel(notches: float64, h: Hit): void { this.io?.wheel(notches, h); }
 	autoscroll(): void { this.io?.autoscroll(); }
-	act(action: Action): void { this.io?.act(action); }
+	act(action: Action, text: string): void { this.io?.act(action, text); }
 	openSides(open: BitSet<Direction>): void {
 		const io = this.io;
 		if (io !== null) { io.controls.openSides = open; }
@@ -399,7 +399,7 @@ export function portOf(shell: Shell): IoPort {
 		release: (button: MouseButton, h: Hit): void => { shell.release(button, h); },
 		wheel: (notches: float64, h: Hit): void => { shell.wheel(notches, h); },
 		autoscroll: (): void => { shell.autoscroll(); },
-		act: (action: Action): void => { shell.act(action); },
+		act: (action: Action, text: string): void => { shell.act(action, text); },
 		openSides: (open: BitSet<Direction>): void => { shell.openSides(open); },
 		closeKey: (): void => { shell.closeKey(); },
 		closeWindow: (): void => { shell.closeWindow(); },

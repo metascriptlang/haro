@@ -46,8 +46,8 @@ export function remotePortOf(shell: Shell, send: (bytes: Vec<uint8>) => void): I
 			local.wheel(notches, h);
 			flush();
 		},
-		act: (action: Action): void => {
-			local.act(action);
+		act: (action: Action, text: string): void => {
+			local.act(action, text);
 			flush();
 		},
 		closeKey: (): void => {

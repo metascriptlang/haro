@@ -14,7 +14,8 @@ import {
 } from "../../src/surface/contract";
 
 export { AppCommand, AppCommandKind } from "../../src/command/command";
-export { HostPane } from "../../src/workspace/hosted";
+export { HostId, HostPane } from "../../src/workspace/hosted";
+export { PaneId } from "../../src/workspace/tree";
 export { ClosePrompt, HostDialogView, NoticeView, TabRenameView } from "../../src/surface/dialog";
 export { FrameView } from "../../src/surface/frame";
 export { AgentFinderView } from "../../src/surface/finder";

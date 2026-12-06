@@ -15,8 +15,8 @@ struct Child {
 function children(node: HaroLayout): Child[] {
 	const all = node.children ?? [];
 	const active = node.active;
-	const selected = all.findIndex(child =>
-		active === null ? !child.hidden : child.id == active);
+	const preferred = active === null ? -1 : all.findIndex(child => child.id == active && !child.hidden);
+	const selected = preferred >= 0 ? preferred : all.findIndex(child => !child.hidden);
 	return all.map((child, index): Child => ({
 		key: child.id === null ? `position:${index}` : `id:${child.id}`,
 		node: child,

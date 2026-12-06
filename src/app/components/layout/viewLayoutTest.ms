@@ -64,6 +64,35 @@ test "a stack retains visited blocks across edits until removed" {
 	assert events.join(",") == "agents,sessions,removed sessions,removed agents";
 }
 
+test "a stack falls back to the first visible child while its active child is hidden" {
+	const first: HaroLayout = { kind: "block", id: "a", view: "agents", background: "#112233" };
+	const second: HaroLayout = { kind: "block", id: "b", view: "sessions", background: "#223344" };
+	const layout = (hidden: boolean): HaroLayout => ({
+		kind: "stack", active: "b", children: [first, { ...second, hidden }],
+	});
+	const [tree, setTree] = createSignal<HaroLayout>(layout(true));
+	const root = mockNode("root");
+	const mounted: string[] = [];
+	const block = (name: string, input: string): NeonNode => {
+		mounted.push(name);
+		return <Text>{name}</Text>;
+	};
+	const dispose = render(element(<LayoutView node={tree()} block={block} />),
+		mockHost(), root as unknown as HostNode);
+	try {
+		assert checkLayout(layout(true), []).ok;
+		assert mounted.join(",") == "agents", `mounted: ${mounted.join(",")}`;
+		setTree(layout(false));
+		flush();
+		assert flatMock(root).some(n => n.style?.backgroundColor == "#223344" && n.style?.display == "flex");
+		setTree(layout(true));
+		flush();
+		assert flatMock(root).some(n => n.style?.backgroundColor == "#112233" && n.style?.display == "flex");
+		assert flatMock(root).some(n => n.style?.backgroundColor == "#223344" && n.style?.display == "none");
+		assert mounted.join(",") == "agents,sessions", `mounted: ${mounted.join(",")}`;
+	} finally { dispose(); }
+}
+
 test "invalid nested layout fields are refused with the offending location" {
 	const cases: HaroLayout[] = [
 		{ kind: "block", view: "absent" },

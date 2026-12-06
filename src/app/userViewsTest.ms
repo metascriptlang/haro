@@ -123,7 +123,7 @@ test "a named view keeps its count across an edit and a broken edit keeps the la
 	views.close();
 }
 
-test "an edit that changes which library code views.ms uses applies in a fresh guest, whose state starts over" {
+test "adding and removing For in views.ms keeps the mounted view state" {
 	const s = sourcesIn("libraryEdit");
 	writeBrand(s, "mine v1");
 	const views = new UserViews(s);
@@ -142,19 +142,26 @@ test "an edit that changes which library code views.ms uses applies in a fresh g
 	const edited = views.reload();
 	flush();
 	assert edited.ok, edited.ok ? "" : edited.error;
-	assert mockToString(root).includes("tag v2") && mockToString(root).includes("count 0"),
-		`the edit shows in a fresh guest: ${mockToString(root)}`;
+	assert mockToString(root).includes("tag v2") && mockToString(root).includes("count 1"),
+		`adding For keeps the count: ${mockToString(root)}`;
 	tap(root);
-	assert mockToString(root).includes("count 1"), `the fresh guest answers: ${mockToString(root)}`;
+	assert mockToString(root).includes("count 2"), mockToString(root);
 
-	writeBrand(s, "mine v3", "function fail(): int32 { throw new Error(\"views init fails\"); }\nconst failed: int32 = fail();");
+	writeBrand(s, "mine v3");
+	const withoutFor = views.reload();
+	flush();
+	assert withoutFor.ok, withoutFor.ok ? "" : withoutFor.error;
+	assert mockToString(root).includes("mine v3") && mockToString(root).includes("count 2"),
+		`removing For keeps the count: ${mockToString(root)}`;
+
+	writeBrand(s, "mine v4", "function fail(): int32 { throw new Error(\"views init fails\"); }\nconst failed: int32 = fail();");
 	const refused = views.reload();
 	flush();
 	assert !refused.ok, "an edit that throws while loading was accepted";
-	assert mockToString(root).includes("tag v2") && mockToString(root).includes("count 1"),
+	assert mockToString(root).includes("mine v3") && mockToString(root).includes("count 2"),
 		`the last good view stays: ${mockToString(root)}`;
 	tap(root);
-	assert mockToString(root).includes("count 2"), `the last good view still answers: ${mockToString(root)}`;
+	assert mockToString(root).includes("count 3"), `the last good view still answers: ${mockToString(root)}`;
 
 	if (!writeFile(s.file, "import { HaroViews } from \"haro/views\";\nexport const views: HaroViews = {};\n").ok) {
 		throw new Error(`cannot write ${s.file}`);
@@ -164,7 +171,7 @@ test "an edit that changes which library code views.ms uses applies in a fresh g
 	const emptied = views.reload();
 	flush();
 	assert emptied.ok, emptied.ok ? "" : emptied.error;
-	assert mockToString(root).includes("compiled brand") && !mockToString(root).includes("tag v2"),
+	assert mockToString(root).includes("compiled brand") && !mockToString(root).includes("mine v3"),
 		`dropping the last view brings the compiled one back: ${mockToString(root)}`;
 	assert errors.length == 0, errors.join("\n");
 	views.close();

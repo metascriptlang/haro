@@ -82,8 +82,12 @@ const BAR_BOX: Style = { flexDirection: "column", flexShrink: 0 };
 
 function SidebarOf(props: { view: WorkspaceView; views: UserViews | null }): NeonNode {
 	const v = props.view;
-	return <Overridable views={props.views} name="sidebar" box={{ flexDirection: "column", flexShrink: 0 }}
-		fallback={(): NeonNode => <Sidebar haro={v.surface()} />} />;
+	const views = props.views;
+	const part = (name: string, shipped: () => NeonNode): NeonNode =>
+		<Overridable views={views} name={name} fallback={shipped}
+			box={{ flexDirection: "column", flexGrow: name == "agents" ? 1 : 0, flexShrink: 1, minHeight: 0 }} />;
+	return <Overridable views={views} name="sidebar" box={{ flexDirection: "column", flexShrink: 0 }}
+		fallback={(): NeonNode => <Sidebar haro={v.surface()} slot={part} />} />;
 }
 
 function HostFrame(props: { view: WorkspaceView; menu: (at: HostPane, x: number, y: number) => void; views?: UserViews | null }): NeonNode {

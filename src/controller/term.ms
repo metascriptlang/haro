@@ -23,13 +23,17 @@ import {
 	MouseInput,
 	PasteError,
 	Palette,
+	ScrollReport,
 	ShellMark,
 	VtError,
 	alternateScreen,
 	cursor,
 	scrollBottom,
+	scrollReport,
+	selection,
 	writeText,
 } from "../vt/vt";
+import { Marked } from "../select/select";
 import {
 	Decor,
 	FrameError,
@@ -140,6 +144,8 @@ export interface Term {
 	unsettled: PtySize | null;
 	tee: Tee | null;
 	seed: Seed | null;
+	sentScroll: ScrollReport | null;
+	sentSelection: Marked | null;
 }
 
 export struct Output {
@@ -221,6 +227,12 @@ export struct Frame {
 	title: string | null;
 	notifications: Vec<DesktopNotification>;
 	shell: Vec<ShellMark>;
+	scroll: ScrollReport | null;
+	selection: SelectionChange | null;
+}
+
+export struct SelectionChange {
+	marked: Marked | null;
 }
 
 const HIDDEN: CursorLook = { visible: false, shape: CursorShape.Block, blinking: false };
@@ -240,6 +252,8 @@ function idleFrame(more: boolean, ended: boolean): Frame {
 		title: null,
 		notifications: [],
 		shell: [],
+		scroll: null,
+		selection: null,
 	};
 }
 
@@ -272,6 +286,8 @@ export function openTerm(
 		unsettled: null,
 		tee: null,
 		seed: null,
+		sentScroll: null,
+		sentSelection: null,
 	});
 }
 
@@ -392,6 +408,8 @@ export function pumpFrame(this t: Term): Result<Frame, TermError> {
 		if (!named.ok) { return Result.err(TermError.EventsFailed); }
 		title = named.value;
 	}
+	const scroll = try t.scrollChange();
+	const selected = try t.selectionChange();
 	const events = vt.takeEvents();
 	const copied = vt.takeClipboard();
 	const asked = vt.clipboardAsked();
@@ -406,6 +424,8 @@ export function pumpFrame(this t: Term): Result<Frame, TermError> {
 			title: title,
 			notifications: events.notifications,
 			shell: events.shell,
+			scroll: scroll,
+			selection: selected,
 		});
 	}
 	return Result.ok({
@@ -422,7 +442,35 @@ export function pumpFrame(this t: Term): Result<Frame, TermError> {
 		title: title,
 		notifications: events.notifications,
 		shell: events.shell,
+		scroll: scroll,
+		selection: selected,
 	});
+}
+
+function scrollChange(this t: Term): Result<ScrollReport | null, TermError> {
+	const s = t.session;
+	if (s === null) { return Result.ok(null); }
+	const read = s.vt.scrollReport();
+	if (!read.ok) { return Result.err(TermError.VtFailed); }
+	const now = read.value;
+	const sent = t.sentScroll;
+	if (sent !== null && sent == now) { return Result.ok(null); }
+	t.sentScroll = now;
+	const changed: ScrollReport | null = now;
+	return Result.ok(changed);
+}
+
+function selectionChange(this t: Term): Result<SelectionChange | null, TermError> {
+	const s = t.session;
+	if (s === null) { return Result.ok(null); }
+	const read = s.vt.selection();
+	if (!read.ok) { return Result.err(TermError.VtFailed); }
+	const now = read.value;
+	const sent = t.sentSelection;
+	if ((now === null && sent === null) || (now !== null && sent !== null && now == sent)) { return Result.ok(null); }
+	t.sentSelection = now;
+	const changed: SelectionChange | null = { marked: now };
+	return Result.ok(changed);
 }
 
 export function predictTyped(this t: Term, bytes: Readonly<Span<uint8>>): void {

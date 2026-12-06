@@ -4,7 +4,8 @@ import { NeonEvent } from "../../../../../../neon/src/render/event";
 import { Clipboard } from "../../../../../../neon/src/api/clipboard";
 import { ViewHandle } from "../../../../../../neon/src/components/primitives";
 import { CellInk, RowNote, RowTint } from "../../../../grid/lines";
-import { CommandDone, MouseGeometry, ShellMark, ShellStep, geometryOf } from "../../../../vt/vt";
+import { CommandDone, MouseGeometry, ScrollReport, ShellMark, ShellStep, geometryOf } from "../../../../vt/vt";
+import { Marked } from "../../../../select/select";
 import { Config } from "../../../../config/config";
 import { HookPane, KeyAnswer } from "../../../../config/hooks";
 import { KeyEvent } from "../../../../keys/keys";
@@ -51,6 +52,7 @@ export interface Desktop {
 	exited: (code: int32) => void;
 	windowAction: (action: Action) => void;
 	looking: (on: boolean) => void;
+	stateChanged: () => void;
 }
 
 export interface Report {
@@ -128,6 +130,8 @@ export interface PaneModel {
 	decorations: int32;
 	mouseGeometry: MouseGeometry;
 	layoutWidth: number;
+	scroll: ScrollReport | null;
+	selected: Marked | null;
 	layoutHeight: number;
 }
 
@@ -202,6 +206,8 @@ export function open(
 		decorations: 0,
 		mouseGeometry: geometryOf(1, 1, 1, 1),
 		layoutWidth: 0,
+		scroll: null,
+		selected: null,
 		layoutHeight: 0,
 	};
 	pane.cursor.useEffects(started.cursor);
@@ -386,6 +392,7 @@ function applied(this m: PaneModel, got: IoFrame): void {
 			m.desktop.attention();
 		}
 		for (const mark of f.shell) { m.marked(mark); }
+		m.reportState(f.scroll, f.selection?.marked ?? null, f.selection !== null);
 		if (f.held) {
 			m.stats.tally.held += 1;
 			m.watchHold();
@@ -418,6 +425,28 @@ function applied(this m: PaneModel, got: IoFrame): void {
 	}
 	const exit = got.exit;
 	if (exit !== null) { m.shellEnded(exit); }
+}
+
+export enum ScrollPlace {
+	End,
+	History,
+	Alternate,
+}
+
+export function placeOf(r: ScrollReport): ScrollPlace {
+	if (r.alternate) { return ScrollPlace.Alternate; }
+	return r.offset + r.len >= r.total ? ScrollPlace.End : ScrollPlace.History;
+}
+
+function reportState(this m: PaneModel, scroll: ScrollReport | null, marked: Marked | null, selectionChanged: boolean): void {
+	let changed = selectionChanged;
+	if (selectionChanged) { m.selected = marked; }
+	if (scroll !== null) {
+		const was = m.scroll;
+		if (was === null || placeOf(was) != placeOf(scroll)) { changed = true; }
+		m.scroll = scroll;
+	}
+	if (changed) { m.desktop.stateChanged(); }
 }
 
 function retitle(this m: PaneModel): void {

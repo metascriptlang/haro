@@ -9,6 +9,8 @@ import {
 	Underline,
 	geometryOf,
 	lines,
+	selectionClear,
+	selectionSet,
 	writeText,
 } from "../vt/vt";
 import { predict } from "./predict";
@@ -577,5 +579,28 @@ test "a predicted key is drawn underlined past the cursor without entering the V
 			assert wrong.value.cursor?.x == 3;
 		}
 		assert t.decor.ahead.misses == 1;
+	}).ok;
+}
+
+test "a frame carries the scroll and the selection only when they changed" {
+	assert onFresh("one\r\ntwo", (t: Term, sink: Sink): void => {
+		const first = t.pumpFrame();
+		assert first.ok && first.value.scroll !== null && !first.value.scroll.alternate;
+		assert first.ok && first.value.selection === null;
+		const same = t.pumpFrame();
+		assert same.ok && same.value.scroll === null && same.value.selection === null;
+		const s = t.session;
+		assert s !== null;
+		if (s === null) { return; }
+		assert s.vt.selectionSet({ range: { start: { row: 0, col: 0 }, end: { row: 0, col: 2 } }, block: false }).ok;
+		const picked = t.pumpFrame();
+		assert picked.ok && picked.value.selection !== null;
+		const marked = picked.ok ? picked.value.selection?.marked ?? null : null;
+		assert marked !== null && marked.range.start.col == 0 && marked.range.end.col == 2;
+		const kept = t.pumpFrame();
+		assert kept.ok && kept.value.selection === null;
+		assert s.vt.selectionClear().ok;
+		const cleared = t.pumpFrame();
+		assert cleared.ok && cleared.value.selection !== null && cleared.value.selection.marked === null;
 	}).ok;
 }

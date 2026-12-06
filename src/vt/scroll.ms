@@ -121,3 +121,20 @@ export function atBottom(this vt: Vt): Result<boolean, VtError> {
 	const bar = try vt.scrollbar();
 	return Result.ok(bar.offset + bar.len >= bar.total);
 }
+
+export struct ScrollReport {
+	total: int32;
+	offset: int32;
+	len: int32;
+	alternate: boolean;
+}
+
+export function scrollReport(this vt: Vt): Result<ScrollReport, VtError> {
+	const bar = try vt.scrollbar();
+	return Result.ok({
+		total: bar.total as int32,
+		offset: bar.offset as int32,
+		len: bar.len as int32,
+		alternate: try vt.alternateScreen(),
+	});
+}

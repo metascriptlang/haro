@@ -81,6 +81,7 @@ export {
 } from "./render";
 export {
 	PromptJump,
+	ScrollReport,
 	alternateScreen,
 	anchorRow,
 	anchorTop,
@@ -91,6 +92,7 @@ export {
 	scrollLines,
 	scrollOffset,
 	scrollPages,
+	scrollReport,
 	scrollTop,
 } from "./scroll";
 export {

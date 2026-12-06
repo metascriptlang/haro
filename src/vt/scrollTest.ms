@@ -10,6 +10,7 @@ import {
 	scrollLines,
 	scrollOffset,
 	scrollPages,
+	scrollReport,
 	scrollTop,
 	update,
 	writeText,
@@ -98,5 +99,26 @@ test "new output while scrolled up leaves the view where it was" {
 		vt.scrollBottom();
 		assert vt.update().ok;
 		assert vt.topLine() == "r11";
+	}
+}
+
+test "the scroll report gives history rows, the view's place and length, and the alternate screen" {
+	const created = Vt.create(10, 4);
+	assert created.ok;
+	if (created.ok) {
+		const vt = created.value;
+		defer vt.free();
+		vt.writeText(numberedLines(10));
+		assert vt.update().ok;
+		const end = try vt.scrollReport() catch null;
+		assert end !== null && end.total == 10 && end.offset == 6 && end.len == 4 && !end.alternate;
+		vt.scrollLines(-2);
+		assert vt.update().ok;
+		const up = try vt.scrollReport() catch null;
+		assert up !== null && up.offset == 4 && up.total == 10;
+		vt.writeText("\x1b[?1049h");
+		assert vt.update().ok;
+		const alt = try vt.scrollReport() catch null;
+		assert alt !== null && alt.alternate;
 	}
 }

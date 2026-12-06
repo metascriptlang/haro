@@ -4,7 +4,7 @@ import { CellMetrics } from "../../ui/cellText";
 import { NeonEvent, neonEvent } from "../../../../../../neon/src/render/event";
 import { installClipboardServices } from "../../../../../../neon/src/api/clipboardServices";
 import { Config, defaults } from "../../../../config/config";
-import { CommandDone, CursorShape, writeText } from "../../../../vt/vt";
+import { CommandDone, CursorShape, scrollLines, selectionSet, writeText } from "../../../../vt/vt";
 import { RowNote, RowTint } from "../../../../grid/lines";
 import { open, NoticeModel } from "../notice/notice";
 import { open, PasteDialogModel } from "../paste/pasteDialog";
@@ -55,10 +55,11 @@ interface Calls {
 	reloaded: int32;
 	exits: string;
 	actions: string;
+	changes: int32;
 }
 
 function noCalls(): Calls {
-	return { fatal: "", noted: "", title: "", titleBelled: false, notified: "", closed: 0, attentions: 0, hand: false, handSets: 0, opened: 0, reloaded: 0, exits: "", actions: "" };
+	return { fatal: "", noted: "", title: "", titleBelled: false, notified: "", closed: 0, attentions: 0, hand: false, handSets: 0, opened: 0, reloaded: 0, exits: "", actions: "", changes: 0 };
 }
 
 function desktopFor(calls: Calls): Desktop {
@@ -85,6 +86,7 @@ function desktopFor(calls: Calls): Desktop {
 			}
 		},
 		looking: (on: boolean): void => {},
+		stateChanged: (): void => { calls.changes += 1; },
 	};
 }
 
@@ -933,5 +935,31 @@ test "files dropped on a pane are typed into its terminal as their quoted paths,
 		} else {
 			assert sink.sent == "/tmp/a.txt '/tmp/My File.png'", sink.sent;
 		}
+	}).ok;
+}
+
+test "a pane tells the window when its view moves between the end, history and the alternate screen, or its selection changes" {
+	let lines = "";
+	for (let i = 0; i < 60; i++) { lines += `line ${i}\r\n`; }
+	assert onFresh(lines, (t: Term, sink: Sink): void => {
+		const calls = noCalls();
+		const m = paneOf(t, calls);
+		m.refresh();
+		assert calls.changes == 1 && m.scroll !== null && m.scroll.offset + m.scroll.len >= m.scroll.total;
+		m.refresh();
+		assert calls.changes == 1;
+		const s = t.session;
+		assert s !== null;
+		if (s === null) { return; }
+		s.vt.scrollLines(-3);
+		m.refresh();
+		assert calls.changes == 2 && m.scroll !== null && m.scroll.offset + m.scroll.len < m.scroll.total;
+		const offset = m.scroll?.offset ?? -1;
+		s.vt.scrollLines(-1);
+		m.refresh();
+		assert calls.changes == 2 && m.scroll !== null && m.scroll.offset == offset - 1;
+		assert s.vt.selectionSet({ range: { start: { row: 1, col: 0 }, end: { row: 1, col: 3 } }, block: false }).ok;
+		m.refresh();
+		assert calls.changes == 3 && m.selected !== null && m.selected.range.end.col == 3;
 	}).ok;
 }

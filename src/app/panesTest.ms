@@ -81,6 +81,7 @@ when (!windows) {
 			exited: (code: int32): void => { seen.exits += `${pane as int32}:${code} `; },
 			windowAction: (action: Action): void => {},
 			looking: (on: boolean): void => {},
+			stateChanged: (): void => {},
 		};
 	}
 

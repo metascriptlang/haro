@@ -209,19 +209,26 @@ function adjustSelection(this c: Controls, t: Term, vt: Vt, step: Step): Result<
 export function selectBy(this c: Controls, t: Term, request: SelectRequest): Result<boolean, TermError> {
 	const vt = t.vtOf();
 	if (vt === null) { return Result.ok(false); }
-	if (request.op == SelectOp.Clear) {
-		try c.pointer.clear(vt);
-		return Result.ok(true);
+	match (request.op) {
+		SelectOp.Clear => {
+			try c.pointer.clear(vt);
+			return Result.ok(true);
+		},
+		SelectOp.Adjust => { return c.adjustSelection(t, vt, request.step); },
+		SelectOp.AtCursor => {
+			const at = try vt.cursorPoint();
+			const range = try vt.unitAt(request.unit, at);
+			try c.place(vt, Selection.press(request.unit, range, false));
+			return Result.ok(true);
+		},
+		SelectOp.At => {
+			const bar = try vt.scrollReport();
+			if (request.at.row >= bar.total || request.at.col >= t.cols) {
+				return Result.err(TermError.SelectionOutside);
+			}
+			const range = try vt.unitAt(request.unit, request.at);
+			try c.place(vt, Selection.press(request.unit, range, false));
+			return Result.ok(true);
+		},
 	}
-	if (request.op == SelectOp.Adjust) { return c.adjustSelection(t, vt, request.step); }
-	let at = request.at;
-	if (request.op == SelectOp.AtCursor) {
-		at = try vt.cursorPoint();
-	} else {
-		const bar = try vt.scrollReport();
-		if (at.row >= bar.total || at.col >= t.cols) { return Result.err(TermError.SelectionOutside); }
-	}
-	const range = try vt.unitAt(request.unit, at);
-	try c.place(vt, Selection.press(request.unit, range, false));
-	return Result.ok(true);
 }

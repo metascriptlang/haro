@@ -34,12 +34,12 @@ export enum SelectOp {
 	Clear,
 }
 
-export struct SelectRequest {
-	op: SelectOp;
-	at: Point;
-	unit: Unit;
-	step: Step;
-}
+export struct SelectRequest = match (op: SelectOp) {
+	SelectOp.At => { at: Point, unit: Unit },
+	SelectOp.AtCursor => { unit: Unit },
+	SelectOp.Adjust => { step: Step },
+	SelectOp.Clear => {},
+};
 
 export struct Marked {
 	range: Range;

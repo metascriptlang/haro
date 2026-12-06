@@ -18,7 +18,7 @@ import {
 import { Action, KeyEntry, keyList } from "../input/bindings";
 import { AppCommand, AppCommandKind, commandOf } from "../command/command";
 import { Rgb, ScrollReport } from "../vt/vt";
-import { SelectOp, SelectRequest, Step, Unit } from "../select/select";
+import { SelectOp, SelectRequest } from "../select/select";
 import { chromeBackground } from "./theme";
 import { vtBuild } from "../vt/snapshot";
 import { gridSize } from "../grid/size";
@@ -1740,16 +1740,16 @@ export function run(this v: WorkspaceView, c: AppCommand): void {
 			p.model.typeText(c.text);
 		},
 		AppCommandKind.SelectAt => {
-			v.selectIn(c.pane, "select", { op: SelectOp.At, at: { row: c.row, col: c.col }, unit: c.unit, step: Step.Left });
+			v.selectIn(c.pane, "select", { op: SelectOp.At, at: { row: c.row, col: c.col }, unit: c.unit });
 		},
 		AppCommandKind.SelectAtCursor => {
-			v.selectIn(c.pane, "select_at_cursor", { op: SelectOp.AtCursor, at: { row: 0, col: 0 }, unit: c.unit, step: Step.Left });
+			v.selectIn(c.pane, "select_at_cursor", { op: SelectOp.AtCursor, unit: c.unit });
 		},
 		AppCommandKind.AdjustSelection => {
-			v.selectIn(c.pane, "adjust_selection", { op: SelectOp.Adjust, at: { row: 0, col: 0 }, unit: Unit.Cell, step: c.step });
+			v.selectIn(c.pane, "adjust_selection", { op: SelectOp.Adjust, step: c.step });
 		},
 		AppCommandKind.ClearSelection => {
-			v.selectIn(c.pane, "clear_selection", { op: SelectOp.Clear, at: { row: 0, col: 0 }, unit: Unit.Cell, step: Step.Left });
+			v.selectIn(c.pane, "clear_selection", { op: SelectOp.Clear });
 		},
 		AppCommandKind.DismissNotice => {
 			const p = v.paneAt(c.pane);

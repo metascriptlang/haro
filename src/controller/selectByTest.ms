@@ -11,18 +11,18 @@ function point(row: int32, col: int32): Point {
 }
 
 function at(row: int32, col: int32, unit: Unit): SelectRequest {
-	return { op: SelectOp.At, at: point(row, col), unit: unit, step: Step.Left };
+	return { op: SelectOp.At, at: point(row, col), unit: unit };
 }
 
 function cursorUnit(unit: Unit): SelectRequest {
-	return { op: SelectOp.AtCursor, at: point(0, 0), unit: unit, step: Step.Left };
+	return { op: SelectOp.AtCursor, unit: unit };
 }
 
 function adjust(step: Step): SelectRequest {
-	return { op: SelectOp.Adjust, at: point(0, 0), unit: Unit.Cell, step: step };
+	return { op: SelectOp.Adjust, step: step };
 }
 
-const CLEAR: SelectRequest = { op: SelectOp.Clear, at: point(0, 0), unit: Unit.Cell, step: Step.Left };
+const CLEAR: SelectRequest = { op: SelectOp.Clear };
 
 function marked(t: Term): Marked | null {
 	const vt = vtOf(t);

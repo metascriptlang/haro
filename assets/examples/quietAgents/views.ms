@@ -1,9 +1,11 @@
 import {
-	AGENT_ROW_HEIGHT, Accessor, AgentIcon, AgentStatus, CAPTION_SIZE, CHROME_ALERT, CHROME_FOREGROUND,
-	CHROME_MUTED, CHROME_SELECTED, ChromeCaption, ChromeText, ForKeyedBy, HaroViews, INSET, IconColumn,
-	NeonEvent, NeonNode, RowKind, RowRole, ScrollView, SectionLabel, Show, SidebarRow, TEXT_SIZE, View,
-	ViewProps, agentRowsOf,
+	Accessor, ForKeyedBy, HaroViews, NeonEvent, NeonNode, ScrollView, Show, View, ViewProps,
 } from "haro/views";
+import {
+	AGENT_ROW_HEIGHT, AgentIcon, AgentStatus, CAPTION_SIZE, CHROME_ALERT, CHROME_FOREGROUND, CHROME_MUTED,
+	CHROME_SELECTED, ChromeCaption, ChromeText, INSET, IconColumn, RowKind, RowRole, SectionLabel, SidebarRow,
+	TEXT_SIZE, agentRowsOf,
+} from "haro/sidebar";
 import { AppCommandKind, HostId, PaneId, SidebarHost } from "haro/surface";
 
 function Agents(props: ViewProps): NeonNode {

@@ -146,7 +146,7 @@ test "a press inside an unfocused pane focuses it" {
 
 function longPathHost(): SidebarHost {
 	const pane: SidebarPane = { id: 1, title: "Claude Code", cwd: "/home/dev/projects/haro/src/app/components/features",
-		branch: "", focused: true, badge: "" };
+		branch: "", focused: true, badge: "", argv: [] };
 	const tab: SidebarTab = { id: 1, session: 1, title: "1", active: true, attention: false, panes: [pane] };
 	return {
 		id: 7, label: "remote", state: "", latency: "", reason: "", header: true, shown: true,

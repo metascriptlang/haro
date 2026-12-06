@@ -552,6 +552,8 @@ test "ctrl h reaches Neovim in a pane that runs it, and moves the focus again on
 	assert await until((): boolean => focusedIs(v, 2));
 	const programs = v.sidebarHosts()[0].tabs[0].panes.map((p): string => `${p.id}:${p.program}`).join(",");
 	assert programs == "1:,2:nvim", programs;
+	const argv = v.sidebarHosts()[0].tabs[0].panes.map((p): string => `${p.id}:${p.argv.join(" ")}`).join(",");
+	assert argv == "1:,2:/opt/homebrew/bin/nvim notes.md", argv;
 	const two = v.primary().panes.paneOf(2 as PaneId)?.model ?? null;
 	assert two !== null;
 	if (two === null) { return; }
@@ -1098,7 +1100,7 @@ test "the surface reads live queries and runs the same window dispatch" {
 	try {
 		const tab: SidebarTab = {
 			id: 1, session: 1, title: "shell", active: true, attention: false,
-			panes: [{ id: 1, title: "shell", cwd: "~", branch: "", focused: true, badge: "" }],
+			panes: [{ id: 1, title: "shell", cwd: "~", branch: "", focused: true, badge: "", argv: [] }],
 		};
 		v.setTabs([{
 			id: 0, label: "local", state: "", latency: "", reason: "",

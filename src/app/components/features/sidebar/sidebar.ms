@@ -500,7 +500,7 @@ export function Sidebar(props: { haro: HaroSurface }): NeonNode {
 }
 
 function pane(id: int32, title: string, focused: boolean): SidebarPane {
-	return { id: id, title: title, cwd: "", branch: "", focused: focused, badge: "" };
+	return { id: id, title: title, cwd: "", branch: "", focused: focused, badge: "", argv: [] };
 }
 
 function tab(id: int32, active: boolean, panes: SidebarPane[]): SidebarTab {

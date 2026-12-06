@@ -27,7 +27,7 @@ import { ICON_MONITOR, ICON_SERVER } from "../../ui/marks";
 function tab(id: int32, active: boolean): SidebarTab {
 	return {
 		id: id, session: id, title: "tab", active: active, attention: false,
-		panes: [{ id: id, title: "pane", cwd: "", branch: "", focused: active, badge: "" }],
+		panes: [{ id: id, title: "pane", cwd: "", branch: "", focused: active, badge: "", argv: [] }],
 	};
 }
 

@@ -25,6 +25,7 @@ export struct SidebarPane {
 	focused: boolean;
 	badge: string;
 	program: string;
+	argv: string[];
 	resumes: string;
 	zoomed: boolean;
 	scroll: PaneScroll | null;

@@ -1063,6 +1063,7 @@ function sidebarTabs(this v: WorkspaceView, h: LinkedHost): SidebarTab[] {
 				focused: id == tab.focused,
 				badge: "",
 				program: programName(context?.foreground ?? []),
+				argv: context?.foreground ?? [],
 				resumes: context?.resumes ?? "",
 				zoomed: tab.zoomed !== null && tab.zoomed == id,
 				scroll: paneScroll(model?.scroll ?? null),

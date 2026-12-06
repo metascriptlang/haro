@@ -52,7 +52,7 @@ interface Rig {
 function host(id: int32, label: string): SidebarHost {
 	const tabs: SidebarTab[] = [{
 		id: 1, session: 1, title: "tab", active: id == 7, attention: false,
-		panes: [{ id: 1, title: "pane", cwd: "", branch: "", focused: true, badge: "" }],
+		panes: [{ id: 1, title: "pane", cwd: "", branch: "", focused: true, badge: "", argv: [] }],
 	}];
 	return {
 		id: id, label: label, state: "", latency: "", reason: "",

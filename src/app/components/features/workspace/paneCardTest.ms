@@ -421,7 +421,7 @@ test "a pane title shows its path from ~, marks a working agent and nothing for 
 	h.hosts = accessor((): SidebarHost[] => {
 		const tab: SidebarTab = {
 			id: 1, session: 1, title: "shell", active: true, attention: false,
-			panes: [{ id: 1, title: "shell", cwd: "/Users/me/src", branch: "", focused: true, badge: "" }],
+			panes: [{ id: 1, title: "shell", cwd: "/Users/me/src", branch: "", focused: true, badge: "", argv: [] }],
 		};
 		return [{
 			home: "/Users/me",

@@ -37,10 +37,10 @@ function machine(id: int32, shown: boolean): SidebarHost {
 	const tabs: SidebarTab[] = [
 		{ id: 1, session: 1, title: "shell", active: shown,
 			attention: false, panes: [{ id: 1, title: "shell",
-				cwd: "~/project", branch: "main", focused: true, badge: "" }] },
+				cwd: "~/project", branch: "main", focused: true, badge: "", argv: [] }] },
 		{ id: 2, session: 1, title: "build", active: false,
 			attention: true, panes: [{ id: 2, title: "build",
-				cwd: "", branch: "", focused: false, badge: "" }] },
+				cwd: "", branch: "", focused: false, badge: "", argv: [] }] },
 	];
 	return {
 		id: id, label: id == 0 ? "local" : "remote", shown: shown,

@@ -4,9 +4,9 @@ import { Loaded, checkConfig, configStamp, empty, load } from "../config/source"
 import { resourcePath } from "../../../ion/src/index";
 import { cwd } from "std/process";
 import { homeDir } from "std/os";
+import { dirname } from "std/fs/path";
+import { nextChanges, watch } from "std/fs/watch";
 
-// Polled until compiler card 2026-09-26-await-on-fs-watch-never-resumes lets a watch resume in an Ion window
-const CONFIG_POLL_MS = 1000;
 const ASSETS = resourcePath() == ""
 	? `${cwd().replaceAll("\\", "/")}/assets`
 	: `${resourcePath().replaceAll("\\", "/")}/assets`;
@@ -102,14 +102,24 @@ export function shellScripts(this w: ConfigWatch): string | null {
 	return w.loaded.config.shellIntegration ? `${ASSETS}/shell` : null;
 }
 
-export function watchConfig(
+export async function watchConfig(
 	this w: ConfigWatch,
 	handler: (c: Config | null, error: string) => void,
-): void {
-	setTimeout((): void => {
-		w.watchConfig(handler);
+): Promise<void> {
+	const dir = dirname(w.file);
+	const opened = watch(dir, true);
+	if (!opened.ok) {
+		handler(null, `cannot watch ${dir} for config edits: ${opened.error.toString()}`);
+		return;
+	}
+	while (true) {
+		const changes = await nextChanges(opened.value);
+		if (changes.ended) {
+			handler(null, `the watch on ${dir} ended, so config edits apply after a restart`);
+			return;
+		}
 		w.pollReporting(handler);
-	}, CONFIG_POLL_MS);
+	}
 }
 
 function pollReporting(this w: ConfigWatch, handler: (c: Config | null, error: string) => void): void {
@@ -191,6 +201,33 @@ test "a changed config file is handed over, and one with an error keeps the last
 	const fixed = handed;
 	assert fixed !== null;
 	if (fixed !== null) { assert fixed.fontSize == 21; }
+}
+
+test "an edit to a watched config folder is handed over without a poll" {
+	const dir = `${cwd()}/out/eventConfig`;
+	assert ensureDir(dir).ok;
+	const path = `${dir}/config.ms`;
+	const head = `import { HaroConfig } from "haro";\n\nexport const config: HaroConfig = `;
+	assert writeFile(path, `${head}{ fontSize: 13 };\n`).ok;
+	const w = ConfigWatch.forFile(path);
+	const loadStart = performance.now();
+	w.readConfig();
+	const loadMs = performance.now() - loadStart;
+	assert w.error == "";
+	let handed: int32 = 0;
+	let at = 0.0;
+	const _watching = w.watchConfig((c: Config | null, error: string): void => {
+		if (c !== null) { handed = c.fontSize as int32; at = performance.now(); }
+	});
+	const wrote = performance.now();
+	assert writeFile(path, `${head}{ fontSize: 17 };\n`).ok;
+	const deadline = wrote + 60000.0;
+	while (handed != 17 && performance.now() < deadline) {
+		await new Promise<void>((done: () => void): void => { setTimeout(done, 10); });
+	}
+	assert handed == 17, `no edit handed over within 60 s (last ${handed})`;
+	console.log(`config watch: edit handed over ${Math.round(at - wrote)} ms after the write; ` +
+		`one config load takes ${Math.round(loadMs)} ms`);
 }
 
 test "a reload now hands the file over although its stamp has not changed" {

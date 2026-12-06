@@ -486,7 +486,7 @@ async function openWindow(
 					});
 				};
 				applyConfig = apply;
-				config.watchConfig(apply);
+				const _watching = config.watchConfig(apply);
 			},
 		},
 		stats: stats,

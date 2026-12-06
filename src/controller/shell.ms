@@ -11,6 +11,7 @@ import { Annotation, Decoration, FrameRows, none } from "./rows";
 import { Action } from "../input/bindings";
 import { Direction } from "../workspace/workspace";
 import { Hit, vtOf } from "./controls";
+import { SelectRequest } from "../select/select";
 import { nativeSnapshot, pwd, snapshot, title } from "../vt/vt";
 import { fileUri, isLocalHost } from "../term/pwd";
 import { exists, isDir } from "std/fs";
@@ -172,6 +173,7 @@ export actor Shell {
 	wheel(notches: float64, h: Hit): void { this.io?.wheel(notches, h); }
 	autoscroll(): void { this.io?.autoscroll(); }
 	act(action: Action, text: string): void { this.io?.act(action, text); }
+	select(request: SelectRequest): void { this.io?.select(request); }
 	openSides(open: BitSet<Direction>): void {
 		const io = this.io;
 		if (io !== null) { io.controls.openSides = open; }
@@ -400,6 +402,7 @@ export function portOf(shell: Shell): IoPort {
 		wheel: (notches: float64, h: Hit): void => { shell.wheel(notches, h); },
 		autoscroll: (): void => { shell.autoscroll(); },
 		act: (action: Action, text: string): void => { shell.act(action, text); },
+		select: (request: SelectRequest): void => { shell.select(request); },
 		openSides: (open: BitSet<Direction>): void => { shell.openSides(open); },
 		closeKey: (): void => { shell.closeKey(); },
 		closeWindow: (): void => { shell.closeWindow(); },

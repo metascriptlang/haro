@@ -5,7 +5,7 @@ import { Clipboard } from "../../../../../../neon/src/api/clipboard";
 import { ViewHandle } from "../../../../../../neon/src/components/primitives";
 import { CellInk, RowNote, RowTint } from "../../../../grid/lines";
 import { CommandDone, MouseGeometry, ScrollReport, ShellMark, ShellStep, geometryOf } from "../../../../vt/vt";
-import { Marked } from "../../../../select/select";
+import { Marked, Range, SelectRequest } from "../../../../select/select";
 import { Config } from "../../../../config/config";
 import { HookPane, KeyAnswer } from "../../../../config/hooks";
 import { KeyEvent } from "../../../../keys/keys";
@@ -36,7 +36,7 @@ import {
 	label,
 	settingsOf,
 } from "../../../../controller/io";
-import { TermError, exitCodeText } from "../../../../controller/term";
+import { SelectionChange, TermError, exitCodeText } from "../../../../controller/term";
 
 const HOLD_RECHECK_MS = 100;
 const AUTOSCROLL_MS = 15;
@@ -132,6 +132,8 @@ export interface PaneModel {
 	layoutWidth: number;
 	scroll: ScrollReport | null;
 	selected: Marked | null;
+	reaching: Range | null;
+	named: string;
 	layoutHeight: number;
 }
 
@@ -208,6 +210,8 @@ export function open(
 		layoutWidth: 0,
 		scroll: null,
 		selected: null,
+		reaching: null,
+		named: "",
 		layoutHeight: 0,
 	};
 	pane.cursor.useEffects(started.cursor);
@@ -246,6 +250,8 @@ function reported(this m: PaneModel, f: Failure): void {
 		return;
 	}
 	match (error) {
+		TermError.NoSelection => { m.report.note(`${m.named}: no selection to adjust`); },
+		TermError.SelectionOutside => { m.report.note(`${m.named}: that cell is outside the screen and its history`); },
 		TermError.InputBacklogged => {
 			m.notify("the program has not read the last 16 MB sent to it, so this input was dropped");
 		},
@@ -392,7 +398,7 @@ function applied(this m: PaneModel, got: IoFrame): void {
 			m.desktop.attention();
 		}
 		for (const mark of f.shell) { m.marked(mark); }
-		m.reportState(f.scroll, f.selection?.marked ?? null, f.selection !== null);
+		m.reportState(f.scroll, f.selection);
 		if (f.held) {
 			m.stats.tally.held += 1;
 			m.watchHold();
@@ -438,9 +444,12 @@ export function placeOf(r: ScrollReport): ScrollPlace {
 	return r.offset + r.len >= r.total ? ScrollPlace.End : ScrollPlace.History;
 }
 
-function reportState(this m: PaneModel, scroll: ScrollReport | null, marked: Marked | null, selectionChanged: boolean): void {
-	let changed = selectionChanged;
-	if (selectionChanged) { m.selected = marked; }
+function reportState(this m: PaneModel, scroll: ScrollReport | null, picked: SelectionChange | null): void {
+	let changed = picked !== null;
+	if (picked !== null) {
+		m.selected = picked.marked;
+		m.reaching = picked.ends;
+	}
 	if (scroll !== null) {
 		const was = m.scroll;
 		if (was === null || placeOf(was) != placeOf(scroll)) { changed = true; }
@@ -568,6 +577,11 @@ function menuClicked(this m: PaneModel, id: string): void {
 
 export function perform(this m: PaneModel, action: Action): void {
 	m.io.act(action, "");
+	m.refresh();
+}
+
+export function select(this m: PaneModel, request: SelectRequest): void {
+	m.io.select(request);
 	m.refresh();
 }
 

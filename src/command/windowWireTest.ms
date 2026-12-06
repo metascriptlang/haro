@@ -2,6 +2,7 @@ import { Axis, PaneId, SessionId, TabId } from "../workspace/tree";
 import { HostId } from "../workspace/hosted";
 import { AppCommand, AppCommandKind } from "./command";
 import { Action } from "../input/bindings";
+import { Step, Unit } from "../select/select";
 import {
 	MAX_WINDOW_PACKET_BYTES, WindowPacket, WindowReply, WindowReplyKind,
 	WindowRequest, WindowRequestKind, readWindowReply, readWindowRequest,
@@ -213,4 +214,52 @@ test "swap and send_text requests name real panes, two different panes and a non
 	assert send(1, "x");
 	assert !send(0, "x");
 	assert !send(1, "");
+}
+
+test "selection requests name a real pane and a cell inside the numbers, and the words the wire knows" {
+	const at = (pane: int32, row: int32, col: int32): boolean => readWindowRequest(JSON.stringify({
+		kind: WindowRequestKind.Run,
+		command: { kind: AppCommandKind.SelectAt, pane: { host: 0 as HostId, pane: pane as PaneId }, row: row, col: col, unit: Unit.Word },
+	} as WindowRequest)).ok;
+	assert at(1, 0, 0);
+	assert at(1, 2147483647, 5);
+	assert !at(0, 0, 0);
+	assert !at(1, -1, 0);
+	assert !at(1, 0, -1);
+	const cursor = (pane: int32): boolean => readWindowRequest(JSON.stringify({
+		kind: WindowRequestKind.Run,
+		command: { kind: AppCommandKind.SelectAtCursor, pane: { host: 0 as HostId, pane: pane as PaneId }, unit: Unit.Line },
+	} as WindowRequest)).ok;
+	assert cursor(1);
+	assert !cursor(0);
+	const adjust = (pane: int32): boolean => readWindowRequest(JSON.stringify({
+		kind: WindowRequestKind.Run,
+		command: { kind: AppCommandKind.AdjustSelection, pane: { host: 0 as HostId, pane: pane as PaneId }, step: Step.PageUp },
+	} as WindowRequest)).ok;
+	assert adjust(1);
+	assert !adjust(0);
+	const clear = (host: int32, pane: int32): boolean => readWindowRequest(JSON.stringify({
+		kind: WindowRequestKind.Run,
+		command: { kind: AppCommandKind.ClearSelection, pane: { host: host as HostId, pane: pane as PaneId } },
+	} as WindowRequest)).ok;
+	assert clear(0, 1);
+	assert !clear(-1, 1);
+	assert !clear(0, 0);
+}
+
+test "a request with a unit or direction word the wire does not know is refused" {
+	const unit = JSON.stringify({
+		kind: WindowRequestKind.Run,
+		command: { kind: AppCommandKind.SelectAtCursor, pane: { host: 0 as HostId, pane: 1 as PaneId }, unit: Unit.Line },
+	} as WindowRequest);
+	assert unit.includes("Line");
+	assert readWindowRequest(unit).ok;
+	assert !readWindowRequest(unit.replace("Line", "Paragraph")).ok;
+	const step = JSON.stringify({
+		kind: WindowRequestKind.Run,
+		command: { kind: AppCommandKind.AdjustSelection, pane: { host: 0 as HostId, pane: 1 as PaneId }, step: Step.LineEnd },
+	} as WindowRequest);
+	assert step.includes("LineEnd");
+	assert readWindowRequest(step).ok;
+	assert !readWindowRequest(step.replace("LineEnd", "Diagonal")).ok;
 }

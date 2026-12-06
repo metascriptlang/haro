@@ -51,6 +51,7 @@ import {
 } from "./terminalRig";
 import { Controls, open } from "./controls";
 import { copySelection } from "./clipboard";
+import { Selection, Unit } from "../select/select";
 import { Pty, PtyError } from "../pty/transport";
 import { Replay } from "../pty/replay";
 import { GhosttyTrackedGridRef } from "../../vendor/ghostty/include/ghostty/vt.h";
@@ -602,5 +603,34 @@ test "a frame carries the scroll and the selection only when they changed" {
 		assert s.vt.selectionClear().ok;
 		const cleared = t.pumpFrame();
 		assert cleared.ok && cleared.value.selection !== null && cleared.value.selection.marked === null;
+	}).ok;
+}
+
+test "a frame reports the anchor first when the moving end precedes it, and again when only the ends swap" {
+	assert onFresh("one\r\ntwo", (t: Term, sink: Sink): void => {
+		const first = t.pumpFrame();
+		assert first.ok;
+		const s = t.session;
+		assert s !== null;
+		if (s === null) { return; }
+		const back = Selection.press(Unit.Cell, { start: { row: 0, col: 2 }, end: { row: 0, col: 2 } }, false)
+			.drag({ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } });
+		assert s.vt.selectionSet(back.marked()).ok;
+		const picked = t.pumpFrame(back);
+		assert picked.ok && picked.value.selection !== null;
+		const ends = picked.ok ? picked.value.selection?.ends ?? null : null;
+		assert ends !== null && ends.start.col == 2 && ends.end.col == 0;
+		const marked = picked.ok ? picked.value.selection?.marked ?? null : null;
+		assert marked !== null && marked.range.start.col == 0 && marked.range.end.col == 2;
+		const same = t.pumpFrame(back);
+		assert same.ok && same.value.selection === null;
+		const forward = Selection.press(Unit.Cell, { start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }, false)
+			.drag({ start: { row: 0, col: 2 }, end: { row: 0, col: 2 } });
+		const swapped = t.pumpFrame(forward);
+		assert swapped.ok && swapped.value.selection !== null;
+		const flipped = swapped.ok ? swapped.value.selection?.ends ?? null : null;
+		assert flipped !== null && flipped.start.col == 0 && flipped.end.col == 2;
+		const fallback = t.pumpFrame(null);
+		assert fallback.ok && fallback.value.selection === null;
 	}).ok;
 }

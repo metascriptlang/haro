@@ -27,7 +27,8 @@ import {
 } from "./rows";
 import { Mark } from "./mark";
 import { answer } from "../session/session";
-import { Asks, Controls, Hit, holding, refit, takeAsks, typed, vtOf } from "./controls";
+import { Asks, Controls, Hit, holding, refit, selectBy, takeAsks, typed, vtOf } from "./controls";
+import { SelectRequest } from "../select/select";
 import { cancel, clipboardAsked, clipboardText, confirm, drop } from "./clipboard";
 import { act, closeKey, closeWindow, keyDown, keyUp } from "./keyboard";
 import {
@@ -190,6 +191,7 @@ export interface IoPort {
 	wheel: (notches: float64, h: Hit) => void;
 	autoscroll: () => void;
 	act: (action: Action, text: string) => void;
+	select: (request: SelectRequest) => void;
 	openSides: (open: BitSet<Direction>) => void;
 	closeKey: () => void;
 	closeWindow: () => void;
@@ -346,6 +348,10 @@ export function act(this io: Io, action: Action, text: string): void {
 	io.check(Where.Action, io.controls.act(io.term, action, text));
 }
 
+export function select(this io: Io, request: SelectRequest): void {
+	io.check(Where.Selection, io.controls.selectBy(io.term, request));
+}
+
 export function closeKey(this io: Io): void {
 	io.check(Where.CloseKey, io.controls.closeKey(io.term));
 }
@@ -464,7 +470,7 @@ function exitOf(this io: Io): Exit {
 }
 
 export function frame(this io: Io): IoFrame {
-	const pumped = io.term.pumpFrame();
+	const pumped = io.term.pumpFrame(io.controls.pointer.sel);
 	let frame: Frame | null = null;
 	let again = false;
 	let compressAfterMs: number | null = null;
@@ -534,6 +540,7 @@ export function port(this io: Io): IoPort {
 		wheel: (notches: float64, h: Hit): void => { io.wheel(notches, h); },
 		autoscroll: (): void => { io.autoscroll(); },
 		act: (action: Action, text: string): void => { io.act(action, text); },
+		select: (request: SelectRequest): void => { io.select(request); },
 		openSides: (open: BitSet<Direction>): void => { io.controls.openSides = open; },
 		closeKey: (): void => { io.closeKey(); },
 		closeWindow: (): void => { io.closeWindow(); },

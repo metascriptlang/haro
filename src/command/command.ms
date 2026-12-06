@@ -1,4 +1,5 @@
 import { Action } from "../input/bindings";
+import { Step, Unit } from "../select/select";
 import { Axis, PaneId } from "../workspace/tree";
 import { Direction } from "../workspace/workspace";
 import { HostId, HostPane, HostSession, HostTab } from "../workspace/hosted";
@@ -58,6 +59,10 @@ export enum AppCommandKind {
 	PaneAction,
 	SwapPanes,
 	SendText,
+	SelectAt,
+	SelectAtCursor,
+	AdjustSelection,
+	ClearSelection,
 	ChooseAgent,
 	DismissAgentFinder,
 }
@@ -113,6 +118,10 @@ export struct AppCommand = match (kind: AppCommandKind) {
 	AppCommandKind.PaneAction => { pane: HostPane | null, action: Action },
 	AppCommandKind.SwapPanes => { pane: HostPane, target: PaneId },
 	AppCommandKind.SendText => { pane: HostPane, text: string },
+	AppCommandKind.SelectAt => { pane: HostPane, row: int32, col: int32, unit: Unit },
+	AppCommandKind.SelectAtCursor => { pane: HostPane, unit: Unit },
+	AppCommandKind.AdjustSelection => { pane: HostPane, step: Step },
+	AppCommandKind.ClearSelection => { pane: HostPane },
 };
 
 export struct CommandEntry {

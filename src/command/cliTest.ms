@@ -2,6 +2,7 @@ import { actionNamed, actionNames } from "../input/bindings";
 import { HostId } from "../workspace/hosted";
 import { Axis, PaneId, SessionId, TabId } from "../workspace/tree";
 import { Direction } from "../workspace/workspace";
+import { Step, Unit } from "../select/select";
 import { AppCommand, AppCommandKind, FontChange, commandOf, paneCommandOf } from "./command";
 import { commandHelp, parseDo } from "./cli";
 
@@ -368,6 +369,10 @@ test "commandHelp lists only parseable forms and describes numeric domains" {
 				"NAME" => "build session",
 				"side_by_side|stacked" => "stacked",
 				"BY" => "-2",
+				"ROW" => "3",
+				"COL" => "4",
+				"cell|word|line" => "word",
+				"left|right|up|down|page_up|page_down|home|end|line_start|line_end" => "page_up",
 				_ => "",
 			};
 			assert token.length > 0, line;
@@ -397,4 +402,58 @@ test "swap_panes and send_text parse their pane arguments and refuse a self swap
 	assert !parseDo(["send_text", "1", "2", ""]).ok;
 	assert !parseDo(["send_text", "1", "2"]).ok;
 	assert !parseDo(["send_text", "1", "0", "x"]).ok;
+}
+
+test "select and select_at_cursor parse a pane, a cell and a unit, and refuse an unknown unit by name" {
+	const at = parsed(["select", "1", "2", "3", "4", "word"]);
+	assert at.kind == AppCommandKind.SelectAt && (at.pane.host as int32) == 1 && (at.pane.pane as int32) == 2 &&
+		at.row == 3 && at.col == 4 && at.unit == Unit.Word;
+	const origin = parsed(["select", "0", "1", "0", "0", "cell"]);
+	assert origin.kind == AppCommandKind.SelectAt && origin.row == 0 && origin.col == 0 && origin.unit == Unit.Cell;
+	const line = parsed(["select", "0", "1", "2147483647", "5", "line"]);
+	assert line.kind == AppCommandKind.SelectAt && line.row == 2147483647 && line.unit == Unit.Line;
+	const cursor = parsed(["select_at_cursor", "1", "2", "line"]);
+	assert cursor.kind == AppCommandKind.SelectAtCursor && (cursor.pane.pane as int32) == 2 && cursor.unit == Unit.Line;
+	const unknown = parseDo(["select", "1", "2", "3", "4", "paragraph"]);
+	assert !unknown.ok && unknown.error.includes("paragraph") && unknown.error.includes("cell|word|line");
+	assert !parseDo(["select_at_cursor", "1", "2", "Word"]).ok;
+	assert !parseDo(["select", "1", "0", "3", "4", "cell"]).ok;
+	assert !parseDo(["select", "1", "2", "-1", "4", "cell"]).ok;
+	assert !parseDo(["select", "1", "2", "3", "2147483648", "cell"]).ok;
+	assert !parseDo(["select", "1", "2", "3", "cell"]).ok;
+	assert !parseDo(["select_at_cursor", "1", "2"]).ok;
+}
+
+test "adjust_selection parses each direction and refuses an unknown one by name, and clear_selection takes a pane" {
+	const steps: Step[] = [
+		Step.Left, Step.Right, Step.Up, Step.Down, Step.PageUp,
+		Step.PageDown, Step.Home, Step.End, Step.LineStart, Step.LineEnd,
+	];
+	const words: string[] = [
+		"left", "right", "up", "down", "page_up",
+		"page_down", "home", "end", "line_start", "line_end",
+	];
+	for (let i: int32 = 0; i < words.length; i++) {
+		const c = parsed(["adjust_selection", "1", "2", words[i]]);
+		assert c.kind == AppCommandKind.AdjustSelection && (c.pane.pane as int32) == 2 && c.step == steps[i], words[i];
+	}
+	const unknown = parseDo(["adjust_selection", "1", "2", "diagonal"]);
+	assert !unknown.ok && unknown.error.includes("diagonal") && unknown.error.includes("page_up");
+	assert !parseDo(["adjust_selection", "1", "2"]).ok;
+	assert !parseDo(["adjust_selection", "1", "0", "left"]).ok;
+	const clear = parsed(["clear_selection", "1", "2"]);
+	assert clear.kind == AppCommandKind.ClearSelection && (clear.pane.host as int32) == 1 && (clear.pane.pane as int32) == 2;
+	assert !parseDo(["clear_selection", "1"]).ok;
+	assert !parseDo(["clear_selection", "1", "2", "3"]).ok;
+}
+
+test "the help lists the selection commands and their parameter words" {
+	const help = commandHelp();
+	assert help.includes("  select HOST PANE ROW COL cell|word|line\n");
+	assert help.includes("  select_at_cursor HOST PANE cell|word|line\n");
+	assert help.includes("  adjust_selection HOST PANE left|right|up|down|page_up|page_down|home|end|line_start|line_end\n");
+	assert help.includes("  clear_selection HOST PANE\n");
+	assert help.includes("ROW and COL: decimal digits, 0..2147483647");
+	assert help.includes("unit: cell, word, line");
+	assert help.includes("direction: left, right, up, down, page_up, page_down, home, end, line_start, line_end");
 }

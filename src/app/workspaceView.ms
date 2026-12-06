@@ -18,6 +18,7 @@ import {
 import { Action, KeyEntry, keyList } from "../input/bindings";
 import { AppCommand, AppCommandKind, commandOf } from "../command/command";
 import { Rgb, ScrollReport } from "../vt/vt";
+import { SelectOp, SelectRequest, Step, Unit } from "../select/select";
 import { chromeBackground } from "./theme";
 import { vtBuild } from "../vt/snapshot";
 import { gridSize } from "../grid/size";
@@ -98,6 +99,7 @@ import {
 	Timing,
 	notify,
 	perform,
+	select,
 	typeText,
 	placeCursor,
 } from "./components/features/terminal/paneModel";
@@ -1069,7 +1071,7 @@ function sidebarTabs(this v: WorkspaceView, h: LinkedHost): SidebarTab[] {
 				resumes: context?.resumes ?? "",
 				zoomed: tab.zoomed !== null && tab.zoomed == id,
 				scroll: paneScroll(model?.scroll ?? null),
-				selection: model?.selected?.range ?? null,
+				selection: model?.reaching ?? null,
 			};
 		});
 		const active = h.w.active;
@@ -1560,6 +1562,15 @@ export async function removeHost(this v: WorkspaceView, id: HostId): Promise<voi
 	v.redraw();
 }
 
+function selectIn(this v: WorkspaceView, at: HostPane, name: string, request: SelectRequest): void {
+	const p = v.paneAt(at);
+	if (p === null) {
+		v.host.report.note(`${name}: no pane ${at.pane as int32} on host ${at.host as int32}`);
+		return;
+	}
+	p.model.select(request);
+}
+
 export function run(this v: WorkspaceView, c: AppCommand): void {
 	match (c.kind) {
 		AppCommandKind.CloseWindow => { v.closeWindow(); },
@@ -1727,6 +1738,18 @@ export function run(this v: WorkspaceView, c: AppCommand): void {
 				return;
 			}
 			p.model.typeText(c.text);
+		},
+		AppCommandKind.SelectAt => {
+			v.selectIn(c.pane, "select", { op: SelectOp.At, at: { row: c.row, col: c.col }, unit: c.unit, step: Step.Left });
+		},
+		AppCommandKind.SelectAtCursor => {
+			v.selectIn(c.pane, "select_at_cursor", { op: SelectOp.AtCursor, at: { row: 0, col: 0 }, unit: c.unit, step: Step.Left });
+		},
+		AppCommandKind.AdjustSelection => {
+			v.selectIn(c.pane, "adjust_selection", { op: SelectOp.Adjust, at: { row: 0, col: 0 }, unit: Unit.Cell, step: c.step });
+		},
+		AppCommandKind.ClearSelection => {
+			v.selectIn(c.pane, "clear_selection", { op: SelectOp.Clear, at: { row: 0, col: 0 }, unit: Unit.Cell, step: Step.Left });
 		},
 		AppCommandKind.DismissNotice => {
 			const p = v.paneAt(c.pane);

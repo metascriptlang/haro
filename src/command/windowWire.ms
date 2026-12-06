@@ -196,6 +196,18 @@ export function readWindowRequest(text: string): Result<WindowRequest, string> {
 			}
 			if (c.text == "") { return Result.err("empty text"); }
 		},
+		AppCommandKind.SelectAt => {
+			if ((c.pane.host as int32) < 0 || (c.pane.pane as int32) < 1) {
+				return Result.err("invalid host or pane identifier");
+			}
+			if (c.row < 0 || c.col < 0) { return Result.err("invalid row or column"); }
+		},
+		AppCommandKind.SelectAtCursor | AppCommandKind.AdjustSelection |
+		AppCommandKind.ClearSelection => {
+			if ((c.pane.host as int32) < 0 || (c.pane.pane as int32) < 1) {
+				return Result.err("invalid host or pane identifier");
+			}
+		},
 		_ => {},
 	}
 	return Result.ok(request);

@@ -33,7 +33,7 @@ import {
 	selection,
 	writeText,
 } from "../vt/vt";
-import { Marked } from "../select/select";
+import { Marked, Range, Selection } from "../select/select";
 import {
 	Decor,
 	FrameError,
@@ -96,6 +96,8 @@ export enum TermError {
 	SettingsRefused,
 	FrameRowOutOfRange,
 	OutputOutOfOrder,
+	NoSelection,
+	SelectionOutside,
 }
 
 export converter vtFailed(e: VtError): TermError {
@@ -146,6 +148,7 @@ export interface Term {
 	seed: Seed | null;
 	sentScroll: ScrollReport | null;
 	sentSelection: Marked | null;
+	sentEnds: Range | null;
 }
 
 export struct Output {
@@ -233,6 +236,7 @@ export struct Frame {
 
 export struct SelectionChange {
 	marked: Marked | null;
+	ends: Range | null;
 }
 
 const HIDDEN: CursorLook = { visible: false, shape: CursorShape.Block, blinking: false };
@@ -288,6 +292,7 @@ export function openTerm(
 		seed: null,
 		sentScroll: null,
 		sentSelection: null,
+		sentEnds: null,
 	});
 }
 
@@ -385,7 +390,7 @@ function drainFor(
 	return Result.ok(more);
 }
 
-export function pumpFrame(this t: Term): Result<Frame, TermError> {
+export function pumpFrame(this t: Term, owned: Selection | null = null): Result<Frame, TermError> {
 	const s = t.session;
 	if (s === null) { return Result.ok(idleFrame(false, false)); }
 	const more = try t.drain();
@@ -409,7 +414,7 @@ export function pumpFrame(this t: Term): Result<Frame, TermError> {
 		title = named.value;
 	}
 	const scroll = try t.scrollChange();
-	const selected = try t.selectionChange();
+	const selected = try t.selectionChange(owned);
 	const events = vt.takeEvents();
 	const copied = vt.takeClipboard();
 	const asked = vt.clipboardAsked();
@@ -460,16 +465,22 @@ function scrollChange(this t: Term): Result<ScrollReport | null, TermError> {
 	return Result.ok(changed);
 }
 
-function selectionChange(this t: Term): Result<SelectionChange | null, TermError> {
+function selectionChange(this t: Term, owned: Selection | null): Result<SelectionChange | null, TermError> {
 	const s = t.session;
 	if (s === null) { return Result.ok(null); }
 	const read = s.vt.selection();
 	if (!read.ok) { return Result.err(TermError.VtFailed); }
 	const now = read.value;
+	let ends: Range | null = now === null ? null : now.range;
+	if (now !== null && owned !== null && owned.marked() == now) { ends = owned.ends(); }
 	const sent = t.sentSelection;
-	if ((now === null && sent === null) || (now !== null && sent !== null && now == sent)) { return Result.ok(null); }
+	const sentEnds = t.sentEnds;
+	const sameMarked = (now === null && sent === null) || (now !== null && sent !== null && now == sent);
+	const sameEnds = (ends === null && sentEnds === null) || (ends !== null && sentEnds !== null && ends == sentEnds);
+	if (sameMarked && sameEnds) { return Result.ok(null); }
 	t.sentSelection = now;
-	const changed: SelectionChange | null = { marked: now };
+	t.sentEnds = ends;
+	const changed: SelectionChange | null = { marked: now, ends: ends };
 	return Result.ok(changed);
 }
 

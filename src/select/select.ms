@@ -14,6 +14,33 @@ export enum Unit {
 	Line,
 }
 
+export enum Step {
+	Left,
+	Right,
+	Up,
+	Down,
+	PageUp,
+	PageDown,
+	Home,
+	End,
+	LineStart,
+	LineEnd,
+}
+
+export enum SelectOp {
+	At,
+	AtCursor,
+	Adjust,
+	Clear,
+}
+
+export struct SelectRequest {
+	op: SelectOp;
+	at: Point;
+	unit: Unit;
+	step: Step;
+}
+
 export struct Marked {
 	range: Range;
 	block: boolean;
@@ -66,6 +93,13 @@ export function bounds(this sel: Selection): Range {
 	const start = b.start.precedes(a.start) ? b.start : a.start;
 	const end = a.end.precedes(b.end) ? b.end : a.end;
 	return { start: start, end: end };
+}
+
+export function ends(this sel: Selection): Range {
+	if (sel.focus.start.precedes(sel.origin.start)) {
+		return { start: sel.origin.end, end: sel.focus.start };
+	}
+	return { start: sel.origin.start, end: sel.focus.end };
 }
 
 export function marked(this sel: Selection): Marked {

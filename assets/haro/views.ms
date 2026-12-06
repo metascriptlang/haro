@@ -3,7 +3,7 @@ import { HaroSurface } from "./surface";
 import { HaroLayout } from "../../src/surface/viewLayout";
 
 export { HaroLayout, LayoutBorder } from "../../src/surface/viewLayout";
-export { TerminalMenuProps } from "../../src/surface/frame";
+export { LinkClick, TerminalMenuProps } from "../../src/surface/frame";
 export { ToastProps } from "../../src/surface/dialog";
 export { NeonNode } from "neon/src/render/hostTypes";
 export { View, Text, Pressable } from "neon/src/components/primitives";
@@ -20,6 +20,8 @@ export interface ViewProps {
 export type HaroView = (props: ViewProps) => NeonNode;
 
 export type HaroViews = Record<string, HaroView>;
+
+export type LinkAnswer = "handled" | "pass";
 
 export interface DefinedView<T> {
 	render: HaroView;

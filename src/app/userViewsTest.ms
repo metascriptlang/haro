@@ -12,7 +12,11 @@ import { NeonNode } from "../../../neon/src/render/node";
 import { createSignal } from "../../../neon/src/core/signal";
 import { createRoot } from "../../../neon/src/core/owner";
 import { Dispose } from "../../../neon/src/core/types";
-import { Overridable, UserViews, ViewSources, close, reload, reloadSettled, watch } from "./userViews";
+import {
+	Overridable, UserViews, ViewSources, close, linkClickOf, openLink, reload, reloadSettled, watch,
+} from "./userViews";
+import { HostId, HostPane } from "../workspace/hosted";
+import { PaneId } from "../workspace/tree";
 import { AppCommand, AppCommandKind, SidebarHost } from "../surface/surface";
 import { mockSurface } from "./surfaceTestSupport";
 import { useDesktop } from "./viewApi";
@@ -296,6 +300,45 @@ export const layout: HaroLayout = { kind: "column", children: ${edited ? "[foote
 		dispose();
 		views.close();
 	}
+}
+
+test "views.ms handleLink takes a link, passes one to the stock opener, and a throw stops the click with a reason" {
+	const s = sourcesIn("links");
+	const at: HostPane = { host: 0 as HostId, pane: 2 as PaneId };
+	const views = new UserViews(s);
+	const opened: string[] = [];
+	const click = (uri: string): void => {
+		views.openLink(linkClickOf(uri, at), (): void => { opened.push(uri); });
+	};
+	click("https://before.example");
+	assert opened.join(",") == "https://before.example";
+	assert writeFile(s.file, `import { LinkAnswer, LinkClick } from "haro/views";
+export function handleLink(click: LinkClick): LinkAnswer {
+	if (click.uri.includes("throw")) { throw new Error("no viewer for " + click.uri); }
+	if (click.kind == "file" && click.path == "/tmp/a b.png" && (click.at.pane as int32) == 2) { return "handled"; }
+	return "pass";
+}
+`).ok;
+	const errors: string[] = [];
+	views.onError = (message: string): void => { errors.push(message); };
+	const notes: string[] = [];
+	views.stockNotify = (title: string, body: string): void => { notes.push(`${title}: ${body}`); };
+	const loaded = views.reload();
+	assert loaded.ok, loaded.ok ? "" : loaded.error;
+	click("file://localhost/tmp/a%20b.png");
+	click("https://pass.example");
+	click("https://throw.example");
+	assert opened.join(",") == "https://before.example,https://pass.example", opened.join(",");
+	assert errors.length == 1 && errors[0].includes("no viewer for https://throw.example"), errors.join("|");
+	assert notes.length == 1 && notes[0].startsWith("Link not opened: "), notes.join("|");
+	assert linkClickOf("file://elsewhere/tmp/x", at).path === null;
+	assert linkClickOf("https://a.example/x", at).kind == "url";
+	writeBrand(s, "no links");
+	const relinked = views.reload();
+	assert relinked.ok, relinked.ok ? "" : relinked.error;
+	click("file://localhost/tmp/a%20b.png");
+	assert opened.length == 3, opened.join(",");
+	views.close();
 }
 
 test "a window layout can use only shipped views without a registry" {

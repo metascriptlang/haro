@@ -38,6 +38,7 @@ import { destinationOf } from "../client/destination";
 import { Feed, add } from "../client/feeds";
 import { HostBook, readKept, writeKept } from "../client/hostBook";
 import { openViewStore } from "./viewStore";
+import { openable, refusalText } from "../term/link";
 import { Layout, screenParts } from "../client/wire";
 import { PaneContext, copied } from "../workspace/paneContext";
 import {
@@ -266,6 +267,7 @@ export interface WorkspaceView {
 	setAgentFinder: Setter<AgentFinderView | null>;
 	guestPopupOpen: () => boolean;
 	notify: (title: string, body: string) => void;
+	openLink: (uri: string, at: HostPane) => void;
 	kept: RemoteHost[];
 	store: ViewStore;
 	layout: Accessor<FrameLayout>;
@@ -358,6 +360,15 @@ function emptyFrame(divider: DividerCells): FrameLayout {
 	};
 }
 
+export function openChecked(host: WindowHost, uri: string): void {
+	const verdict = openable(uri);
+	if (verdict.ok) {
+		host.openLink(uri);
+	} else {
+		console.log(`haro: link refused, ${refusalText(verdict.error)}: ${uri}`);
+	}
+}
+
 export function retryDelayMs(failures: int32): int32 {
 	let delay = FIRST_RETRY_MS;
 	for (let i: int32 = 0; i < failures && delay < LAST_RETRY_MS; i++) { delay *= 2; }
@@ -419,6 +430,7 @@ export function open(
 		setAgentFinder: setAgentFinder,
 		guestPopupOpen: (): boolean => false,
 		notify: host.notify,
+		openLink: (uri: string, at: HostPane): void => { openChecked(host, uri); },
 		kept: [],
 		store: openViewStore(host.viewStore, (problem: string): void => {
 			host.report.note(problem);
@@ -566,7 +578,7 @@ function desktopFor(this v: WorkspaceView, id: HostPane): Desktop {
 	return {
 		setTitle: (title: string, belled: boolean): void => { v.titled(id); },
 		notify: (title: string, body: string): void => v.notify(title, body),
-		openLink: h.openLink,
+		openLink: (uri: string): void => { v.openLink(uri, id); },
 		attention: h.attention,
 		setHand: h.setHand,
 		exited: (code: int32): void => { v.exited(id, code); },

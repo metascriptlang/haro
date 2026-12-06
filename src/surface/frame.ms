@@ -6,6 +6,13 @@ export struct TerminalMenuProps {
 	active: PaneId;
 }
 
+export struct LinkClick {
+	uri: string;
+	kind: string;
+	path: string | null;
+	at: HostPane;
+}
+
 export enum DividerStyle {
 	Cell,
 	Line,

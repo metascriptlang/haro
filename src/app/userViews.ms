@@ -5,6 +5,9 @@ import { getDeclName } from "../../../recompiler/src/checker/collectPass";
 import { NodeKind, ProgramData } from "../../../recompiler/src/ast/node";
 import { HaroLayout, checkLayout } from "../surface/viewLayout";
 import { ToastProps } from "../surface/dialog";
+import { LinkClick } from "../surface/frame";
+import { fileUri, isLocalHost } from "../term/pwd";
+import { hostname } from "std/os";
 import { NeonNode } from "../../../neon/src/render/node";
 import { For } from "../../../neon/src/macros/ui/flow";
 import { View } from "../../../neon/src/components/primitives";
@@ -47,16 +50,18 @@ function guestEntry(s: ViewSources): Result<string, string> {
 	const exports = (parsed.value.data as ProgramData).programStmts
 		.filter(stmt => stmt.kind == NodeKind.ExportDecl).map(stmt => getDeclName(stmt));
 	const hasLayout = exports.includes("layout");
-	if (!hasLayout && !exports.includes("views")) {
-		return Result.err(`${s.file}: export a views registry or layout`);
+	const handlesLinks = exports.includes("handleLink");
+	if (!hasLayout && !exports.includes("views") && !handlesLinks) {
+		return Result.err(`${s.file}: export a views registry, layout or handleLink`);
 	}
 	const guest = JSON.stringify(`${s.neon}/src/platform/raiser/guest`);
 	return Result.ok(`import { mountGuest } from ${guest};\n` +
 		`import { NeonNode } from ${JSON.stringify(`${s.neon}/src/render/hostTypes`)};\n` +
-		`import { HaroViews, HaroLayout } from "haro/views";\n` +
+		`import { HaroViews, HaroLayout, LinkAnswer, LinkClick } from "haro/views";\n` +
 		`import { haroSurface } from "haro/surface";\n` +
 		(exports.includes("views") ? `import { views as written } from "./views";\n` : "") +
 		(hasLayout ? `import { layout } from "./views";\n` : "") +
+		(handlesLinks ? `import { handleLink } from "./views";\n` : "") +
 		`export { raiserDispatch, raiserDispose } from ${guest};\n` +
 		`export { haroChanged } from "haro/surface";\n` +
 		`const views: HaroViews = ${exports.includes("views") ? "written" : "{}"};\n` +
@@ -64,7 +69,13 @@ function guestEntry(s: ViewSources): Result<string, string> {
 		"export function overridden(): string {\n" +
 		"\tconst names: string[] = [];\n" +
 		"\tfor (const name of views.keys()) { names.push(name); }\n" +
-		"\treturn JSON.stringify({ names: names, layout: tree });\n}\n" +
+		`\treturn JSON.stringify({ names: names, layout: tree, links: ${handlesLinks} });\n}\n` +
+		"export function linkClicked(click: string): string {\n" +
+		(handlesLinks
+			? "\tconst decoded = JSON.parse<LinkClick>(click);\n" +
+				"\tif (!decoded.ok) { throw new Error(`internal: a link click did not decode: ${decoded.error}`); }\n" +
+				"\tconst answer: LinkAnswer = handleLink(decoded.value);\n\treturn answer;\n}\n"
+			: "\tthrow new Error(\"internal: views.ms gives no handleLink\");\n}\n") +
 		"export function mountView(root: int32, name: string, input: string): void {\n" +
 		"\tconst view = views.get(name);\n" +
 		"\tif (view === null) { throw new Error(`views.ms gives no ${name} view`); }\n" +
@@ -99,6 +110,7 @@ function described(diagnostics: Diagnostic[]): string {
 struct ViewRegistry {
 	names: string[];
 	layout: HaroLayout | null;
+	links: boolean;
 }
 
 function registryOf(p: GuestProgram): Result<ViewRegistry, string> {
@@ -138,6 +150,7 @@ export class UserViews {
 	nextToastId: int32 = 0;
 	stockNotify: (title: string, body: string) => void =
 		(title: string, body: string): void => {};
+	handlesLinks: boolean = false;
 	loadingViews: boolean = false;
 	onError: (message: string) => void = (message: string): void => { console.error(message); };
 	surface: HaroSurface | null = null;
@@ -298,6 +311,39 @@ export function notify(this v: UserViews, title: string, body: string): void {
 		[...entries.slice(1 - MAX_VISIBLE_TOASTS), { id, title, body }]);
 }
 
+// A click views.ms answers "handled" stops there; "pass" goes to the stock opener, which keeps its own checks.
+// A handler that throws or answers anything else stops the click and says why.
+export function openLink(this v: UserViews, click: LinkClick, stock: () => void): void {
+	const runner = v.runner;
+	if (runner === null || !v.handlesLinks) {
+		stock();
+		return;
+	}
+	const answered = callGuest(runner, "linkClicked", [hostString(JSON.stringify(click))]);
+	if (!answered.ok) {
+		v.linkFailed(answered.error);
+		return;
+	}
+	const answer = answered.value.text();
+	if (answer == "pass") {
+		stock();
+	} else if (answer != "handled") {
+		v.linkFailed(`answered "${answer}"; handleLink answers "handled" or "pass"`);
+	}
+}
+
+function linkFailed(this v: UserViews, problem: string): void {
+	v.onError(`views.ms handleLink: ${problem}`);
+	v.notify("Link not opened", problem);
+}
+
+export function linkClickOf(uri: string, at: HostPane): LinkClick {
+	const file = fileUri(uri);
+	if (!file.ok) { return { uri, kind: "url", path: null, at }; }
+	const local = isLocalHost(file.value.host, hostname());
+	return { uri, kind: "file", path: local ? file.value.path : null, at };
+}
+
 export function dismissToast(this v: UserViews, id: string): void {
 	v.setToasts((entries: ToastProps[]): ToastProps[] =>
 		entries.filter((e: ToastProps): boolean => e.id !== id));
@@ -339,6 +385,7 @@ export function close(this v: UserViews): void {
 	v.setNames([]);
 	v.setPopups([]);
 	v.setToasts([]);
+	v.handlesLinks = false;
 	for (const p of [v.compiler, v.runner]) { if (p !== null) { closeGuest(p); } }
 	v.compiler = null;
 	v.runner = null;
@@ -395,6 +442,7 @@ export function reload(this v: UserViews): Result<string[], string> {
 			v.setLayout(registry.layout);
 		}
 		v.setNames(registry.names);
+		v.handlesLinks = registry.links;
 		if (!registry.names.includes("toast")) { v.setToasts([]); }
 		const prevPopups = untrack((): GuestPopupEntry[] => v.popups());
 		if (prevPopups.some((e: GuestPopupEntry): boolean => !registry.names.includes(e.view))) {

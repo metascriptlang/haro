@@ -20,7 +20,7 @@ import { PaneFrame, paneHeaderHeight } from "./components/features/workspace/pan
 import { paneHeaderAdapter } from "./components/features/workspace/paneHeaderSlot";
 import { Brand, PANE_MARGIN, StatusBar, TabBar, TopBar, paneRightMargin } from "./components/features/workspace/chrome";
 import {
-	GuestPopupEntry, Overridable, PopupSlot, UserViews, dismissPopup, dismissToast, notify,
+	GuestPopupEntry, Overridable, PopupSlot, UserViews, dismissPopup, dismissToast, linkClickOf, notify, openLink,
 } from "./userViews";
 import { PopupStack } from "./components/layout/popupStack";
 import { Sidebar, SidebarDrag, SidebarEdge } from "./components/features/sidebar/sidebar";
@@ -130,6 +130,10 @@ export function App(v: WorkspaceView, views: UserViews | null = null): NeonNode 
 		const guest = views;
 		guest.stockNotify = v.host.notify;
 		v.notify = (title: string, body: string): void => guest.notify(title, body);
+		const stockOpen = v.openLink;
+		v.openLink = (uri: string, at: HostPane): void => {
+			guest.openLink(linkClickOf(uri, at), (): void => { stockOpen(uri, at); });
+		};
 	}
 	views?.watch(h);
 	v.connect();

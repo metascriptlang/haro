@@ -2,7 +2,6 @@ import { KeyMod } from "../keys/keys";
 import { autoscrollOf, claimsMouse, opensLinks, rectangular } from "../input/pointer";
 import { linkUnder } from "../screen/linksGrid";
 import { WheelRoute, route } from "../input/wheel";
-import { openable, refusalText } from "../term/link";
 import { MouseAction, MouseInput, Vt } from "../vt/vt";
 import { MouseButton } from "./mouseButton";
 import { Term, TermError, tapKey, vtFailed } from "./term";
@@ -23,15 +22,6 @@ function reportMouse(
 		y: (h.y * h.scale + h.cell.padTop) as float32,
 	};
 	return t.sendMouse(input, h.cell);
-}
-
-function openLink(this c: Controls, uri: string): void {
-	const verdict = openable(uri);
-	if (verdict.ok) {
-		c.asks.opens.push(uri);
-	} else {
-		console.log(`haro: link refused, ${refusalText(verdict.error)}: ${uri}`);
-	}
 }
 
 export enum PressPlan {
@@ -76,7 +66,7 @@ export function pointerDown(
 	}
 	match (planPress(button, h.mods, modes.mouseTracking, uri !== null)) {
 		PressPlan.Link => {
-			if (uri !== null) { c.openLink(uri); }
+			if (uri !== null) { c.asks.opens.push(uri); }
 			return Result.ok(true);
 		},
 		PressPlan.Report => {

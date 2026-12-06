@@ -12,7 +12,8 @@ import {
 import { HostNode, mockHost, mockNode, render } from "../../../neon/src/render/host";
 import { DevNode } from "../../../neon/src/devtools/driver";
 import { WindowArea, windowHost, windowNode } from "../../../neon/src/platform/void/windowHost";
-import { DEFAULT_FONT } from "../../../void/src/void2d/font";
+import { FontId } from "../../../void/src/void2d/font";
+import { familyFont } from "../../../neon/src/platform/void/host";
 import { CloseReason, Connection, connectToUnix, listenUnix } from "../server/transport";
 import { MAX_SCREEN_BYTES, Message, MessageKind, OLDEST_PROTOCOL, ScreenFormat, encode } from "../server/protocol";
 import { append } from "../pty/bytes";
@@ -80,6 +81,12 @@ import {
 const WAIT_MS: float64 = 10000;
 
 let dirs: int32 = 0;
+
+function chromeWindowFont(): FontId {
+	const font = familyFont(CHROME_FONT_FAMILY, 400, false);
+	if (!font.ok) { throw new Error(`chrome window font: ${font.error.toString()}`); }
+	return font.value;
+}
 
 function freshPath(): string {
 	dirs += 1;
@@ -734,7 +741,7 @@ export const views: HaroViews = { terminalMenu: Menu };
 		const loaded = views.reload();
 		assert loaded.ok, loaded.ok ? "" : loaded.error;
 		const window = windowHost({
-			name: "menu-test", font: DEFAULT_FONT, family: CHROME_FONT_FAMILY,
+			name: "menu-test", font: chromeWindowFont(), family: CHROME_FONT_FAMILY,
 			pixelWidth: (): int32 => 900, pixelHeight: (): int32 => 600,
 			requestFrame: (): void => {}, dirty: (): void => {},
 			setImeRect: (x: int32, y: int32, w: int32, h: int32): void => {},
@@ -846,7 +853,7 @@ export const views: HaroViews = { topBar: Launcher, popup: Popup };
 		const loaded = views.reload();
 		assert loaded.ok, loaded.ok ? "" : loaded.error;
 		const window = windowHost({
-			name: "popup-test", font: DEFAULT_FONT, family: CHROME_FONT_FAMILY,
+			name: "popup-test", font: chromeWindowFont(), family: CHROME_FONT_FAMILY,
 			pixelWidth: (): int32 => 900, pixelHeight: (): int32 => 600,
 			requestFrame: (): void => {}, dirty: (): void => {},
 			setImeRect: (x: int32, y: int32, w: int32, h: int32): void => {},

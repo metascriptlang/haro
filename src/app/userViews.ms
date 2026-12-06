@@ -4,7 +4,7 @@ import { parseSource } from "../../../recompiler/src/parser/statements/validatio
 import { getDeclName } from "../../../recompiler/src/checker/collectPass";
 import { NodeKind, ProgramData } from "../../../recompiler/src/ast/node";
 import { HaroLayout, checkLayout } from "../surface/viewLayout";
-import { ToastProps } from "../surface/dialog";
+import { OverlayAt, OverlayRequest, ToastProps } from "../surface/dialog";
 import { LinkClick } from "../surface/frame";
 import { fileUri, isLocalHost } from "../term/pwd";
 import { hostname } from "std/os";
@@ -128,8 +128,7 @@ function inspectGuest(p: GuestProgram, bytes: Uint8Array): Result<ViewRegistry, 
 
 export struct GuestPopupEntry {
 	id: string;
-	view: string;
-	input: string;
+	overlay: OverlayRequest;
 }
 
 export class UserViews {
@@ -145,6 +144,7 @@ export class UserViews {
 	popups: Accessor<GuestPopupEntry[]>;
 	setPopups: Setter<GuestPopupEntry[]>;
 	nextPopupId: int32 = 0;
+	pointer: OverlayAt = { x: 0, y: 0 };
 	toasts: Accessor<ToastProps[]>;
 	setToasts: Setter<ToastProps[]>;
 	nextToastId: int32 = 0;
@@ -271,21 +271,26 @@ function serve(v: UserViews): void {
 		served().store.set(unboxString(a[0]), unboxString(a[1]));
 		return boxVoid();
 	}, "(string, string) => void");
-	implementRoutine("haro.popup.open", (a: RaiserValue[]): RaiserValue => {
-		const v = overlayOwner("popup.open");
-		const view = unboxString(a[0]);
-		const input = unboxString(a[1]);
-		if (!untrack((): boolean => v.names().includes(view))) {
-			throw new Error(`haro popup.open: no view named "${view}" is registered`);
+	implementRoutine("haro.overlay.open", (a: RaiserValue[]): RaiserValue => {
+		const v = overlayOwner("openOverlay");
+		const decoded = JSON.parse<OverlayRequest>(unboxString(a[0]));
+		if (!decoded.ok) { throw new Error(`internal: an overlay request did not decode: ${decoded.error}`); }
+		const asked = decoded.value;
+		if (asked.kind != "dialog" && asked.kind != "popup") {
+			throw new Error(`haro openOverlay: no overlay kind "${asked.kind}"; use "dialog" or "popup"`);
 		}
+		if (!untrack((): boolean => v.names().includes(asked.view))) {
+			throw new Error(`haro openOverlay: no view named "${asked.view}" is registered`);
+		}
+		const overlay: OverlayRequest = asked.kind == "popup" && asked.at === null
+			? { ...asked, at: v.pointer } : asked;
 		const id = `p${v.nextPopupId}`;
 		v.nextPopupId = v.nextPopupId + 1;
-		v.setPopups((entries: GuestPopupEntry[]): GuestPopupEntry[] =>
-			[...entries, { id, view, input }]);
+		v.setPopups((entries: GuestPopupEntry[]): GuestPopupEntry[] => [...entries, { id, overlay }]);
 		return boxString(id);
-	}, "(string, string) => string");
-	implementRoutine("haro.popup.close", (a: RaiserValue[]): RaiserValue => {
-		overlayOwner("popup.close").dismissPopup(unboxString(a[0]));
+	}, "(string) => string");
+	implementRoutine("haro.overlay.close", (a: RaiserValue[]): RaiserValue => {
+		overlayOwner("closeOverlay").dismissPopup(unboxString(a[0]));
 		return boxVoid();
 	}, "(string) => void");
 	implementRoutine("haro.toast.post", (a: RaiserValue[]): RaiserValue => {
@@ -445,8 +450,8 @@ export function reload(this v: UserViews): Result<string[], string> {
 		v.handlesLinks = registry.links;
 		if (!registry.names.includes("toast")) { v.setToasts([]); }
 		const prevPopups = untrack((): GuestPopupEntry[] => v.popups());
-		if (prevPopups.some((e: GuestPopupEntry): boolean => !registry.names.includes(e.view))) {
-			v.setPopups(prevPopups.filter((e: GuestPopupEntry): boolean => registry.names.includes(e.view)));
+		if (prevPopups.some((e: GuestPopupEntry): boolean => !registry.names.includes(e.overlay.view))) {
+			v.setPopups(prevPopups.filter((e: GuestPopupEntry): boolean => registry.names.includes(e.overlay.view)));
 		}
 		return Result.ok(registry.names);
 	} finally {

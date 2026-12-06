@@ -78,6 +78,22 @@ export struct NoticeView {
 	rows: string[];
 }
 
+export struct OverlayAt {
+	x: float64;
+	y: float64;
+}
+
+export struct OverlayRequest {
+	view: string;
+	input: string;
+	kind: string;
+	modal: boolean;
+	framed: boolean;
+	width: float64;
+	height: float64;
+	at: OverlayAt | null;
+}
+
 export struct ToastProps {
 	id: string;
 	title: string;

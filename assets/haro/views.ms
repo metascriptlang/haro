@@ -1,10 +1,11 @@
 import { NeonNode } from "neon/src/render/hostTypes";
 import { HaroSurface } from "./surface";
 import { HaroLayout } from "../../src/surface/viewLayout";
+import { OverlayAt, OverlayRequest } from "../../src/surface/dialog";
 
 export { HaroLayout, LayoutBorder } from "../../src/surface/viewLayout";
 export { LinkClick, TerminalMenuProps } from "../../src/surface/frame";
-export { ToastProps } from "../../src/surface/dialog";
+export { OverlayAt, ToastProps } from "../../src/surface/dialog";
 export { NeonNode } from "neon/src/render/hostTypes";
 export { View, Text, Pressable } from "neon/src/components/primitives";
 export { Show, For } from "neon/src/macros/ui/flow";
@@ -28,17 +29,35 @@ export interface DefinedView<T> {
 	block: (id: string, props: T) => HaroLayout;
 }
 
-extern function hostOpenPopup(view: string, input: string): string from "haro.popup.open";
-extern function hostClosePopup(id: string): void from "haro.popup.close";
+export type OverlayKind = "dialog" | "popup";
+
+export interface OverlaySpec {
+	view: string;
+	input?: string;
+	kind?: OverlayKind;
+	modal?: boolean;
+	frame?: "none";
+	width?: number;
+	height?: number;
+	at?: OverlayAt;
+}
+
+extern function hostOpenOverlay(request: string): string from "haro.overlay.open";
+extern function hostCloseOverlay(id: string): void from "haro.overlay.close";
 export extern function notify(title: string, body: string): void from "haro.toast.post";
 export extern function dismissToast(id: string): void from "haro.toast.dismiss";
 
-export function openPopup(view: string, input: string = "{}"): string {
-	return hostOpenPopup(view, input);
+export function openOverlay(spec: OverlaySpec): string {
+	const request: OverlayRequest = {
+		view: spec.view, input: spec.input ?? "{}", kind: spec.kind ?? "dialog",
+		modal: spec.modal ?? false, framed: spec.frame !== "none",
+		width: spec.width ?? 420, height: spec.height ?? 0.85, at: spec.at ?? null,
+	};
+	return hostOpenOverlay(JSON.stringify(request));
 }
 
-export function closePopup(id: string): void {
-	hostClosePopup(id);
+export function closeOverlay(id: string): void {
+	hostCloseOverlay(id);
 }
 
 export function defineView<T>(name: string, component: (props: T) => NeonNode): DefinedView<T> {

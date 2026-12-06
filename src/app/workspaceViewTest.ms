@@ -946,12 +946,12 @@ test "guest popup Escape stays above terminal input across redraw and stock dial
 	let area: WindowArea | null = null;
 	let dispose: () => void = (): void => {};
 	try {
-		assert writeFile(file, `import { HaroViews, NeonNode, NeonEvent, View, Text, Pressable, ViewProps, openPopup } from "haro/views";
+		assert writeFile(file, `import { HaroViews, NeonNode, NeonEvent, View, Text, Pressable, ViewProps, openOverlay } from "haro/views";
 function Popup(props: ViewProps): NeonNode { return <View><Text>{props.popupId ?? "?"}</Text></View>; }
 function Launcher(props: ViewProps): NeonNode {
 	return <Pressable style={{width: 140, height: 32}} onPress={(e: NeonEvent): void => {
-		const first = openPopup("popup");
-		const second = openPopup("popup");
+		const first = openOverlay({ view: "popup", width: 200, modal: true });
+		const second = openOverlay({ view: "popup", kind: "popup", width: 120 });
 	}}><Text>Launch guest popups</Text></Pressable>;
 }
 export const views: HaroViews = { topBar: Launcher, popup: Popup };
@@ -1006,7 +1006,14 @@ export const views: HaroViews = { topBar: Launcher, popup: Popup };
 		vh.pointerUp(x, y, 1);
 		layout();
 		assert views.popups().length == 2, errors.join("\n");
-		assert viewText(vh.snapshot(), "p0") !== null && viewText(vh.snapshot(), "p1") !== null;
+		const dialog = viewText(vh.snapshot(), "p0");
+		const popup = viewText(vh.snapshot(), "p1");
+		assert dialog !== null && popup !== null;
+		if (dialog === null || popup === null) { return; }
+		assert Math.abs(dialog.x - 351.0) <= 2.0 && Math.abs(dialog.y + dialog.h / 2.0 - 300.0) <= 2.0,
+			`a dialog sits in the middle: ${dialog.x},${dialog.y} ${dialog.w}x${dialog.h}`;
+		assert Math.abs(popup.x - (x + 1.0)) <= 2.0 && Math.abs(popup.y - (y + 1.0)) <= 2.0,
+			`a popup opens at the pointer ${x},${y}: ${popup.x},${popup.y}`;
 		v.redraw();
 		layout();
 		v.askHost();
@@ -1036,6 +1043,20 @@ export const views: HaroViews = { topBar: Launcher, popup: Popup };
 		press("KeyE", "e");
 		assert await until((): boolean => seqOf(fake, pane) >= before + 2);
 		assert seqOf(fake, pane) == before + 2 && await shows(v, pane, "ze");
+		vh.pointerDown(x, y, 1);
+		vh.pointerUp(x, y, 1);
+		layout();
+		assert views.popups().length == 2;
+		vh.pointerDown(850.0, 550.0, 1);
+		vh.pointerUp(850.0, 550.0, 1);
+		layout();
+		assert views.popups().length == 1 && views.popups()[0].overlay.kind == "dialog", "a press beside a popup closes it";
+		vh.pointerDown(850.0, 550.0, 1);
+		vh.pointerUp(850.0, 550.0, 1);
+		layout();
+		assert views.popups().length == 1, "a press beside a modal dialog keeps it";
+		press("Escape");
+		assert views.popups().length == 0, "Escape closes the modal dialog";
 		assert errors.length == 0, errors.join("\n");
 	} finally {
 		dispose();

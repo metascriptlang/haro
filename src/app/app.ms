@@ -23,6 +23,7 @@ import {
 	GuestPopupEntry, Overridable, PopupSlot, UserViews, dismissPopup, dismissToast, linkClickOf, notify, openLink,
 } from "./userViews";
 import { PopupStack } from "./components/layout/popupStack";
+import { GuestOverlay } from "./components/layout/guestOverlay";
 import { Sidebar, SidebarDrag, SidebarEdge } from "./components/features/sidebar/sidebar";
 import { ConfirmClose } from "./components/features/confirm/confirmClose";
 import { HostDialog } from "./components/features/hosts/hostDialog";
@@ -225,6 +226,7 @@ export function App(v: WorkspaceView, views: UserViews | null = null): NeonNode 
 	};
 	return <Void style={{ backgroundColor: h.theme().background, flexDirection: "column" }}>
 		<View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, flexDirection: "column" }}
+			onPointerDown={(e: NeonEvent): void => { if (views !== null) { views.pointer = { x: e.x, y: e.y }; } }}
 			onPointerUp={(e: NeonEvent): void => { v.giveKeyboardToPane(); }}>
 			<ForUnkeyed each={roots()} fallback={defaults()}>
 				{(root: Accessor<HaroLayout>): NeonNode =>
@@ -236,8 +238,10 @@ export function App(v: WorkspaceView, views: UserViews | null = null): NeonNode 
 				restore={(): void => { v.giveKeyboardToPane(); }}>
 				{(popup: Accessor<GuestPopupEntry>): NeonNode => {
 					const entry = untrack((): GuestPopupEntry => popup());
-					return <PopupSlot views={views} id={entry.id} name={entry.view}
-						input={entry.input} fallback={(): NeonNode => <View />} />;
+					return <GuestOverlay overlay={entry.overlay} dismiss={(): void => { views?.dismissPopup(entry.id); }}>
+						<PopupSlot views={views} id={entry.id} name={entry.overlay.view}
+							input={entry.overlay.input} fallback={(): NeonNode => <View />} />
+					</GuestOverlay>;
 				}}
 			</PopupStack>
 			<PaneMenu haro={h} menu={v.paneMenu} dismiss={(): void => { v.dismissPaneMenu(); }}

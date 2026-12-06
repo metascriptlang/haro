@@ -52,24 +52,24 @@ function sourcesIn(name: string): ViewSources {
 }
 
 function writePopupSrc(s: ViewSources): void {
-	const src = `import { HaroViews, NeonNode, NeonEvent, View, Text, Pressable, ViewProps, createSignal, openPopup, closePopup } from "haro/views";
+	const src = `import { HaroViews, NeonNode, NeonEvent, View, Text, Pressable, ViewProps, createSignal, openOverlay, closeOverlay } from "haro/views";
 function Sample(props: ViewProps): NeonNode {
 \tconst [ids, setIds] = createSignal<string[]>([]);
 \tconst [refused, setRefused] = createSignal<string>("idle");
 \tconst open: (e: NeonEvent) => void = (e: NeonEvent): void => {
-\t\tconst id = openPopup("sample", "{}");
+\t\tconst id = openOverlay({ view: "sample" });
 \t\tsetIds([...ids(), id]);
 \t};
 \tconst closeLast: (e: NeonEvent) => void = (e: NeonEvent): void => {
 \t\tconst current = ids();
 \t\tif (current.length == 0) { return; }
 \t\tconst last = current[current.length - 1];
-\t\tclosePopup(last);
+\t\tcloseOverlay(last);
 \t\tsetIds(current.slice(0, current.length - 1));
 \t};
 \tconst tryBad: (e: NeonEvent) => void = (e: NeonEvent): void => {
 \t\tlet result = "no";
-\t\ttry { openPopup("nonexistent", "{}"); } catch (e) { result = "yes"; }
+\t\ttry { openOverlay({ view: "nonexistent" }); } catch (e) { result = "yes"; }
 \t\tsetRefused(result);
 \t};
 \treturn <View>
@@ -86,16 +86,16 @@ export const views: HaroViews = { sample: Sample };
 }
 
 function writeMountPopupSrc(s: ViewSources): void {
-	const src = `import { HaroViews, NeonNode, NeonEvent, View, Text, Pressable, ViewProps, openPopup, closePopup } from "haro/views";
+	const src = `import { HaroViews, NeonNode, NeonEvent, View, Text, Pressable, ViewProps, openOverlay, closeOverlay } from "haro/views";
 function Pop(props: ViewProps): NeonNode {
 \treturn <Pressable onPress={(e: NeonEvent): void => {
 \t\tconst id = props.popupId;
-\t\tif (id !== null) { closePopup(id); }
+\t\tif (id !== null) { closeOverlay(id); }
 \t}}><Text>{(props.popupId ?? "no-id") + "," + (props.input ?? "no-input")}</Text></Pressable>;
 }
 function Launcher(props: ViewProps): NeonNode {
 \tconst open: (e: NeonEvent) => void = (e: NeonEvent): void => {
-\t\tconst _id = openPopup("pop", "test-input");
+\t\tconst _id = openOverlay({ view: "pop", input: "test-input", kind: "popup", at: { x: 40, y: 50 } });
 \t};
 \treturn <Pressable onPress={open}><Text>launch</Text></Pressable>;
 }
@@ -115,10 +115,10 @@ export const views: HaroViews = { other: Other };
 }
 
 function writeBrokenInitSrc(s: ViewSources, id: string): void {
-	const src = "import { HaroViews, openPopup, closePopup } from \"haro/views\";\n" +
+	const src = "import { HaroViews, openOverlay, closeOverlay } from \"haro/views\";\n" +
 		`function fail(): int32 {\n` +
-		`\ttry { closePopup(${JSON.stringify(id)}); } catch (e) {}\n` +
-		`\ttry { openPopup("sample"); } catch (e) {}\n` +
+		`\ttry { closeOverlay(${JSON.stringify(id)}); } catch (e) {}\n` +
+		`\ttry { openOverlay({ view: "sample" }); } catch (e) {}\n` +
 		`\tthrow new Error("init fails");\n}\n` +
 		"const failed: int32 = fail();\n" +
 		"export const views: HaroViews = {};\n";
@@ -157,7 +157,9 @@ test "a guest opens a registered popup twice with distinct ids, closes from top 
 	const e1 = views.popups();
 	assert e1.length == 1, `expected 1 entry after first open, got ${e1.length}`;
 	const id1 = e1[0].id;
-	assert e1[0].view == "sample" && e1[0].input == "{}", JSON.stringify(e1[0]);
+	const asked = e1[0].overlay;
+	assert asked.view == "sample" && asked.input == "{}" && asked.kind == "dialog" && !asked.modal && asked.framed &&
+		asked.width == 420 && asked.height == 0.85 && asked.at === null, JSON.stringify(e1[0]);
 
 	tap(root, 0);
 	const e2 = views.popups();
@@ -197,14 +199,16 @@ test "mountPopup passes popupId and input to the view independently of mountView
 	const e1 = views.popups();
 	assert e1.length == 1, `expected 1 popup entry, got ${e1.length}`;
 	const id = e1[0].id;
-	assert e1[0].view == "pop" && e1[0].input == "test-input", JSON.stringify(e1[0]);
+	const asked = e1[0].overlay;
+	assert asked.view == "pop" && asked.input == "test-input" && asked.kind == "popup" &&
+		asked.at?.x == 40 && asked.at?.y == 50, JSON.stringify(e1[0]);
 
-	const popRoot = popupShown(views, id, e1[0].view, e1[0].input);
+	const popRoot = popupShown(views, id, e1[0].overlay.view, e1[0].overlay.input);
 	flush();
 	assert mockToString(popRoot).includes(`${id},test-input`),
 		`mountPopup passes popupId and input: ${mockToString(popRoot)}`;
 
-	const plainRoot = shown(views, "pop", e1[0].input);
+	const plainRoot = shown(views, "pop", e1[0].overlay.input);
 	flush();
 	assert mockToString(plainRoot).includes("no-id,test-input"),
 		`mountView does not pass popupId: ${mockToString(plainRoot)}`;
@@ -227,7 +231,7 @@ test "a successful reload that removes a view clears its open popups" {
 	flush();
 
 	tap(root, 0);
-	assert views.popups().length == 1 && views.popups()[0].view == "sample",
+	assert views.popups().length == 1 && views.popups()[0].overlay.view == "sample",
 		`popup opened before removal: ${JSON.stringify(views.popups())}`;
 
 	writeOtherOnlySrc(s);

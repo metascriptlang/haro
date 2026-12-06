@@ -1,4 +1,5 @@
 import { ProgramNeed, ProgramState } from "../vt/programStatus";
+import { Range } from "../select/select";
 
 export struct SidebarAgent {
 	id: string;
@@ -26,6 +27,15 @@ export struct SidebarPane {
 	program: string;
 	resumes: string;
 	zoomed: boolean;
+	scroll: PaneScroll | null;
+	selection: Range | null;
+}
+
+export struct PaneScroll {
+	total: int32;
+	offset: int32;
+	len: int32;
+	fromBottom: int32;
 }
 
 export struct SidebarTab {

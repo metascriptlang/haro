@@ -24,7 +24,7 @@ import { Closing, ask } from "./components/features/confirm/confirmClose";
 import { vtBuild } from "../vt/snapshot";
 import { Axis, Pane, PaneId, Placed, TabId, panes } from "../workspace/tree";
 import { HostId, HostPane } from "../workspace/hosted";
-import { SidebarAgent, SidebarHost, SidebarTab } from "../surface/sidebar";
+import { PaneScroll, SidebarAgent, SidebarHost, SidebarTab } from "../surface/sidebar";
 import { ProgramNeed, ProgramState } from "../vt/programStatus";
 import { TitleStrip } from "../surface/surface";
 import { CommandKind, activeSession, focusedPane, sessionWith } from "../workspace/workspace";
@@ -509,6 +509,28 @@ test "ctrl h and l move between side-by-side panes, and at the window's edge rea
 	one.keyed(ctrlKey("KeyL"));
 	assert await settled(notes);
 	assert await until((): boolean => focusedIs(v, 2));
+	assert notes.fatal == "";
+	await v.detachPanes();
+	fake.close();
+	cleanUp(path);
+}
+
+test "a view reads each pane's scroll, at the end of its history with nothing selected" {
+	const path = freshPath();
+	const fake = fakeWithTwoPanes(path);
+	const notes = new Notes();
+	const link = await linked(path);
+	const got = await attach(link, vtBuild(), 80, 24, 5000);
+	assert got.ok;
+	if (!got.ok) { return; }
+	const v = WorkspaceView.open(hostOf(notes), defaults(), "", null, null, null, link, got.value);
+	v.connect();
+	await v.attachTo(link, got.value);
+	const scrollOf = (): PaneScroll | null => v.sidebarHosts()[0].tabs[0].panes[0].scroll;
+	assert await until((): boolean => scrollOf() !== null);
+	const scroll = scrollOf();
+	assert scroll !== null && scroll.fromBottom == 0 && scroll.len > 0 && scroll.total >= scroll.len;
+	assert v.sidebarHosts()[0].tabs[0].panes[0].selection === null;
 	assert notes.fatal == "";
 	await v.detachPanes();
 	fake.close();

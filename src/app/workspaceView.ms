@@ -17,7 +17,7 @@ import {
 } from "../config/config";
 import { Action, KeyEntry, keyList } from "../input/bindings";
 import { AppCommand, AppCommandKind, commandOf } from "../command/command";
-import { Rgb } from "../vt/vt";
+import { Rgb, ScrollReport } from "../vt/vt";
 import { chromeBackground } from "./theme";
 import { vtBuild } from "../vt/snapshot";
 import { gridSize } from "../grid/size";
@@ -118,6 +118,7 @@ import {
 	TabRenameView,
 	NoticeView,
 	SidebarHost,
+	PaneScroll,
 	SidebarPane,
 	SidebarSession,
 	SidebarTab,
@@ -565,6 +566,7 @@ function desktopFor(this v: WorkspaceView, id: HostPane): Desktop {
 		exited: (code: int32): void => { v.exited(id, code); },
 		windowAction: (action: Action): void => { v.windowAction(action); },
 		looking: (on: boolean): void => { v.looking(id, on); },
+		stateChanged: (): void => { v.showHosts(); },
 	};
 }
 
@@ -1007,6 +1009,11 @@ function titled(this v: WorkspaceView, id: HostPane): void {
 	const _cwd = v.learnCwd(id);
 }
 
+function paneScroll(r: ScrollReport | null): PaneScroll | null {
+	if (r === null || r.alternate) { return null; }
+	return { total: r.total, offset: r.offset, len: r.len, fromBottom: Math.max(0, r.total - r.offset - r.len) as int32 };
+}
+
 function belled(this v: WorkspaceView, h: LinkedHost, ids: PaneId[]): boolean {
 	for (const id of ids) {
 		if (h.panes.paneOf(id)?.model.belled ?? false) { return true; }
@@ -1047,6 +1054,7 @@ function sidebarTabs(this v: WorkspaceView, h: LinkedHost): SidebarTab[] {
 		const rows: SidebarPane[] = ids.map((id: PaneId): SidebarPane => {
 			const at: HostPane = { host: h.id, pane: id };
 			const context = v.contextOf(at);
+			const model = v.paneAt(at)?.model ?? null;
 			return {
 				id: id as int32,
 				title: v.paneLabelOf(h, id),
@@ -1057,6 +1065,8 @@ function sidebarTabs(this v: WorkspaceView, h: LinkedHost): SidebarTab[] {
 				program: programName(context?.foreground ?? []),
 				resumes: context?.resumes ?? "",
 				zoomed: tab.zoomed !== null && tab.zoomed == id,
+				scroll: paneScroll(model?.scroll ?? null),
+				selection: model?.selected?.range ?? null,
 			};
 		});
 		const active = h.w.active;

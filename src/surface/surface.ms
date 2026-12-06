@@ -1,6 +1,6 @@
 
 export {
-	SidebarAgent, SidebarPane, SidebarTab, SidebarSession, SidebarHost, ViewTheme,
+	PaneScroll, SidebarAgent, SidebarPane, SidebarTab, SidebarSession, SidebarHost, ViewTheme,
 	SIDEBAR_RAIL_WIDTH, counted, draggedSidebarCols, machineName, shownPath, sidebarPixels,
 	sidebarRailed,
 } from "./sidebar";

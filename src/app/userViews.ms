@@ -4,6 +4,7 @@ import { parseSource } from "../../../recompiler/src/parser/statements/validatio
 import { getDeclName } from "../../../recompiler/src/checker/collectPass";
 import { NodeKind, ProgramData } from "../../../recompiler/src/ast/node";
 import { HaroLayout, checkLayout } from "../surface/viewLayout";
+import { ToastProps } from "../surface/dialog";
 import { NeonNode } from "../../../neon/src/render/node";
 import { For } from "../../../neon/src/macros/ui/flow";
 import { View } from "../../../neon/src/components/primitives";
@@ -132,6 +133,11 @@ export class UserViews {
 	popups: Accessor<GuestPopupEntry[]>;
 	setPopups: Setter<GuestPopupEntry[]>;
 	nextPopupId: int32 = 0;
+	toasts: Accessor<ToastProps[]>;
+	setToasts: Setter<ToastProps[]>;
+	nextToastId: int32 = 0;
+	stockNotify: (title: string, body: string) => void =
+		(title: string, body: string): void => {};
 	loadingViews: boolean = false;
 	onError: (message: string) => void = (message: string): void => { console.error(message); };
 	surface: HaroSurface | null = null;
@@ -147,6 +153,9 @@ export class UserViews {
 		const [popups, setPopups] = createSignal<GuestPopupEntry[]>([]);
 		this.popups = popups;
 		this.setPopups = setPopups;
+		const [toasts, setToasts] = createSignal<ToastProps[]>([]);
+		this.toasts = toasts;
+		this.setToasts = setToasts;
 	}
 }
 
@@ -222,10 +231,10 @@ function served(): HaroSurface {
 	return v.surfaceOf();
 }
 
-function popupOwner(call: string): UserViews {
+function overlayOwner(call: string): UserViews {
 	const v = serving;
 	if (v === null) { throw new Error(`haro ${call}: no views guest is active`); }
-	if (v.loadingViews) { throw new Error(`haro ${call}: cannot change popups while loading views.ms`); }
+	if (v.loadingViews) { throw new Error(`haro ${call}: cannot change overlays while loading views.ms`); }
 	return v;
 }
 
@@ -250,7 +259,7 @@ function serve(v: UserViews): void {
 		return boxVoid();
 	}, "(string, string) => void");
 	implementRoutine("haro.popup.open", (a: RaiserValue[]): RaiserValue => {
-		const v = popupOwner("popup.open");
+		const v = overlayOwner("popup.open");
 		const view = unboxString(a[0]);
 		const input = unboxString(a[1]);
 		if (!untrack((): boolean => v.names().includes(view))) {
@@ -263,9 +272,35 @@ function serve(v: UserViews): void {
 		return boxString(id);
 	}, "(string, string) => string");
 	implementRoutine("haro.popup.close", (a: RaiserValue[]): RaiserValue => {
-		popupOwner("popup.close").dismissPopup(unboxString(a[0]));
+		overlayOwner("popup.close").dismissPopup(unboxString(a[0]));
 		return boxVoid();
 	}, "(string) => void");
+	implementRoutine("haro.toast.post", (a: RaiserValue[]): RaiserValue => {
+		overlayOwner("notify").notify(unboxString(a[0]), unboxString(a[1]));
+		return boxVoid();
+	}, "(string, string) => void");
+	implementRoutine("haro.toast.dismiss", (a: RaiserValue[]): RaiserValue => {
+		overlayOwner("dismissToast").dismissToast(unboxString(a[0]));
+		return boxVoid();
+	}, "(string) => void");
+}
+
+const MAX_VISIBLE_TOASTS: int32 = 4;
+
+export function notify(this v: UserViews, title: string, body: string): void {
+	if (v.runner === null || !untrack((): boolean => v.names().includes("toast"))) {
+		v.stockNotify(title, body);
+		return;
+	}
+	const id = `t${v.nextToastId}`;
+	v.nextToastId += 1;
+	v.setToasts((entries: ToastProps[]): ToastProps[] =>
+		[...entries.slice(1 - MAX_VISIBLE_TOASTS), { id, title, body }]);
+}
+
+export function dismissToast(this v: UserViews, id: string): void {
+	v.setToasts((entries: ToastProps[]): ToastProps[] =>
+		entries.filter((e: ToastProps): boolean => e.id !== id));
 }
 
 export function dismissPopup(this v: UserViews, id: string): void {
@@ -303,6 +338,7 @@ export function close(this v: UserViews): void {
 	v.layoutText = "null";
 	v.setNames([]);
 	v.setPopups([]);
+	v.setToasts([]);
 	for (const p of [v.compiler, v.runner]) { if (p !== null) { closeGuest(p); } }
 	v.compiler = null;
 	v.runner = null;
@@ -359,6 +395,7 @@ export function reload(this v: UserViews): Result<string[], string> {
 			v.setLayout(registry.layout);
 		}
 		v.setNames(registry.names);
+		if (!registry.names.includes("toast")) { v.setToasts([]); }
 		const prevPopups = untrack((): GuestPopupEntry[] => v.popups());
 		if (prevPopups.some((e: GuestPopupEntry): boolean => !registry.names.includes(e.view))) {
 			v.setPopups(prevPopups.filter((e: GuestPopupEntry): boolean => registry.names.includes(e.view)));

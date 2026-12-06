@@ -77,3 +77,9 @@ export struct NoticeView {
 	shown: boolean;
 	rows: string[];
 }
+
+export struct ToastProps {
+	id: string;
+	title: string;
+	body: string;
+}

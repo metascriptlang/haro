@@ -3,7 +3,7 @@ import { NeonEvent } from "../../../neon/src/render/event";
 import { Style } from "../../../neon/src/render/style";
 import { For, ForUnkeyed, Show } from "../../../neon/src/macros/ui/flow";
 import { Accessor, untrack } from "../../../neon/src/core/signal";
-import { createEffect } from "../../../neon/src/core/effect";
+import { createEffect, onSettled } from "../../../neon/src/core/effect";
 import { Cleanup } from "../../../neon/src/core/types";
 import { PixelRatio } from "../../../neon/src/api/pixelRatio";
 import { View, Void } from "../../../neon/src/components/primitives";
@@ -15,10 +15,13 @@ import { cancelDialog, confirmDialog } from "./components/features/terminal/pane
 import { TerminalPane } from "./components/features/terminal/terminalPane";
 import { PaneMenu, PaneMenuTarget } from "./components/features/workspace/paneMenu";
 import { TerminalMenuProps } from "../surface/frame";
+import { ToastProps } from "../surface/dialog";
 import { PaneFrame, paneHeaderHeight } from "./components/features/workspace/paneFrame";
 import { paneHeaderAdapter } from "./components/features/workspace/paneHeaderSlot";
 import { Brand, PANE_MARGIN, StatusBar, TabBar, TopBar, paneRightMargin } from "./components/features/workspace/chrome";
-import { GuestPopupEntry, Overridable, PopupSlot, UserViews, dismissPopup } from "./userViews";
+import {
+	GuestPopupEntry, Overridable, PopupSlot, UserViews, dismissPopup, dismissToast, notify,
+} from "./userViews";
 import { PopupStack } from "./components/layout/popupStack";
 import { Sidebar, SidebarDrag, SidebarEdge } from "./components/features/sidebar/sidebar";
 import { ConfirmClose } from "./components/features/confirm/confirmClose";
@@ -92,10 +95,42 @@ function HostFrame(props: { view: WorkspaceView; menu: (at: HostPane, x: number,
 	/>;
 }
 
+const TOAST_DISPLAY_MS: int32 = 5000;
+const TOAST_BOX: Style = { width: 340, maxWidth: "100%", flexDirection: "column",
+	flexShrink: 0, pointerEvents: "box-none" };
+
+function ToastSlot(props: { views: UserViews; toast: ToastProps }): NeonNode {
+	const views = props.views;
+	const toast = props.toast;
+	onSettled((): Cleanup | null => {
+		const timer = setTimeout((): void => { views.dismissToast(toast.id); }, TOAST_DISPLAY_MS);
+		return (): void => { clearTimeout(timer); };
+	});
+	return <Overridable views={views} name="toast" input={JSON.stringify(toast)}
+		box={TOAST_BOX} fallback={(): NeonNode => <View />} />;
+}
+
+function toastsOf(views: UserViews | null): NeonNode | null {
+	if (views === null) { return null; }
+	const guest: UserViews = views;
+	return <View style={{ position: "absolute", bottom: 16, right: 16, left: 16,
+		flexDirection: "column", gap: 8, alignItems: "flex-end", pointerEvents: "box-none" }}>
+		<For each={guest.toasts()} keyed={(toast: ToastProps): string => toast.id}>
+			{(toast: Accessor<ToastProps>): NeonNode =>
+				<ToastSlot views={guest} toast={untrack((): ToastProps => toast())} />}
+		</For>
+	</View>;
+}
+
 export function App(v: WorkspaceView, views: UserViews | null = null): NeonNode {
 	const h = v.surface();
 	const popups = (): GuestPopupEntry[] => views?.popups() ?? [];
 	v.guestPopupOpen = (): boolean => popups().length > 0;
+	if (views !== null) {
+		const guest = views;
+		guest.stockNotify = v.host.notify;
+		v.notify = (title: string, body: string): void => guest.notify(title, body);
+	}
 	views?.watch(h);
 	v.connect();
 	createEffect(
@@ -191,6 +226,7 @@ export function App(v: WorkspaceView, views: UserViews | null = null): NeonNode 
 				{(root: Accessor<HaroLayout>): NeonNode =>
 					<LayoutView node={root()} block={block} />}
 			</ForUnkeyed>
+			{toastsOf(views)}
 			<PopupStack entries={popups()} active={!v.builtInOwnsKeyboard()}
 				dismiss={(id: string): void => { views?.dismissPopup(id); }}
 				restore={(): void => { v.giveKeyboardToPane(); }}>

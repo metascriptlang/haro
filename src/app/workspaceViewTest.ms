@@ -704,6 +704,114 @@ function viewText(node: DevNode, text: string): DevNode | null {
 	return null;
 }
 
+test "window and guest notifications use the toast override without taking terminal keys" {
+	registerChromeFont();
+	const path = freshPath();
+	const fake = fakeWithTwoPanes(path);
+	const link = await linked(path);
+	const got = await attach(link, vtBuild(), 80, 24, 5000);
+	assert got.ok;
+	if (!got.ok) { return; }
+	const host = hostOf(new Notes());
+	host.fontFamily = CHROME_FONT_FAMILY;
+	const stock: string[] = [];
+	host.notify = (title: string, body: string): void => { stock.push(`${title}: ${body}`); };
+	const v = WorkspaceView.open(host, defaults(), "", null, null, null, link, got.value);
+	const file = join(path.slice(0, path.lastIndexOf("/")), "views.ms");
+	const views = new UserViews({
+		file, api: `${cwd()}/assets/haro`, neon: realpath(`${cwd()}/../neon`),
+		metascript: `${homeDir()}/.metascript`,
+	});
+	let area: WindowArea | null = null;
+	let dispose: () => void = (): void => {};
+	try {
+		assert writeFile(file, `import { HaroViews, NeonNode, NeonEvent, Text, Pressable, ViewProps, ToastProps, notify, dismissToast } from "haro/views";
+function Toast(props: ViewProps): NeonNode {
+	const decoded = JSON.parse<ToastProps>(props.input ?? "{}");
+	if (!decoded.ok) { throw new Error(decoded.error); }
+	const toast = decoded.value;
+	return <Pressable style={{height: 32}} onPress={(e: NeonEvent): void => {
+		dismissToast(toast.id);
+		if (toast.title === "Window") { notify("Guest", "message"); }
+	}}><Text>{toast.title + ": " + toast.body}</Text></Pressable>;
+}
+export const views: HaroViews = { toast: Toast };
+`).ok;
+		const window = windowHost({
+			name: "toast-test", font: chromeWindowFont(), family: CHROME_FONT_FAMILY,
+			pixelWidth: (): int32 => 900, pixelHeight: (): int32 => 600,
+			requestFrame: (): void => {}, dirty: (): void => {},
+			setImeRect: (x: int32, y: int32, w: int32, h: int32): void => {},
+			setCursor: null, opened: (a: WindowArea): void => { area = a; },
+			released: (a: WindowArea): void => {},
+		});
+		dispose = render((h, parent, before): void => App(v, views)(h, parent, before),
+			window, windowNode("window"));
+		const mounted = area as WindowArea | null;
+		assert mounted !== null;
+		if (mounted === null) { return; }
+		const vh = mounted.vh;
+		const draw = (): void => {
+			flush();
+			vh.layout(900.0, 600.0);
+			flush();
+			vh.layout(900.0, 600.0);
+		};
+		v.notify("Before", "stock");
+		assert stock.join(",") === "Before: stock";
+		const loaded = views.reload();
+		assert loaded.ok, loaded.ok ? "" : loaded.error;
+		assert await until((): boolean => {
+			draw();
+			return focusedIs(v, 2) && v.focusedModel()?.grid !== null;
+		});
+		v.redraw();
+		draw();
+		const typeZ = (): void => {
+			const key = neonEvent("keydown");
+			key.code = "KeyZ";
+			key.key = "KeyZ";
+			key.text = "z";
+			vh.keyDown(key);
+			draw();
+		};
+		const before = seqOf(fake, 2);
+		typeZ();
+		assert await until((): boolean => seqOf(fake, 2) == before + 1), "the pane takes keys before any toast";
+		v.notify("Window", "message");
+		draw();
+		assert stock.length == 1;
+		const item = viewText(vh.snapshot(), "Window: message");
+		assert item !== null;
+		if (item === null) { return; }
+		assert item.w > 0 && item.h > 0, `toast bounds: ${item.w}x${item.h}`;
+		const x = item.x + item.w / 2;
+		const y = item.y + item.h / 2;
+		vh.pointerDown(x, y, 1);
+		vh.pointerUp(x, y, 1);
+		draw();
+		assert viewText(vh.snapshot(), "Window: message") === null;
+		assert viewText(vh.snapshot(), "Guest: message") !== null;
+		typeZ();
+		assert await until((): boolean => seqOf(fake, 2) == before + 2), "the pane keeps keys after a toast click";
+		assert writeFile(file, `import { HaroViews } from "haro/views";
+export const views: HaroViews = {};
+`).ok;
+		const removed = views.reload();
+		assert removed.ok, removed.ok ? "" : removed.error;
+		draw();
+		assert viewText(vh.snapshot(), "Guest: message") === null;
+		v.notify("After", "stock");
+		assert stock.join(",") === "Before: stock,After: stock";
+	} finally {
+		dispose();
+		views.close();
+		await v.detachPanes();
+		fake.close();
+		cleanUp(path);
+	}
+}
+
 test "a guest terminal menu targets the clicked pane and leaves the stock menu available" {
 	registerChromeFont();
 	const path = freshPath();

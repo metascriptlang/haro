@@ -4,6 +4,7 @@ import { HaroLayout } from "../../src/surface/viewLayout";
 
 export { HaroLayout, LayoutBorder } from "../../src/surface/viewLayout";
 export { TerminalMenuProps } from "../../src/surface/frame";
+export { ToastProps } from "../../src/surface/dialog";
 export { NeonNode } from "neon/src/render/hostTypes";
 export { View, Text, Pressable } from "neon/src/components/primitives";
 export { Show, For } from "neon/src/macros/ui/flow";
@@ -27,6 +28,8 @@ export interface DefinedView<T> {
 
 extern function hostOpenPopup(view: string, input: string): string from "haro.popup.open";
 extern function hostClosePopup(id: string): void from "haro.popup.close";
+export extern function notify(title: string, body: string): void from "haro.toast.post";
+export extern function dismissToast(id: string): void from "haro.toast.dismiss";
 
 export function openPopup(view: string, input: string = "{}"): string {
 	return hostOpenPopup(view, input);

@@ -265,6 +265,7 @@ export interface WorkspaceView {
 	agentFinder: Accessor<AgentFinderView | null>;
 	setAgentFinder: Setter<AgentFinderView | null>;
 	guestPopupOpen: () => boolean;
+	notify: (title: string, body: string) => void;
 	kept: RemoteHost[];
 	store: ViewStore;
 	layout: Accessor<FrameLayout>;
@@ -417,6 +418,7 @@ export function open(
 		agentFinder: agentFinder,
 		setAgentFinder: setAgentFinder,
 		guestPopupOpen: (): boolean => false,
+		notify: host.notify,
 		kept: [],
 		store: openViewStore(host.viewStore, (problem: string): void => {
 			host.report.note(problem);
@@ -563,7 +565,7 @@ function desktopFor(this v: WorkspaceView, id: HostPane): Desktop {
 	const h = v.host;
 	return {
 		setTitle: (title: string, belled: boolean): void => { v.titled(id); },
-		notify: h.notify,
+		notify: (title: string, body: string): void => v.notify(title, body),
 		openLink: h.openLink,
 		attention: h.attention,
 		setHand: h.setHand,
@@ -597,10 +599,10 @@ function alertAgents(
 		const where = v.placeOf(h, a.pane);
 		const body = message == "" ? where : `${where}: ${message}`;
 		if (a.alert == Alert.NeedsYou) {
-			v.host.notify(`${name} needs you`, body);
+			v.notify(`${name} needs you`, body);
 			v.host.attention();
 		} else {
-			v.host.notify(`${name} finished`, body);
+			v.notify(`${name} finished`, body);
 		}
 	}
 }

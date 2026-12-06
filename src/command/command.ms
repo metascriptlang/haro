@@ -54,6 +54,7 @@ export enum AppCommandKind {
 	StartWindowDrag,
 	TitleBarDoubleClick,
 	FindAgent,
+	FocusNextDoneAgent,
 	FilterAgents,
 	StepAgent,
 	PaneAction,
@@ -111,6 +112,7 @@ export struct AppCommand = match (kind: AppCommandKind) {
 	AppCommandKind.StartWindowDrag => {},
 	AppCommandKind.TitleBarDoubleClick => {},
 	AppCommandKind.FindAgent => {},
+	AppCommandKind.FocusNextDoneAgent => {},
 	AppCommandKind.FilterAgents => { filter: string },
 	AppCommandKind.StepAgent => { by: int32 },
 	AppCommandKind.ChooseAgent => { pane: HostPane },
@@ -185,6 +187,7 @@ export function commandOf(action: Action): AppCommand | null {
 		Action.AddRemoteHost => { return { kind: AppCommandKind.AddHost }; },
 		Action.RemoveRemoteHost => { return { kind: AppCommandKind.RemoveHost }; },
 		Action.FindAgent => { return { kind: AppCommandKind.FindAgent }; },
+		Action.FocusNextDoneAgent => { return { kind: AppCommandKind.FocusNextDoneAgent }; },
 		Action.SendText |
 		Action.Copy |
 		Action.Paste |

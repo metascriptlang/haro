@@ -59,6 +59,7 @@ export enum Action {
 	AddRemoteHost,
 	RemoveRemoteHost,
 	FindAgent,
+	FocusNextDoneAgent,
 }
 
 const SHIFT = modSet(KeyMod.Shift);
@@ -265,6 +266,7 @@ const NAMED: Vec<Named> = [
 	{ name: "add_remote_host", action: Action.AddRemoteHost },
 	{ name: "remove_remote_host", action: Action.RemoveRemoteHost },
 	{ name: "find_agent", action: Action.FindAgent },
+	{ name: "focus_next_done_agent", action: Action.FocusNextDoneAgent },
 ];
 
 export function actionNamed(name: string): Action | null {

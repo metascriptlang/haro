@@ -74,6 +74,16 @@ export function focusedAgentAt(found: FoundAgent[]): int32 {
 	return Math.max(0, found.findIndex((f: FoundAgent): boolean => f.agent.focused)) as int32;
 }
 
+export function nextDoneAgent(found: FoundAgent[]): FoundAgent | null {
+	const count = found.length as int32;
+	const from = found.findIndex((f: FoundAgent): boolean => f.agent.focused) as int32;
+	for (let step: int32 = 1; step <= count; step++) {
+		const f = found[(from + step) % count];
+		if (f.agent.state == ProgramState.Done) { return f; }
+	}
+	return null;
+}
+
 function agent(pane: int32, session: int32, name: string, state: ProgramState): SidebarAgent {
 	return {
 		id: "", pane: pane, session: session, sessionName: name, repo: "haro",
@@ -131,4 +141,23 @@ test "the finder opens on the focused agent, else on the first" {
 	assert focusedAgentAt(foundAgents(foundSessions([local], ""))) == 0;
 	local.agents[1].focused = true;
 	assert focusedAgentAt(foundAgents(foundSessions([local], ""))) == 1;
+}
+
+test "the next done agent is the first done one after the focused agent, from the top when none is focused, wrapping round, else none" {
+	const local = machine(0, "local", true, [
+		agent(1, 1, "haro", ProgramState.Done), agent(2, 1, "haro", ProgramState.Working),
+		agent(3, 1, "haro", ProgramState.Done), agent(4, 1, "haro", ProgramState.Idle),
+	]);
+	const found = (): FoundAgent[] => foundAgents(foundSessions([local], ""));
+	assert nextDoneAgent(found())?.agent.pane == 1;
+	local.agents[2].focused = true;
+	assert nextDoneAgent(found())?.agent.pane == 1;
+	local.agents[2].focused = false;
+	local.agents[0].focused = true;
+	assert nextDoneAgent(found())?.agent.pane == 3;
+	local.agents[2].state = ProgramState.Idle;
+	assert nextDoneAgent(found())?.agent.pane == 1;
+	local.agents[0].state = ProgramState.Idle;
+	assert nextDoneAgent(found()) === null;
+	assert nextDoneAgent([]) === null;
 }

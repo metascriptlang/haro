@@ -56,7 +56,8 @@ export interface Keybind {
 		| "new_tab_on_host"
 		| "add_remote_host"
 		| "remove_remote_host"
-		| "find_agent";
+		| "find_agent"
+		| "focus_next_done_agent";
 	mode?: "alt" | "~alt";
 }
 

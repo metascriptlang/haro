@@ -128,7 +128,7 @@ import {
 	SidebarTab,
 	ViewTheme,
 } from "../surface/surface";
-import { focusedAgentAt, foundAgents, foundSessions } from "../surface/finder";
+import { focusedAgentAt, foundAgents, foundSessions, nextDoneAgent } from "../surface/finder";
 import {
 	CloseAsk,
 	Closing,
@@ -1705,6 +1705,14 @@ export function run(this v: WorkspaceView, c: AppCommand): void {
 			}
 			v.setAgentFinder({ filter: "",
 				picked: focusedAgentAt(foundAgents(foundSessions(v.tabs(), ""))) });
+		},
+		AppCommandKind.FocusNextDoneAgent => {
+			const next = nextDoneAgent(foundAgents(foundSessions(v.tabs(), "")));
+			if (next === null) {
+				v.host.report.note("focus_next_done_agent: no agent is done");
+				return;
+			}
+			v.focusPane({ host: next.host as HostId, pane: next.agent.pane as PaneId });
 		},
 		AppCommandKind.FilterAgents => {
 			if (v.agentFinder() !== null) { v.setAgentFinder({ filter: c.filter, picked: 0 }); }

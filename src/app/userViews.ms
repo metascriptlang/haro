@@ -22,13 +22,13 @@ import {
 } from "../../../neon/src/platform/raiser/native";
 import { ProjectOverlay, applyProjectConfig } from "../../../recompiler/src/compiler/options";
 import {
-	RaiserValue, boxString, boxVoid, implementRoutine, unboxString,
+	RaiserValue, boxInt, boxString, boxVoid, hostPromise, hostPromiseValue, hostString, implementRoutine,
+	rejectHostPromise, resolveHostPromise, unboxInt, unboxString,
 } from "../../../recompiler/src/embed/index";
 import { AppCommand, HaroSurface, HostPane, SurfaceMetrics, SurfaceValue } from "../surface/surface";
+import { VIEW_NAMES } from "../command/command";
 import { packagesBeside } from "../config/packages";
-import { registerViewApi } from "./viewApi";
-
-export const VIEW_NAMES: string[] = ["brand", "topBar", "sidebar", "statusBar"];
+import { awaitCommand, closeInbox, closeInboxes, deliverCommand, openInbox, registerViewApi } from "./viewApi";
 
 export interface ViewSources {
 	file: string;
@@ -41,8 +41,9 @@ function guestEntry(s: ViewSources): string {
 	const guest = JSON.stringify(`${s.neon}/src/platform/raiser/guest`);
 	let text = `import { mountGuest } from ${guest};\n` +
 		`import { NeonNode } from ${JSON.stringify(`${s.neon}/src/render/hostTypes`)};\n` +
+		`import { onCleanup } from ${JSON.stringify(`${s.neon}/src/core/cleanup`)};\n` +
 		`import { HaroViews } from "haro/views";\n` +
-		`import { haroSurface } from "haro/surface";\n` +
+		`import { closeInbox, haroSurface, nextCommand, openInbox } from "haro/surface";\n` +
 		`import { views as written } from "./views";\n` +
 		`export { raiserDispatch, raiserDispose } from ${guest};\n` +
 		`export { haroChanged } from "haro/surface";\n` +
@@ -56,7 +57,11 @@ function guestEntry(s: ViewSources): string {
 		text += `export function ${name}(root: int32): void {\n` +
 			`\tconst view = views.${name};\n` +
 			`\tif (view === undefined) { throw new Error("views.ms gives no ${name} view"); }\n` +
-			"\tmountGuest(root, (): NeonNode => view({ haro: haroSurface() }));\n}\n";
+			"\tmountGuest(root, (): NeonNode => {\n" +
+			`\t\tconst inbox = openInbox(${JSON.stringify(name)});\n` +
+			"\t\tonCleanup((): void => { closeInbox(inbox); });\n" +
+			"\t\treturn view({ haro: haroSurface(), nextCommand: (): Promise<string> => nextCommand(inbox) });\n" +
+			"\t});\n}\n";
 	}
 	return text;
 }
@@ -192,6 +197,37 @@ function serve(v: UserViews): void {
 		served().store.set(unboxString(a[0]), unboxString(a[1]));
 		return boxVoid();
 	}, "(string, string) => void");
+	implementRoutine("haro.openInbox", (a: RaiserValue[]): RaiserValue =>
+		boxInt(openInbox(unboxString(a[0]), servedGeneration())), "(string) => int32");
+	implementRoutine("haro.nextCommand", (a: RaiserValue[]): RaiserValue => {
+		const promise = hostPromise();
+		const waiting = awaitCommand(unboxInt(a[0]) as int32, (command: string): void => {
+			resolveHostPromise(promise, hostString(command));
+		});
+		if (!waiting.ok) { rejectHostPromise(promise, waiting.error); }
+		return hostPromiseValue(promise);
+	}, "(int32) => Promise<string>");
+	implementRoutine("haro.closeInbox", (a: RaiserValue[]): RaiserValue => {
+		closeInbox(unboxInt(a[0]) as int32);
+		return boxVoid();
+	}, "(int32) => void");
+}
+
+function servedGeneration(): int32 {
+	const v = serving;
+	if (v === null) { throw new Error("internal: a views.ms view opens its command inbox while no views.ms is open"); }
+	return v.program().generation;
+}
+
+export function deliver(this v: UserViews, view: string, command: string): Result<void, string> {
+	const runner = v.runner;
+	if (runner === null || !v.names().includes(view)) {
+		return Result.err(`${view}.${command}: views.ms gives no ${view} view`);
+	}
+	if (!deliverCommand(view, command, runner.generation)) {
+		return Result.err(`${view}.${command}: the ${view} view is not shown`);
+	}
+	return Result.ok(null);
 }
 
 export function watch(this v: UserViews, h: HaroSurface): void {
@@ -221,6 +257,7 @@ export function program(this v: UserViews): GuestProgram {
 
 export function close(this v: UserViews): void {
 	v.setNames([]);
+	closeInboxes();
 	for (const p of [v.compiler, v.runner]) { if (p !== null) { closeGuest(p); } }
 	v.compiler = null;
 	v.runner = null;

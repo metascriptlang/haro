@@ -16,7 +16,7 @@ import {
 	SidebarSide,
 } from "../config/config";
 import { Action, KeyEntry, keyList } from "../input/bindings";
-import { AppCommand, AppCommandKind, commandOf } from "../command/command";
+import { AppCommand, AppCommandKind, commandOf, viewCommandNamed } from "../command/command";
 import { Rgb, ScrollReport } from "../vt/vt";
 import { SelectOp, SelectRequest } from "../select/select";
 import { chromeBackground } from "./theme";
@@ -176,6 +176,7 @@ export interface WindowHost {
 	setHand: (on: boolean) => void;
 	openConfig: () => void;
 	reloadConfig: () => void;
+	viewCommand: (view: string, command: string) => Result<void, string>;
 	quit: () => void;
 	wake: () => void;
 	report: Report;
@@ -569,6 +570,7 @@ function desktopFor(this v: WorkspaceView, id: HostPane): Desktop {
 		setHand: h.setHand,
 		exited: (code: int32): void => { v.exited(id, code); },
 		windowAction: (action: Action): void => { v.windowAction(action); },
+		viewCommand: (named: string): void => { v.viewCommand(named); },
 		looking: (on: boolean): void => { v.looking(id, on); },
 		stateChanged: (): void => { v.showHosts(); },
 	};
@@ -1763,6 +1765,10 @@ export function run(this v: WorkspaceView, c: AppCommand): void {
 			const p = v.paneAt(c.pane);
 			if (p !== null) { p.model.notice.dismissNotice(); }
 		},
+		AppCommandKind.ViewCommand => {
+			const sent = v.host.viewCommand(c.view, c.command);
+			if (!sent.ok) { v.host.report.note(sent.error); }
+		},
 	}
 }
 
@@ -1820,6 +1826,15 @@ export function surface(this v: WorkspaceView): HaroSurface {
 		}),
 		run: (command: AppCommand): void => { v.run(command); },
 	};
+}
+
+export function viewCommand(this v: WorkspaceView, named: string): void {
+	const c = viewCommandNamed(named);
+	if (!c.ok || c.value === null) {
+		v.host.report.note(`internal: a view keybind gave ${named}, which names no view command`);
+		return;
+	}
+	v.run(c.value);
 }
 
 export function windowAction(this v: WorkspaceView, action: Action): void {

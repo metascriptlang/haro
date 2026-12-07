@@ -9,6 +9,7 @@ export { NeonEvent } from "neon/src/render/event";
 
 export interface ViewProps {
 	haro: HaroSurface;
+	nextCommand: () => Promise<string>;
 }
 
 export type HaroView = (props: ViewProps) => NeonNode;

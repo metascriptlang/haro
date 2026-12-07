@@ -127,6 +127,8 @@ class Notes {
 	drags: int32 = 0;
 	zooms: int32 = 0;
 	strip: TitleStrip = { height: 0, leading: 0 };
+	viewCommands: string[] = [];
+	viewRefusal: string = "";
 }
 
 function hostOf(notes: Notes): WindowHost {
@@ -142,6 +144,11 @@ function hostOf(notes: Notes): WindowHost {
 		setHand: (on: boolean): void => {},
 		openConfig: (): void => { notes.opened += 1; },
 		reloadConfig: (): void => { notes.reloaded += 1; },
+		viewCommand: (view: string, command: string): Result<void, string> => {
+			if (notes.viewRefusal != "") { return Result.err(notes.viewRefusal); }
+			notes.viewCommands.push(`${view}.${command}`);
+			return Result.ok(null);
+		},
 		quit: (): void => { notes.quits += 1; },
 		wake: (): void => {
 			notes.wakes += 1;
@@ -1299,6 +1306,19 @@ test "the surface reads the title strip from the window and a drag reaches the h
 		assert notes.drags == 1;
 		h.run({ kind: AppCommandKind.TitleBarDoubleClick });
 		assert notes.zooms == 1 && notes.drags == 1;
+	} finally { await v.quit(); }
+}
+
+test "a view command from the surface or a keybind reaches the views, and a refusal is noted" {
+	const notes = new Notes();
+	const v = WorkspaceView.open(hostOf(notes), defaults(), "", null, null, null);
+	try {
+		v.surface().run({ kind: AppCommandKind.ViewCommand, view: "sidebar", command: "refresh" });
+		v.viewCommand("statusBar.toggle");
+		assert notes.viewCommands.join(",") == "sidebar.refresh,statusBar.toggle", notes.viewCommands.join(",");
+		notes.viewRefusal = "sidebar.refresh: views.ms gives no sidebar view";
+		v.viewCommand("sidebar.refresh");
+		assert notes.lines.includes(notes.viewRefusal), notes.lines.join("|");
 	} finally { await v.quit(); }
 }
 

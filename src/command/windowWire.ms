@@ -1,4 +1,4 @@
-import { AppCommand, AppCommandKind, paneCommandOf } from "./command";
+import { AppCommand, AppCommandKind, VIEW_NAMES, paneCommandOf } from "./command";
 import { SidebarHost, ViewTheme } from "../surface/sidebar";
 import { FrameView } from "../surface/frame";
 import { HostDialogView } from "../surface/dialog";
@@ -207,6 +207,10 @@ export function readWindowRequest(text: string): Result<WindowRequest, string> {
 			if ((c.pane.host as int32) < 0 || (c.pane.pane as int32) < 1) {
 				return Result.err("invalid host or pane identifier");
 			}
+		},
+		AppCommandKind.ViewCommand => {
+			if (!VIEW_NAMES.includes(c.view)) { return Result.err(`${c.view} is not a view`); }
+			if (c.command == "") { return Result.err("empty view command"); }
 		},
 		_ => {},
 	}

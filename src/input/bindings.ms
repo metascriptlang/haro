@@ -60,6 +60,7 @@ export enum Action {
 	RemoveRemoteHost,
 	FindAgent,
 	FocusNextDoneAgent,
+	ViewCommand,
 }
 
 const SHIFT = modSet(KeyMod.Shift);

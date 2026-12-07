@@ -2,7 +2,9 @@ import { actionNamed, actionNames } from "../input/bindings";
 import { Step, Unit } from "../select/select";
 import { HostId } from "../workspace/hosted";
 import { Axis, PaneId, SessionId, TabId } from "../workspace/tree";
-import { AppCommand, AppCommandKind, CommandEntry, commandOf, paneCommandOf } from "./command";
+import {
+	AppCommand, AppCommandKind, CommandEntry, VIEW_NAMES, commandOf, paneCommandOf, viewCommandNamed,
+} from "./command";
 
 enum Parameter {
 	Host,
@@ -219,6 +221,12 @@ function decimal(token: string, parameter: Parameter): Result<int32, string> {
 export function parseDo(args: string[]): Result<AppCommand, string> {
 	if (args.length == 0) { return Result.err("Expected a window command"); }
 	const name = args[0];
+	const toView = viewCommandNamed(name);
+	if (!toView.ok) { return Result.err(toView.error); }
+	const viewCommand = toView.value;
+	if (viewCommand !== null) {
+		return args.length == 1 ? Result.ok(viewCommand) : Result.err(`"${name}" takes no arguments`);
+	}
 	const command = namedCommand(name);
 	if (args.length == 1 && command !== null) { return Result.ok(command); }
 	const form = commandForm(name);
@@ -387,6 +395,7 @@ export function commandHelp(): string {
 	help += `unit: ${UNIT_WORDS.map((w: UnitWord): string => w.word).join(", ")}; select replaces the pane's selection by that unit.\n`;
 	help += `direction: ${STEP_WORDS.map((w: StepWord): string => w.word).join(", ")}; adjust_selection moves the moving end one step.\n`;
 	help += "NAME: one nonempty argument (quote names containing spaces).\n";
+	help += `VIEW.COMMAND: delivers COMMAND to nextCommand() of that views.ms view (${VIEW_NAMES.join(", ")}).\n`;
 	help += "BY: decimal digits with optional + or -, -2147483648..2147483647.\n";
 	help += "Leading zeroes are accepted. Brackets mark optional arguments.\n";
 	help += "Omitted new_session, new_tab and close_pane targets remain unspecified.\n";

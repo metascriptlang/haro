@@ -457,3 +457,15 @@ test "the help lists the selection commands and their parameter words" {
 	assert help.includes("unit: cell, word, line");
 	assert help.includes("direction: left, right, up, down, page_up, page_down, home, end, line_start, line_end");
 }
+
+test "a view command parses as one word, refuses arguments and an unknown view, and the help names the views" {
+	const c = parsed(["sidebar.refresh"]);
+	if (c.kind == AppCommandKind.ViewCommand) {
+		assert c.view == "sidebar" && c.command == "refresh", `${c.view}|${c.command}`;
+	} else { assert false, c.kind.toString(); }
+	const extra = parseDo(["sidebar.refresh", "now"]);
+	assert !extra.ok && extra.error.includes("takes no arguments"), extra.ok ? "parsed" : extra.error;
+	const unknown = parseDo(["footer.refresh"]);
+	assert !unknown.ok && unknown.error.includes("footer is not a view"), unknown.ok ? "parsed" : unknown.error;
+	assert commandHelp().includes("VIEW.COMMAND: delivers COMMAND to nextCommand() of that views.ms view (brand, topBar, sidebar, statusBar)");
+}

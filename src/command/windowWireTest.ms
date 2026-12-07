@@ -216,6 +216,16 @@ test "swap and send_text requests name real panes, two different panes and a non
 	assert !send(1, "");
 }
 
+test "a view command request names a view and a nonempty command" {
+	const toView = (view: string, command: string): boolean => readWindowRequest(JSON.stringify({
+		kind: WindowRequestKind.Run,
+		command: { kind: AppCommandKind.ViewCommand, view: view, command: command },
+	} as WindowRequest)).ok;
+	assert toView("sidebar", "refresh");
+	assert !toView("footer", "refresh");
+	assert !toView("sidebar", "");
+}
+
 test "selection requests name a real pane and a cell inside the numbers, and the words the wire knows" {
 	const at = (pane: int32, row: int32, col: int32): boolean => readWindowRequest(JSON.stringify({
 		kind: WindowRequestKind.Run,

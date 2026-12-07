@@ -43,12 +43,13 @@ export struct Asks {
 	copy: string | null;
 	opens: Vec<string>;
 	actions: Vec<Action>;
+	views: Vec<string>;
 	reads: int32;
 	close: boolean;
 }
 
 export function none(this typeof Asks): Asks {
-	return { copy: null, opens: [], actions: [], reads: 0, close: false };
+	return { copy: null, opens: [], actions: [], views: [], reads: 0, close: false };
 }
 
 export struct Hit {

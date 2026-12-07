@@ -58,6 +58,7 @@ export interface Keybind {
 		| "remove_remote_host"
 		| "find_agent"
 		| "focus_next_done_agent";
+	view?: string;
 	mode?: "alt" | "~alt";
 }
 

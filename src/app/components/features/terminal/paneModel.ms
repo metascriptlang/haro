@@ -51,6 +51,7 @@ export interface Desktop {
 	setHand: (on: boolean) => void;
 	exited: (code: int32) => void;
 	windowAction: (action: Action) => void;
+	viewCommand: (named: string) => void;
 	looking: (on: boolean) => void;
 	stateChanged: () => void;
 }
@@ -294,6 +295,7 @@ function answerAsks(this m: PaneModel, asks: Asks): void {
 		});
 	}
 	for (const action of asks.actions) { m.hosted(action); }
+	for (const named of asks.views) { m.desktop.viewCommand(named); }
 	if (asks.close) { m.hosted(Action.CloseWindow); }
 }
 

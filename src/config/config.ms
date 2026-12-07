@@ -7,6 +7,7 @@ import { KeyMod, OptionAsAlt, modSet } from "../keys/keys";
 import { destinationOf } from "../client/destination";
 import { Predicting } from "../controller/predict";
 import { DividerCells } from "../workspace/tree";
+import { viewCommandNamed } from "../command/command";
 
 export enum StartKind {
 	Inherit,
@@ -268,6 +269,15 @@ function actionOf(name: string, key: string): Result<Action, string> {
 	return Result.ok(action);
 }
 
+function viewOf(name: string, key: string): Result<string, string> {
+	const named = viewCommandNamed(name);
+	if (!named.ok) { return Result.err(`${key}.view: ${named.error}`); }
+	if (named.value === null) {
+		return Result.err(`${key}.view: "${name}" must be <view>.<command>, as sidebar.refresh is`);
+	}
+	return Result.ok(name);
+}
+
 function screenOf(name: string, key: string): Result<Screen, string> {
 	return match (name) {
 		"alt" => Result.ok(Screen.Alternate),
@@ -342,11 +352,12 @@ function readWhole(
 
 function readKeybind(v: JsonValue, key: string): Result<Keybind, string> {
 	if (v.kind != JsonKind.Object) {
-		return Result.err(`${key} must be { keys, text } or { keys, action }`);
+		return Result.err(`${key} must be { keys, text }, { keys, action } or { keys, view }`);
 	}
 	let keys: string | null = null;
 	let sends: string | null = null;
 	let action: Action | null = null;
+	let view: string | null = null;
 	let screen = Screen.Any;
 	for (let i = 0; i < v.keys.length; i++) {
 		const name = v.keys[i];
@@ -358,23 +369,26 @@ function readKeybind(v: JsonValue, key: string): Result<Keybind, string> {
 			"action" => {
 				if (given) { action = try actionOf(try readString(value, `${key}.action`), key); }
 			},
+			"view" => { if (given) { view = try viewOf(try readString(value, `${key}.view`), key); } },
 			"mode" => {
 				if (given) { screen = try screenOf(try readString(value, `${key}.mode`), key); }
 			},
 			_ => {
 				return Result.err(
-					`${key}: unknown field "${name}", expected keys, text, action and mode`,
+					`${key}: unknown field "${name}", expected keys, text, action, view and mode`,
 				);
 			},
 		}
 	}
-	if (sends !== null && action !== null) {
-		return Result.err(`${key} gives both text and action; a keybind does one`);
+	const does = (sends !== null ? 1 : 0) + (action !== null ? 1 : 0) + (view !== null ? 1 : 0);
+	if (does > 1) {
+		return Result.err(`${key} gives more than one of text, action and view; a keybind does one`);
 	}
-	if (keys === null || (sends === null && action === null)) {
-		return Result.err(`${key} must give keys and either text or action`);
+	if (keys === null || does == 0) {
+		return Result.err(`${key} must give keys and one of text, action and view`);
 	}
-	const b = keybind(keys, sends ?? "", action ?? Action.SendText, screen);
+	const b = view !== null ? keybind(keys, view, Action.ViewCommand, screen)
+		: keybind(keys, sends ?? "", action ?? Action.SendText, screen);
 	if (!b.ok) { return Result.err(`${key}: ${b.error}`); }
 	return Result.ok(b.value);
 }
@@ -758,6 +772,13 @@ test "a keybind runs an action or keeps to one screen when its config says so" {
 	assert c.value.keybinds[1].screen == Screen.Primary;
 }
 
+test "a keybind delivers a command to a views.ms view" {
+	const c = parse(`{"keybinds":[{"keys":"cmd+shift+s","view":"statusBar.toggle"}]}`);
+	assert c.ok, c.ok ? "" : c.error;
+	assert c.value.keybinds[0].action == Action.ViewCommand;
+	assert c.value.keybinds[0].text == "statusBar.toggle";
+}
+
 test "a keybind can name every built-in action by its snake_case name" {
 	const names = ["copy", "paste", "scroll_line_up", "scroll_line_down", "scroll_page_up",
 		"scroll_page_down", "scroll_to_top", "scroll_to_bottom", "prompt_up", "prompt_down",
@@ -817,7 +838,7 @@ test "a field the config cannot use is refused by name" {
 	assert refusal(`{"fontsize":10}`) == `unknown config field "fontsize"`;
 	assert refusal(`{"fontsize":null}`) == `unknown config field "fontsize"`;
 	assert refusal(`{"keybinds":[{"keys":"a","text":"x","txt":null}]}`) ==
-		`keybinds[0]: unknown field "txt", expected keys, text, action and mode`;
+		`keybinds[0]: unknown field "txt", expected keys, text, action, view and mode`;
 	assert refusal(`{"fontSize":"10"}`) == "fontSize must be a number";
 	assert refusal(`{"shellIntegration":"no"}`) == "shellIntegration must be true or false";
 	assert refusal(`{"copyOnSelect":1}`) == "copyOnSelect must be true or false";
@@ -839,11 +860,17 @@ test "a field the config cannot use is refused by name" {
 	assert refusal(`{"keybinds":[{"keys":"shift+entre","text":"x"}]}`) ==
 		`keybinds[0]: "shift+entre": "entre" is not a key or modifier name`;
 	assert refusal(`{"keybinds":[{"keys":"a","txt":"x"}]}`) ==
-		`keybinds[0]: unknown field "txt", expected keys, text, action and mode`;
+		`keybinds[0]: unknown field "txt", expected keys, text, action, view and mode`;
 	assert refusal(`{"keybinds":[{"keys":"a"}]}`) ==
-		"keybinds[0] must give keys and either text or action";
+		"keybinds[0] must give keys and one of text, action and view";
 	assert refusal(`{"keybinds":[{"keys":"a","text":"x","action":"close_window"}]}`) ==
-		"keybinds[0] gives both text and action; a keybind does one";
+		"keybinds[0] gives more than one of text, action and view; a keybind does one";
+	assert refusal(`{"keybinds":[{"keys":"a","action":"copy","view":"sidebar.refresh"}]}`) ==
+		"keybinds[0] gives more than one of text, action and view; a keybind does one";
+	assert refusal(`{"keybinds":[{"keys":"a","view":"footer.refresh"}]}`) ==
+		`keybinds[0].view: "footer.refresh": footer is not a view; brand, topBar, sidebar, statusBar are`;
+	assert refusal(`{"keybinds":[{"keys":"a","view":"refresh"}]}`) ==
+		`keybinds[0].view: "refresh" must be <view>.<command>, as sidebar.refresh is`;
 	assert refusal(`{"keybinds":[{"keys":"a","action":"quit"}]}`) ==
 		`keybinds[0].action: "quit" is not an action; ${actionNames()} are`;
 	assert refusal(`{"keybinds":[{"keys":"a","text":"x","mode":"Alt"}]}`) ==

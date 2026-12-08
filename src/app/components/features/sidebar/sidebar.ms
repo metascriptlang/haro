@@ -1,4 +1,4 @@
-import { Accessor, createSignal } from "../../../../../../neon/src/core/signal";
+import { Accessor } from "../../../../../../neon/src/core/signal";
 import { ForKeyedBy, Show } from "../../../../../../neon/src/macros/ui/flow";
 import { NeonNode } from "../../../../../../neon/src/render/node";
 import { NeonEvent } from "../../../../../../neon/src/render/event";
@@ -7,10 +7,9 @@ import {
 	AgentIcon, AgentStatus, AppCommandKind, CHROME_SMALL_ICON_SIZE,
 	ChromeAvatarLetter, ChromeCaption, ChromeIcon,
 	ChromeSmallIcon, ChromeTitle,
-	CHROME_BORDER, CHROME_LIVE, CHROME_SELECTED, CHROME_MUTED,
-	CHROME_STRONG, HaroSurface, HostId, ICON_BRANCH, ICON_CHEVRON_DOWN,
-	ICON_CHEVRON_RIGHT, ICON_MONITOR, ICON_PLUS, ICON_SERVER, PaneId, ProgramNeed, ProgramState,
-	SidebarAgent, SidebarHost, SidebarPane, SidebarTab, SessionId,
+	CHROME_BORDER, CHROME_IDLE, CHROME_LIVE, CHROME_SELECTED, CHROME_MUTED,
+	CHROME_STRONG, HaroSurface, HostId, ICON_BRANCH, ICON_MONITOR, ICON_PLUS, ICON_SERVER, PaneId, ProgramNeed, ProgramState,
+	SidebarAgent, SidebarHost, SidebarPane, SidebarTab, SessionId, StatusDot,
 	draggedSidebarCols, machineName, sidebarPixels, sidebarRailed,
 } from "../../../../surface/surface";
 import {
@@ -40,17 +39,6 @@ export function lonePane(hosts: SidebarHost[]): boolean {
 	return panes == 1;
 }
 
-const FOLDED_KEY = "machines.folded";
-
-export function machineKey(h: SidebarHost): string {
-	return h.id == 0 ? "@" : `@${h.label}`;
-}
-
-export function readFolded(text: string | null): string[] {
-	if (text === null || text == "") { return []; }
-	return text.split("\n");
-}
-
 export function avatarInitial(text: string): string {
 	if (text == "") { return "?"; }
 	const first = text.charCodeAt(0);
@@ -60,17 +48,15 @@ export function avatarInitial(text: string): string {
 	return text.slice(0, pair ? 2 : 1).toUpperCase();
 }
 
-export function sidebarRows(hosts: SidebarHost[], collapsed: int32[]): SidebarRow[] {
+export function sidebarRows(hosts: SidebarHost[]): SidebarRow[] {
 	const rows: SidebarRow[] = [];
 	for (const h of hosts) {
-		const folded = collapsed.includes(h.id);
 		rows.push({
 			key: `${h.id}:machine`, kind: RowKind.Machine, host: h.id, id: 0,
 			text: machineName(h), detail: h.live ? "" : h.state,
 			role: h.live ? RowRole.Normal : RowRole.Dim,
-			state: ProgramState.Idle, live: h.live, collapsed: folded, app: "", since: 0,
+			state: ProgramState.Idle, live: h.live, app: "", since: 0,
 		});
-		if (folded) { continue; }
 		for (const session of h.sessions) {
 			rows.push({
 				key: `${h.id}:session:${session.id}`, kind: RowKind.Session,
@@ -78,7 +64,7 @@ export function sidebarRows(hosts: SidebarHost[], collapsed: int32[]): SidebarRo
 				detail: h.live ? session.detail : "",
 				role: !h.live ? RowRole.Dim : h.shown && session.active
 					? RowRole.Selected : RowRole.Normal,
-				state: ProgramState.Idle, live: h.live, collapsed: false, app: "", since: 0,
+				state: ProgramState.Idle, live: h.live, app: "", since: 0,
 			});
 		}
 	}
@@ -132,10 +118,6 @@ export function Sidebar(props: {
 		slot === null ? shipped() : slot(name, shipped);
 	const m = h.metrics;
 	const well = (): string => h.theme().background;
-	const [folded, setFolded] = createSignal<string[]>(readFolded(h.store.get(FOLDED_KEY)));
-	const collapsed = (): int32[] => h.hosts()
-		.filter((x: SidebarHost): boolean => folded().includes(machineKey(x)))
-		.map((x: SidebarHost): int32 => x.id);
 	const agents = agentRowsOf(h);
 	const pressed = (r: SidebarRow, e: NeonEvent): void => {
 		if (e.button != 1) { return; }
@@ -148,19 +130,9 @@ export function Sidebar(props: {
 				pane: { host: host, pane: r.id as PaneId } });
 		}
 	};
-	const fold = (host: int32): void => {
-		const machine = h.hosts().find((x: SidebarHost): boolean => x.id == host);
-		if (machine === null) { return; }
-		const key = machineKey(machine);
-		const now = folded();
-		const next = now.includes(key)
-			? now.filter((x: string): boolean => x != key) : [...now, key];
-		setFolded(next);
-		h.store.set(FOLDED_KEY, next.join("\n"));
-	};
 	const machineRow = (item: Accessor<SidebarRow>): NeonNode =>
 		<View style={{ flexDirection: "row", alignItems: "center",
-			height: ROW_HEIGHT, marginTop: 2, paddingLeft: INSET, flexShrink: 0 }}>
+			height: ROW_HEIGHT, marginTop: 2, paddingLeft: INSET, paddingRight: 6, flexShrink: 0 }}>
 			<IconColumn><ChromeSmallIcon icon={item().host == 0 ? ICON_MONITOR : ICON_SERVER}
 				color={CHROME_MUTED} /></IconColumn>
 			<View style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
@@ -180,16 +152,9 @@ export function Sidebar(props: {
 					<ChromeIcon icon={ICON_PLUS} color={CHROME_MUTED} />
 				</View>
 			</Show>
-			<View style={{ width: 6, height: 6, borderRadius: 3, marginLeft: 4,
-				marginRight: 4, flexShrink: 0,
-				backgroundColor: item().live ? CHROME_LIVE : CHROME_BORDER }} />
-			<View style={{ width: 20, height: 20, alignItems: "center",
-				justifyContent: "center", flexShrink: 0 }}
-				onPointerDown={(e: NeonEvent): void => {
-					if (e.button == 1) { fold(item().host); }
-				}}>
-				<ChromeIcon icon={item().collapsed ? ICON_CHEVRON_RIGHT : ICON_CHEVRON_DOWN}
-					color={CHROME_MUTED} />
+			<View style={{ marginLeft: 6 }}>
+				<StatusDot fill={item().live ? CHROME_LIVE : null}
+					ring={item().live ? null : CHROME_IDLE} spinning={false} />
 			</View>
 		</View>;
 	const avatar = (item: Accessor<SidebarRow>): NeonNode =>
@@ -251,7 +216,7 @@ export function Sidebar(props: {
 		flexShrink: 1, maxHeight: props.section === null ? "45%" : "100%" }}>
 		<SectionLabel text="Sessions" />
 		<ScrollView style={{ flexShrink: 1 }}>
-			<ForKeyedBy each={sidebarRows(h.hosts(), collapsed())}
+			<ForKeyedBy each={sidebarRows(h.hosts())}
 				keyed={(r: SidebarRow): string => r.key} usesIndex={false}>
 				{sessionEntry}
 			</ForKeyedBy>
@@ -261,7 +226,7 @@ export function Sidebar(props: {
 	if (props.section == "agents") { return <AgentsSection haro={h} />; }
 	const rail = (): NeonNode =>
 		<ScrollView style={{ flexGrow: 1, flexShrink: 1, minHeight: 0 }}>
-			<ForKeyedBy each={sidebarRows(h.hosts(), collapsed())}
+			<ForKeyedBy each={sidebarRows(h.hosts())}
 				keyed={(r: SidebarRow): string => r.key} usesIndex={false}>
 				{railRow}
 			</ForKeyedBy>
@@ -325,32 +290,30 @@ test "avatars keep the first character whole across UTF16 pairs" {
 	assert avatarInitial("") == "?";
 }
 
-test "each machine heads its own Sessions and folds them away" {
+test "each machine heads its own Sessions" {
 	const hosts = [
 		host(0, "local", [tab(1, true, [pane(1, "zsh", true)])]),
 		host(1, "remote", [tab(1, false, [])]),
 	];
-	const rows = sidebarRows(hosts, []);
+	const rows = sidebarRows(hosts);
 	const text = rows.map((r: SidebarRow): string => `${r.kind as int32}:${r.text}:${r.detail}`);
 	assert text.join(",") == "0:This computer:,1:Session 1:main,0:remote:,1:Session 1:main",
 		text.join(",");
 	assert rows[1].role == RowRole.Selected && rows[3].role == RowRole.Normal;
 	assert rows[1].key != rows[3].key;
-	const folded = sidebarRows(hosts, [1]);
-	assert folded.length == 3 && folded[2].collapsed;
 }
 
 test "session labels stay whole for proportional renderer ellipsis" {
 	let machine = host(0, "local", [tab(1, true, [pane(1, "zsh", true)])]);
 	machine.sessions[0].name = "a deliberately long workspace checkout folder";
-	assert sidebarRows([machine], [])[1].text == machine.sessions[0].name;
+	assert sidebarRows([machine])[1].text == machine.sessions[0].name;
 }
 
 test "an offline machine dims its Sessions and names its state" {
 	let down = host(0, "local", [tab(1, true, [])]);
 	down.live = false;
 	down.state = "offline";
-	const rows = sidebarRows([down], []);
+	const rows = sidebarRows([down]);
 	assert rows.length == 2 && !rows[0].live && rows[0].detail == "offline";
 	assert rows[1].role == RowRole.Dim && rows[1].detail == "";
 	assert agentRows([down], readAges(null)).length == 0;

@@ -38,7 +38,6 @@ export struct SidebarRow {
 	role: RowRole;
 	state: ProgramState;
 	live: boolean;
-	collapsed: boolean;
 	app: string;
 	since: float64;
 }
@@ -145,7 +144,7 @@ export function agentRows(hosts: SidebarHost[], ages: AgentAges): SidebarRow[] {
 				rows.push({
 					key: `repo:${key}`, kind: RowKind.Group, host: 0, id: 0,
 					text: repo, detail: "", role: RowRole.Dim,
-					state: ProgramState.Idle, live: true, collapsed: false, app: "", since: 0,
+					state: ProgramState.Idle, live: true, app: "", since: 0,
 				});
 				previous = repo;
 			}
@@ -154,7 +153,7 @@ export function agentRows(hosts: SidebarHost[], ages: AgentAges): SidebarRow[] {
 				text: agent.title, detail: h.id == 0 ? "" : h.label,
 				role: !h.live ? RowRole.Dim :
 					h.shown && agent.focused ? RowRole.Selected : RowRole.Normal,
-				state: agent.state, live: h.live, collapsed: false, app: agent.app,
+				state: agent.state, live: h.live, app: agent.app,
 				since: sinceOf(ages, agentKey(h, agent)),
 			});
 		}

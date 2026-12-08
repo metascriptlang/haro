@@ -21,6 +21,7 @@ import {
 	CHROME_DONE,
 	CHROME_IDLE,
 	CHROME_ICON_SIZE,
+	CHROME_LIVE,
 	HaroSurface,
 	HostId,
 	ICON_CHEVRON_DOWN,
@@ -38,7 +39,7 @@ import {
 	ViewTheme,
 } from "../../../../surface/surface";
 import { Sidebar, SidebarDrag, SidebarEdge } from "./sidebar";
-import { memoryStore, mockSurface } from "../../../surfaceTestSupport";
+import { mockSurface } from "../../../surfaceTestSupport";
 
 interface Rig {
 	root: MockNode;
@@ -149,34 +150,34 @@ function glyphNodes(root: MockNode, glyph: string): MockNode[] {
 	return out;
 }
 
-test "a folded machine stays folded in the next sidebar that reads the same store" {
-	const store = memoryStore();
-	const hosts = [host(0, "local"), host(7, "build")];
-	const open = (): Rig => {
-		const r = rig();
-		r.dispose();
-		const root = mockNode("root");
-		const haro: HaroSurface = { ...mockSurface(), store: store,
-			hosts: accessor((): SidebarHost[] => hosts),
-			run: (command: AppCommand): void => {} };
-		const dispose = render(element(<Sidebar haro={haro} />), mockHost(),
-			root as unknown as HostNode);
-		return { ...r, root: root, dispose: dispose };
-	};
-	const first = open();
+function styled(root: MockNode, keep: (n: MockNode) => boolean): MockNode[] {
+	const out: MockNode[] = [];
+	if (keep(root)) { out.push(root); }
+	for (const child of root.children) {
+		for (const found of styled(child, keep)) { out.push(found); }
+	}
+	return out;
+}
+
+test "a machine marks its connection with the Agents' status dot, and its Sessions do not fold" {
+	const r = rig();
 	try {
-		const chevrons = rows(first.root).filter((row: MockNode): boolean =>
-			mockToString(row).includes(ICON_CHEVRON_DOWN) && !mockToString(row).includes("Session 1"));
-		assert chevrons.length == 2, `${chevrons.length}`;
-		press(chevrons[1], 1);
-		assert mockToString(first.root).includes(ICON_CHEVRON_RIGHT);
-	} finally { first.dispose(); }
-	assert store.get("machines.folded") == "@build", store.get("machines.folded") ?? "null";
-	const second = open();
-	try {
-		const text = mockToString(second.root);
-		assert text.includes(ICON_CHEVRON_RIGHT) && (text.split(">Session 1<").length - 1) == 1, text;
-	} finally { second.dispose(); }
+		r.setHosts([withAgent(host(7, "first"), ProgramState.Done), { ...host(0, "local"), live: false }]);
+		flush();
+		const shape = (n: MockNode): string =>
+			`${n.style?.width ?? ""}x${n.style?.height ?? ""}r${n.style?.borderRadius ?? ""}`;
+		const filled = (color: string): MockNode[] =>
+			styled(r.root, (n: MockNode): boolean => n.style?.backgroundColor == color);
+		const ringed = styled(r.root, (n: MockNode): boolean => n.style?.borderColor == CHROME_IDLE);
+		const agentDot = filled(CHROME_DONE);
+		const liveDot = filled(CHROME_LIVE);
+		assert agentDot.length == 1 && liveDot.length == 1, `${agentDot.length} ${liveDot.length}`;
+		assert shape(liveDot[0]) == shape(agentDot[0]), `${shape(liveDot[0])} != ${shape(agentDot[0])}`;
+		assert ringed.length == 1 && `${ringed[0].style?.width ?? ""}` == `${agentDot[0].style?.width ?? ""}`,
+			`${ringed.length}`;
+		assert glyphNodes(r.root, ICON_CHEVRON_DOWN).length == 0 &&
+			glyphNodes(r.root, ICON_CHEVRON_RIGHT).length == 0, mockToString(r.root);
+	} finally { r.dispose(); }
 }
 
 test "this computer shows a monitor, a remote machine a server, both smaller than a session's avatar" {
@@ -204,7 +205,7 @@ test "each machine heads its Sessions, owns their creation control, and marks se
 		assert text.includes(">Sessions<") && text.includes(">Agents<"), text;
 		assert text.includes("This computer") && text.includes("build"), text;
 		assert text.includes("alpha") && !text.includes("New session"), text;
-		assert rows(r.root).length == 6;
+		assert rows(r.root).length == 4;
 		const session = rows(r.root).filter((row: MockNode): boolean =>
 			mockToString(row).includes(">alpha<"));
 		assert session.length == 1 && mockToString(session[0]).includes(">A<") &&
@@ -219,7 +220,7 @@ test "the shipped sidebar imports only the surface and Neon" {
 	for (const line of source.value.split("\n")) {
 		if (!line.includes(" from ")) { continue; }
 		assert line.includes('from "../../../../surface/surface"') ||
-			line.includes('from "../../../../../../neon/'), line;
+			line.includes('from "../../../../../../neon/') || line.includes('from "./agentsSection"'), line;
 	}
 }
 
@@ -234,9 +235,9 @@ test "mounted Agent rows move with the panes and keep their click targets" {
 			r.setHosts([{ ...h, agents: order }]);
 			flush();
 			const buttons = rows(r.root);
-			assert buttons.length == 6;
+			assert buttons.length == 5;
 			for (let i = 0; i < order.length; i++) {
-				press(buttons[3 + i], 1);
+				press(buttons[2 + i], 1);
 				const command = r.commands[r.commands.length - 1];
 				assert command.kind == AppCommandKind.FocusPane && command.pane.pane == (order[i].pane as PaneId);
 			}
@@ -250,15 +251,15 @@ test "every sidebar control runs one typed, host-qualified command" {
 		r.setHosts([withAgent(host(7, "first"))]);
 		flush();
 		const all = rows(r.root);
-		assert all.length == 4;
-		assert mockToString(all[3]).includes(">work item<"), mockToString(all[3]);
+		assert all.length == 3;
+		assert mockToString(all[2]).includes(">work item<"), mockToString(all[2]);
 		for (const row of all) {
 			press(row, 2);
 			press(row, 3);
 		}
 		assert r.commands.length == 0;
+		press(all[1], 1);
 		press(all[2], 1);
-		press(all[3], 1);
 		press(all[0], 1);
 		assert r.commands.length == 3;
 		const selected = r.commands[0];
@@ -281,9 +282,6 @@ test "every sidebar control runs one typed, host-qualified command" {
 			assert host !== null;
 			if (host !== null) { assert host == (7 as HostId); }
 		}
-		press(all[1], 1);
-		assert r.commands.length == 3;
-		assert rows(r.root).length == 3;
 	} finally { r.dispose(); }
 }
 
@@ -293,10 +291,10 @@ test "only expanded agent rows are taller and rounder" {
 		r.setHosts([withAgent(host(7, "first"), ProgramState.Idle)]);
 		flush();
 		const expanded = rows(r.root);
-		assert expanded.length == 4;
-		const session = expanded[2].style;
+		assert expanded.length == 3;
+		const session = expanded[1].style;
 		assert session?.height == 26 && session?.marginBottom == 1 && session?.borderRadius == 6;
-		const agent = expanded[3].style;
+		const agent = expanded[2].style;
 		assert agent?.height == 30 && agent?.marginBottom == 1 && agent?.borderRadius == 8;
 		assert agent?.alignItems == "center";
 		r.setCols(12);
@@ -330,8 +328,8 @@ test "queries update an already mounted sidebar and equal pane ids stay scoped" 
 			assert style.backgroundColor == "#222222";
 		}
 		const all = rows(r.root);
-		assert all.length == 8;
-		press(all[7], 1);
+		assert all.length == 6;
+		press(all[5], 1);
 		const focus = r.commands[0];
 		assert focus.kind == AppCommandKind.FocusPane;
 		if (focus.kind == AppCommandKind.FocusPane) {

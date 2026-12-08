@@ -24,7 +24,7 @@ export {
 	ICON_MONITOR, ICON_PANEL_LEFT, ICON_PLUS, ICON_SEARCH, ICON_SERVER,
 	ICON_SETTINGS, ICON_SPLIT_DOWN, ICON_SPLIT_RIGHT, ICON_TERMINAL,
 	ICON_UNZOOM, ICON_ZOOM, SPINNER_FRAMES, StateMark,
-	AgentIcon, AgentStatus,
+	AgentIcon, AgentStatus, StatusDot,
 } from "../app/components/ui/marks";
 export { Line, Reply, Tone, replyToClose, visible, wrap } from "../input/paste";
 export { modsOf } from "../keys/keys";

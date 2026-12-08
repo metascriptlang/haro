@@ -136,27 +136,40 @@ function WorkingArc(props: { size: float64 }): NeonNode {
 	</View>;
 }
 
+export function StatusDot(props: {
+	fill: Accessor<string | null>;
+	ring: Accessor<string | null>;
+	spinning: Accessor<boolean>;
+	size?: float64;
+	slotSize?: float64;
+}): NeonNode {
+	const size = props.size ?? AGENT_STATUS_SIZE;
+	const slot = props.slotSize ?? size + 2 * STATUS_INSET;
+	return <View style={{ width: slot, height: slot, alignItems: "center",
+		justifyContent: "center", flexShrink: 0 }}>
+		<View style={{ width: size, height: size, borderRadius: size / 2,
+			backgroundColor: props.fill() }}>
+			<Show when={props.ring() !== null}>
+				{statusRing(size, props.ring() ?? CHROME_IDLE)}
+			</Show>
+			<Show when={props.spinning()}><WorkingArc size={size} /></Show>
+		</View>
+	</View>;
+}
+
 export function AgentStatus(props: {
 	state: Accessor<ProgramState>;
 	size?: float64;
 	slotSize?: float64;
 	showLabel: boolean;
 }): NeonNode {
-	const size = props.size ?? AGENT_STATUS_SIZE;
-	const slot = props.slotSize ?? size + 2 * STATUS_INSET;
 	const working = (): boolean => props.state() == ProgramState.Working;
 	return <Show when={props.showLabel && needsYou(props.state())} fallback={
-		<View style={{ width: slot, height: slot, alignItems: "center",
-			justifyContent: "center", flexShrink: 0 }}>
-			<View style={{ width: size, height: size, borderRadius: size / 2,
-				backgroundColor: props.state() == ProgramState.Done ? CHROME_DONE :
-					needsYou(props.state()) ? CHROME_ALERT : null }}>
-				<Show when={working() || props.state() == ProgramState.Idle}>
-					{statusRing(size, CHROME_IDLE)}
-				</Show>
-				<Show when={working()}><WorkingArc size={size} /></Show>
-			</View>
-		</View>}>
+		<StatusDot size={props.size} slotSize={props.slotSize}
+			fill={props.state() == ProgramState.Done ? CHROME_DONE :
+				needsYou(props.state()) ? CHROME_ALERT : null}
+			ring={working() || props.state() == ProgramState.Idle ? CHROME_IDLE : null}
+			spinning={working()} />}>
 		<NeedsYou />
 	</Show>;
 }

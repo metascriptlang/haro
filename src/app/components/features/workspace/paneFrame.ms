@@ -7,7 +7,7 @@ import {
 	AgentIcon, AppCommand, AppCommandKind, Axis, Box, CARD_RADIUS, CellMetrics, ChromeClippedTitle, ChromeIcon,
 	ChromeSmallIcon, DividerStyle, CHROME_BORDER, CHROME_FOREGROUND, CHROME_MUTED, CHROME_SELECTED, CHROME_STRONG,
 	ICON_CLOSE, ICON_SPLIT_DOWN, ICON_SPLIT_RIGHT, ICON_TERMINAL, ICON_UNZOOM, ICON_ZOOM,
-	ProgramState, SidebarAgent, StateMark, shownPath,
+	ProgramState, SidebarAgent, AgentStatus, shownPath,
 	FrameLayoutView, FrameLine, FrameLook, FramePane, FrameView, HaroSurface,
 	HostId, HostPane, PaneId, Segment, SidebarHost, dragStep,
 	lineBox, paneBox, paneHeaderRows,
@@ -179,7 +179,7 @@ function PaneHeader(props: { haro: HaroSurface; at: HostPane; hovered: Accessor<
 			{ text: `   ${label().path}`, style: { color: CHROME_MUTED } },
 		]} />
 		<Show when={label().reported && label().state != ProgramState.Idle}>
-			<StateMark state={label().state} />
+			<AgentStatus state={label().state} showLabel={true} />
 		</Show>
 		<Show when={props.hovered()}>
 			<View style={{ flexDirection: "row", flexShrink: 0, paddingTop: 1 }}>

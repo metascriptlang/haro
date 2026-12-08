@@ -12,7 +12,7 @@ import {
 	CHROME_MUTED, CHROME_PANEL, CHROME_SELECTED, CHROME_STRONG, ChromeCaption, ChromeIcon,
 	ChromeText, FoundAgent, FoundSession, HaroSurface, HostId, ICON_SEARCH, PaneId, ProgramNeed,
 	ProgramState,
-	SidebarAgent, StateMark, foundAgents, foundSessions,
+	SidebarAgent, AgentStatus, foundAgents, foundSessions,
 } from "../../../../surface/surface";
 import { CHROME_FONT_FAMILY } from "../../../theme";
 import { avatarColor, avatarInitial } from "../sidebar/sidebar";
@@ -94,7 +94,7 @@ function AgentLine(props: {
 		<View style={{ flexShrink: 0, marginLeft: 10 }}>
 			<ChromeCaption text={a().app} color={CHROME_MUTED} />
 		</View>
-		<View style={{ marginLeft: 8 }}><StateMark state={a().state} /></View>
+		<View style={{ marginLeft: 8 }}><AgentStatus state={a().state} showLabel={true} /></View>
 	</Pressable>;
 }
 

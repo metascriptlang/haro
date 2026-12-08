@@ -11,7 +11,7 @@ import {
 import {
 	AppCommand, AppCommandKind, Axis, FrameView, HostId, HostPane, PaneId, DEFAULT_FRAME_LOOK,
 	ICON_CLOSE, ICON_SPLIT_DOWN, ICON_SPLIT_RIGHT, ICON_UNZOOM, ICON_ZOOM,
-	ProgramNeed, ProgramState, SPINNER_FRAMES, SidebarHost, SidebarTab, paneHeaderRows,
+	ProgramNeed, ProgramState, SidebarHost, SidebarTab, paneHeaderRows,
 } from "../../../../surface/surface";
 import { eventNodes, mockSurface } from "../../../surfaceTestSupport";
 import { PaneFrame } from "./paneFrame";
@@ -452,13 +452,16 @@ test "a pane title shows its path from ~, marks a working agent and nothing for 
 			mockToString(root);
 		setState(ProgramState.Working);
 		flush();
-		assert mockToString(root).includes(SPINNER_FRAMES[0]);
+		const turn = (): string => stylesIn(root).map((s: Style): string => s.transform ?? "")
+			.filter((t: string): boolean => t.startsWith("rotate(")).join(",");
+		const first = turn();
+		assert first != "", mockToString(root);
 		const start = performance.now();
-		while (!mockToString(root).includes(SPINNER_FRAMES[1]) && performance.now() - start < 2000) {
+		while (turn() == first && performance.now() - start < 2000) {
 			await sleepAsync(10);
 			flush();
 		}
-		assert mockToString(root).includes(SPINNER_FRAMES[1]), "the spinner did not turn";
+		assert turn() != first, "the spinner did not turn";
 	} finally { dispose(); }
 }
 

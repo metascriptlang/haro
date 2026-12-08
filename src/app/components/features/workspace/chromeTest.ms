@@ -13,7 +13,7 @@ import {
 	AppCommand, AppCommandKind, HaroSurface, HostId, TabRenameView, SidebarAgent, SidebarHost,
 	SidebarTab, TabId, CARD_RADIUS, CHROME_ALERT, CHROME_BUSY, CHROME_DONE,
 	CHROME_IDLE, CHROME_HAIRLINE, CHROME_SELECTED, ProgramNeed, SPINNER_FRAMES,
-	StateMark, PaneId, ProgramState, TitleStrip,
+	AgentStatus, PaneId, spinFrameAt, ProgramState, TitleStrip,
 } from "../../../../surface/surface";
 import { eventNodes, mockSurface } from "../../../surfaceTestSupport";
 import {
@@ -605,29 +605,36 @@ function stylesIn(root: MockNode): Style[] {
 	return out;
 }
 
-test "a state mark draws a spinner for working, a dot for done and a ring for idle" {
+test "a pane's state mark is the agents' mark: a turning arc for working, a dot for done and a ring for idle" {
 	const [state, setState] = createSignal<ProgramState>(ProgramState.Idle);
 	const root = mockNode("root");
-	const dispose = render(element(<StateMark state={state()} />),
+	const dispose = render(element(<AgentStatus state={state()} showLabel={true} />),
 		mockHost(), root as unknown as HostNode);
 	try {
-		assert stylesIn(root).some((s: Style): boolean => s.borderWidth == 1.5 && s.width == 7 &&
-			s.backgroundColor === null && s.borderColor == CHROME_IDLE), mockToString(root);
+		assert stylesIn(root).some((s: Style): boolean => s.borderColor == CHROME_IDLE), mockToString(root);
+		assert !stylesIn(root).some((s: Style): boolean => s.transform?.startsWith("rotate(") ?? false);
 		setState(ProgramState.Working);
 		flush();
-		assert mockToString(root).includes(SPINNER_FRAMES[0]);
-		assert !stylesIn(root).some((s: Style): boolean => s.borderWidth == 1.5);
+		assert stylesIn(root).some((s: Style): boolean => s.transform?.startsWith("rotate(") ?? false);
+		assert !mockToString(root).includes(SPINNER_FRAMES[0]);
 		setState(ProgramState.Done);
 		flush();
-		assert stylesIn(root).some((s: Style): boolean =>
-			s.width == 7 && s.backgroundColor == CHROME_DONE);
+		assert stylesIn(root).some((s: Style): boolean => s.backgroundColor == CHROME_DONE);
 	} finally { dispose(); }
+}
+
+test "every spinner reads its turn from one clock, so spinners mounted apart turn together" {
+	const step = 900 / SPINNER_FRAMES.length;
+	assert spinFrameAt(0) == 0 && spinFrameAt(step - 1) == 0 && spinFrameAt(step) == 1;
+	assert spinFrameAt(step * SPINNER_FRAMES.length) == 0;
+	const now = 1765000000000.0;
+	assert spinFrameAt(now) == spinFrameAt(now - (now % step) + step / 2);
 }
 
 test "a blocked or failed agent says it needs you on a tinted pill" {
 	const [state, setState] = createSignal<ProgramState>(ProgramState.Blocked);
 	const root = mockNode("root");
-	const dispose = render(element(<StateMark state={state()} />),
+	const dispose = render(element(<AgentStatus state={state()} showLabel={true} />),
 		mockHost(), root as unknown as HostNode);
 	try {
 		assert mockToString(root).includes("Needs you"), mockToString(root);

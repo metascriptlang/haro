@@ -63,18 +63,24 @@ test "known agents draw their own mark and others the generic agent" {
 	assert agentMark("aider").icon == ICON_AGENT;
 }
 
-function spinFrame(): Accessor<int32> {
-	const [frame, setFrame] = createSignal<int32>(0);
-	const timer = setInterval((): void => {
-		setFrame((frame() + 1) % (SPINNER_FRAMES.length as int32));
-	}, SPIN_MS / (SPINNER_FRAMES.length as int32));
-	onCleanup((): void => { clearInterval(timer); });
-	return frame;
+const SPIN_STEP_MS: int32 = SPIN_MS / (SPINNER_FRAMES.length as int32);
+
+export function spinFrameAt(ms: float64): int32 {
+	return (Math.floor(ms / SPIN_STEP_MS) % SPINNER_FRAMES.length) as int32;
 }
 
-export function Spinner(props: { color: Accessor<string> }): NeonNode {
-	const frame = spinFrame();
-	return <ChromeSmallIcon icon={SPINNER_FRAMES[frame()]} color={props.color()} />;
+function spinFrame(): Accessor<int32> {
+	const [frame, setFrame] = createSignal<int32>(spinFrameAt(Date.now()));
+	let timer: number = -1;
+	const first = setTimeout((): void => {
+		setFrame(spinFrameAt(Date.now()));
+		timer = setInterval((): void => { setFrame(spinFrameAt(Date.now())); }, SPIN_STEP_MS);
+	}, SPIN_STEP_MS - Date.now() % SPIN_STEP_MS);
+	onCleanup((): void => {
+		clearTimeout(first);
+		clearInterval(timer);
+	});
+	return frame;
 }
 
 function needsYou(state: ProgramState): boolean {
@@ -88,27 +94,6 @@ export function NeedsYou(): NeonNode {
 		<Text numberOfLines={1} style={{ fontFamily: CHROME_FONT_FAMILY, fontSize: 10.5,
 			height: 14 }} spans={[{ text: "Needs you", style: { color: CHROME_ALERT } }]} />
 	</View>;
-}
-
-export function StateMark(props: { state: Accessor<ProgramState> }): NeonNode {
-	const is = (s: ProgramState): boolean => props.state() == s;
-	return <Show when={needsYou(props.state())} fallback={
-		<View style={{ width: 16, height: 16, flexShrink: 0,
-			alignItems: "center", justifyContent: "center" }}>
-			<Show when={is(ProgramState.Working)}>
-				<Spinner color={CHROME_BUSY} />
-			</Show>
-			<Show when={is(ProgramState.Done)}>
-				<View style={{ width: 7, height: 7, borderRadius: 4,
-					backgroundColor: CHROME_DONE }} />
-			</Show>
-			<Show when={is(ProgramState.Idle)}>
-				<View style={{ width: 7, height: 7, borderRadius: 4,
-					borderWidth: 1.5, borderColor: CHROME_IDLE }} />
-			</Show>
-		</View>}>
-		<NeedsYou />
-	</Show>;
 }
 
 const AGENT_STATUS_SIZE: float64 = 8.1;

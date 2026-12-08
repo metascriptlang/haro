@@ -40,6 +40,7 @@ import {
 	ScreenFormat,
 	countsSeenTurns,
 	recordsAgents,
+	tracksUpstream,
 	create,
 	encode,
 	encodeOutput,
@@ -346,6 +347,7 @@ function messages(): Message[] {
 		{ kind: MessageKind.Unseen, pane: pane(3), unseen: true },
 		{ kind: MessageKind.Looked, pane: pane(3), turns: 18446744073709551615 },
 		{ kind: MessageKind.Agent, pane: pane(4), agent: "claude", session: "a1-b2", args: "--model opus \u{e9}" },
+		{ kind: MessageKind.Sync, pane: pane(4) },
 	];
 }
 
@@ -361,7 +363,7 @@ test "each decode table lists its enum in ordinal order" {
 	for (let i: int32 = 0; i < MESSAGE_KINDS.length; i++) {
 		assert MESSAGE_KINDS[i] as int32 == i;
 	}
-	assert MESSAGE_KINDS.length == (MessageKind.Agent as int32) + 1;
+	assert MESSAGE_KINDS.length == (MessageKind.Sync as int32) + 1;
 	for (let i: int32 = 0; i < COMMAND_KINDS.length; i++) {
 		assert COMMAND_KINDS[i] as int32 == i;
 	}
@@ -740,7 +742,7 @@ test "a focus move from a named pane reaches a current server, and a window cann
 
 test "commands retain their wire format except at their negotiated version boundaries" {
 	for (const m of messages()) {
-		if (m.kind == MessageKind.Looked || m.kind == MessageKind.Agent) { continue; }
+		if (m.kind == MessageKind.Looked || m.kind == MessageKind.Agent || m.kind == MessageKind.Sync) { continue; }
 		const older = encode(m, OLDEST_PROTOCOL);
 		const newer = encode(m, PROTOCOL_VERSION);
 		assert older.ok && newer.ok;
@@ -769,6 +771,7 @@ function withContext(): Message {
 	if (m.kind != MessageKind.Layout) { throw new Error("layout() is not a layout"); }
 	m.contexts.push({
 		pane: pane(2), cwd: "/work", root: "/work", folder: "work", repo: "r", branch: "b",
+		upstream: "origin/b", ahead: 2, behind: 5, syncing: true,
 		programs: [], turns: 5, seen: 3, foreground: ["vim", "a.txt"], error: "", resumes: "claude",
 	});
 	return m;
@@ -790,6 +793,8 @@ test "a layout with contexts decodes in each protocol a server speaks when the d
 			assert back.contexts.length == 1 && back.contexts[0].cwd == "/work";
 			assert countsSeenTurns(v) == (back.contexts[0].turns == 5);
 			assert recordsAgents(v) == (back.contexts[0].resumes == "claude");
+			const c = back.contexts[0];
+			assert tracksUpstream(v) == (c.upstream == "origin/b" && c.ahead == 2 && c.behind == 5 && c.syncing);
 		}
 	}
 }
@@ -920,6 +925,20 @@ test "an agent record is refused toward a server older than protocol 9" {
 	if (newer.ok) {
 		const d = Decoder.create();
 		d.version = 8;
+		const back = d.push(newer.value);
+		assert !back.ok && back.error == ProtocolError.UnknownMessageType;
+	}
+}
+
+test "a sync is refused toward a server older than protocol 10" {
+	const sync: Message = { kind: MessageKind.Sync, pane: pane(3) };
+	const older = encode(sync, 9);
+	assert !older.ok && older.error == ProtocolError.NewerThanPeer;
+	const newer = encode(sync, PROTOCOL_VERSION);
+	assert newer.ok;
+	if (newer.ok) {
+		const d = Decoder.create();
+		d.version = 9;
 		const back = d.push(newer.value);
 		assert !back.ok && back.error == ProtocolError.UnknownMessageType;
 	}

@@ -950,9 +950,17 @@ function received(this s: Server, c: Client, m: Message): void {
 	} else if (m.kind == MessageKind.Agent) {
 		const refusal = s.recordAgent(m.pane, m.agent, m.session, m.args);
 		if (refusal != "") { s.sendTo(c, { kind: MessageKind.Refused, reason: refusal }); }
+	} else if (m.kind == MessageKind.Sync) {
+		const _synced = s.syncPane(m.pane);
 	} else {
 		s.refuse(c, `${m.kind.toString()} is a message only the server sends`);
 	}
+}
+
+async function syncPane(this s: Server, pane: PaneId): Promise<void> {
+	const failed = await s.hostOf().sync(pane);
+	if (failed != "") { s.log(`sync of pane ${pane as int32} failed: ${failed}`); }
+	s.broadcastLayouts();
 }
 
 function stampTyped(this s: Server, pane: PaneId): void {

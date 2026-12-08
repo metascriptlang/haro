@@ -27,7 +27,7 @@ import {
 import { deflateRaw } from "std/compress/deflate";
 import { CompressFormat, InflateStream, createInflate, inflateFeed, inflateFinish } from "std/compress/inflate";
 
-export const PROTOCOL_VERSION: uint32 = 9;
+export const PROTOCOL_VERSION: uint32 = 10;
 export const OLDEST_PROTOCOL: uint32 = 4;
 const SPLIT_SIDE_PROTOCOL: uint32 = 5;
 const SEEN_TURNS_PROTOCOL: uint32 = 6;
@@ -77,6 +77,7 @@ export enum MessageKind {
 	Unseen,
 	Looked,
 	Agent,
+	Sync,
 }
 
 const SCREEN_FIELDS_BYTES: int32 = 17;
@@ -127,6 +128,7 @@ export struct Message = match (kind: MessageKind) {
 	MessageKind.Unseen => { pane: PaneId, unseen: boolean },
 	MessageKind.Looked => { pane: PaneId, turns: uint64 },
 	MessageKind.Agent => { pane: PaneId, agent: string, session: string, args: string },
+	MessageKind.Sync => { pane: PaneId },
 };
 
 export enum ProtocolError {
@@ -177,6 +179,7 @@ export const MESSAGE_KINDS: MessageKind[] = [
 	MessageKind.Unseen,
 	MessageKind.Looked,
 	MessageKind.Agent,
+	MessageKind.Sync,
 ];
 export const ROLES: Role[] = [Role.Window, Role.Cli];
 export const SCREEN_FORMATS: ScreenFormat[] = [
@@ -238,6 +241,8 @@ export function countsSeenTurns(version: uint32): boolean {
 export function swapsPanes(version: uint32): boolean { return version >= 8; }
 
 export function recordsAgents(version: uint32): boolean { return version >= 9; }
+
+export function tracksUpstream(version: uint32): boolean { return version >= 10; }
 
 export function focusesFrom(version: uint32): boolean {
 	return version >= FOCUS_FROM_PROTOCOL;
@@ -529,6 +534,12 @@ function payload(this w: Writer, m: Message): void {
 				w.texts(c.foreground);
 			}
 			if (recordsAgents(w.version)) { w.text(c.resumes); }
+			if (tracksUpstream(w.version)) {
+				w.text(c.upstream);
+				w.i32(c.ahead);
+				w.i32(c.behind);
+				w.flag(c.syncing);
+			}
 		}
 	} else if (m.kind == MessageKind.Screen) {
 		w.pane(m.pane);
@@ -582,6 +593,9 @@ function payload(this w: Writer, m: Message): void {
 		w.text(m.agent);
 		w.text(m.session);
 		w.text(m.args);
+	} else if (m.kind == MessageKind.Sync) {
+		if (!tracksUpstream(w.version)) { w.newerThanPeer = true; }
+		w.pane(m.pane);
 	}
 }
 
@@ -1091,9 +1105,16 @@ function context(this r: Reader): Result<PaneContext, ProtocolError> {
 		return Result.err(ProtocolError.InvalidContext);
 	}
 	const resumes = recordsAgents(r.version) ? try r.text() : "";
+	const tracks = tracksUpstream(r.version);
+	const upstream = tracks ? try r.text() : "";
+	const ahead = tracks ? try r.i32() : 0;
+	const behind = tracks ? try r.i32() : 0;
+	const syncing = tracks ? try r.flag() : false;
+	if (ahead < 0 || behind < 0) { return Result.err(ProtocolError.InvalidContext); }
 	return Result.ok({
 		pane: pane, cwd: cwd, root: root, folder: folder, repo: repo,
-		branch: branch, error: error, programs: programs,
+		branch: branch, upstream: upstream, ahead: ahead, behind: behind, syncing: syncing,
+		error: error, programs: programs,
 		turns: turns, seen: seen, foreground: foreground, resumes: resumes,
 	});
 }
@@ -1239,6 +1260,13 @@ function message(
 			const session = try r.text();
 			const args = try r.text();
 			Result.ok({ kind: MessageKind.Agent, pane: id, agent: agent, session: session, args: args })
+		},
+		MessageKind.Sync => {
+			if (!tracksUpstream(r.version)) {
+				return Result.err(ProtocolError.UnknownMessageType);
+			}
+			const id = try r.pane();
+			Result.ok({ kind: MessageKind.Sync, pane: id })
 		},
 	};
 }

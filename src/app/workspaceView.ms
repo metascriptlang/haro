@@ -26,12 +26,12 @@ import { TermError } from "../controller/term";
 import { closed } from "../controller/shell";
 import { predicts } from "../controller/predict";
 import { Axis, DividerCells, Pane, PaneId, panes } from "../workspace/tree";
-import { HostId, HostPane, HostTab } from "../workspace/hosted";
+import { HostId, HostPane, HostSession, HostTab } from "../workspace/hosted";
 import { homeDir } from "std/os";
 import { platform } from "std/process";
 import { useAppState } from "../../../neon/src/api/appState";
 import {
-	Message, MessageKind, countsSeenTurns, splitsBefore, swapsPanes,
+	Message, MessageKind, countsSeenTurns, splitsBefore, swapsPanes, tracksUpstream,
 } from "../server/protocol";
 import { programName } from "../server/agents";
 import { Attached, Dial, DialError, Failure, ServerLink, linkTo } from "../client/link";
@@ -657,6 +657,20 @@ function markLooked(this v: WorkspaceView): void {
 	}
 }
 
+function syncSession(this v: WorkspaceView, at: HostSession): void {
+	const h = v.hostOf(at.host);
+	if (h === null) { return; }
+	const session = h.w.sessions.find((s: Session): boolean => s.id == at.session);
+	const context = session === null ? null : firstContext(session, h.w.tabs, h.contexts);
+	if (context === null || context.upstream == "" || context.syncing) { return; }
+	const link = h.link;
+	if (link === null || !tracksUpstream(link.version)) {
+		v.focusedModel()?.notify(`${v.labelOf(h)} cannot sync ${context.branch}: its server is older than protocol 10 or not attached`);
+		return;
+	}
+	link.send({ kind: MessageKind.Sync, pane: context.pane });
+}
+
 export function paneAt(this v: WorkspaceView, id: HostPane): RunningPane | null {
 	return v.hostOf(id.host)?.panes.paneOf(id.pane) ?? null;
 }
@@ -1117,6 +1131,8 @@ export function sidebarHosts(this v: WorkspaceView): SidebarHost[] {
 			return {
 				id: s.id as int32, name: name, named: s.name != "",
 				cwd: context?.cwd ?? "", detail: sessionDetail(name, context),
+				upstream: context?.upstream ?? "", ahead: context?.ahead ?? 0,
+				behind: context?.behind ?? 0, syncing: context?.syncing ?? false,
 				active: active !== null && active.session == s.id,
 				tabs: tabs.filter((tab: SidebarTab): boolean =>
 					tab.session == (s.id as int32)),
@@ -1652,6 +1668,7 @@ export function run(this v: WorkspaceView, c: AppCommand): void {
 				});
 			}
 		},
+		AppCommandKind.SyncSession => { v.syncSession(c.session); },
 		AppCommandKind.RenameSession => {
 			const h = v.hostOf(c.session.host);
 			if (h !== null) {

@@ -60,7 +60,7 @@ function host(id: int32, label: string): SidebarHost {
 		header: true, shown: id == 7, live: true, tabs: tabs,
 		agents: [], metadataError: "",
 		sessions: [{ id: 1, name: "Session 1", named: true,
-			cwd: "", detail: "", active: true, tabs: tabs }],
+			cwd: "", detail: "", upstream: "", ahead: 0, behind: 0, syncing: false, active: true, tabs: tabs }],
 	};
 }
 
@@ -544,5 +544,37 @@ test "a session avatar sits smaller than the agent icon, with tight corners, in 
 			walk(r.root);
 			assert badges == 1, `${cols} columns: found ${badges} matching badges`;
 		}
+	} finally { r.dispose(); }
+}
+
+function tracked(syncing: boolean): SidebarHost {
+	const machine = host(7, "first");
+	return { ...machine, sessions: [{ ...machine.sessions[0], detail: "main",
+		upstream: "origin/main", ahead: 2, behind: 1, syncing: syncing }] };
+}
+
+test "a tracked session shows its branch with its commit counts, pressing the counts syncs it, and a sync shows instead" {
+	const r = rig();
+	try {
+		r.setHosts([tracked(false)]);
+		flush();
+		const counts = rows(r.root).filter((n: MockNode): boolean =>
+			mockToString(n).includes("\u{2191}2") && !mockToString(n).includes("Session 1"));
+		assert counts.length == 1, mockToString(r.root);
+		assert mockToString(counts[0]).includes("\u{2193}1");
+		assert mockToString(r.root).includes(">main<");
+		press(counts[0], 1);
+		assert r.commands.length == 1;
+		const sync = r.commands[0];
+		assert sync.kind == AppCommandKind.SyncSession;
+		if (sync.kind == AppCommandKind.SyncSession) {
+			assert sync.session.host == (7 as HostId) && sync.session.session == (1 as SessionId);
+		}
+		r.setHosts([tracked(true)]);
+		flush();
+		assert !mockToString(r.root).includes("\u{2191}2"), mockToString(r.root);
+		r.setHosts([host(7, "first")]);
+		flush();
+		assert !mockToString(r.root).includes("\u{2191}");
 	} finally { r.dispose(); }
 }

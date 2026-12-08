@@ -47,7 +47,7 @@ function machine(id: int32, shown: boolean): SidebarHost {
 		state: "", latency: "", reason: "", header: true, live: true,
 		tabs: tabs,
 		sessions: [{ id: 1, name: "Work", named: true,
-			cwd: "", detail: "", active: true, tabs: tabs }],
+			cwd: "", detail: "", upstream: "", ahead: 0, behind: 0, syncing: false, active: true, tabs: tabs }],
 		agents: [], metadataError: "",
 	};
 }

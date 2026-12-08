@@ -8,6 +8,7 @@ import { CellRect, PaneId } from "../workspace/tree";
 import { EventKind, WorkspaceEvent } from "../workspace/workspace";
 import { ScreenFormat } from "./protocol";
 import { ContextWatch, create, looked, refresh } from "../controller/context";
+import { syncCheckout } from "../controller/checkout";
 import { PaneContext, copied } from "../workspace/paneContext";
 
 export interface HostLaunch {
@@ -165,6 +166,29 @@ async function contextChanged(this h: PaneHost, pane: HostedPane): Promise<void>
 	} catch (error) {
 		h.sink.failed(pane.id, `metadata: ${error}`);
 	}
+}
+
+export async function sync(this h: PaneHost, id: PaneId): Promise<string> {
+	const pane = h.paneOf(id);
+	if (pane === null) { return `pane ${id as int32} does not exist`; }
+	const checkout = pane.context.checkout;
+	if (checkout.upstream == "") { return `pane ${id as int32} is not on a branch that tracks an upstream`; }
+	const sharing = (): HostedPane[] =>
+		h.panes.filter((p: HostedPane): boolean => p.context.checkout.root == checkout.root);
+	if (sharing().some((p: HostedPane): boolean => p.context.syncing)) { return ""; }
+	for (const p of sharing()) {
+		p.context.syncing = true;
+		p.context.value.syncing = true;
+	}
+	h.sink.changed();
+	const failed = await syncCheckout(checkout.root, checkout.branch);
+	for (const p of sharing()) {
+		p.context.syncing = false;
+		p.context.syncError = failed == "" ? "" : `sync ${checkout.branch}: ${failed}`;
+		p.context.loaded = false;
+		await h.contextChanged(p);
+	}
+	return failed;
 }
 
 export function looked(this h: PaneHost, id: PaneId, turns: uint64): boolean {

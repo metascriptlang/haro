@@ -1,6 +1,6 @@
 import { homeDir } from "std/os";
 import { Shell, localCwd } from "./shell";
-import { Checkout, checkoutOf } from "./checkout";
+import { Checkout, checkoutOf, trackingOf } from "./checkout";
 import { PaneId } from "../workspace/tree";
 import {
 	PaneContext, bounded, empty, folderName,
@@ -12,6 +12,8 @@ export interface ContextWatch {
 	revision: uint64;
 	directoryRevision: uint64;
 	loaded: boolean;
+	syncing: boolean;
+	syncError: string;
 	running: boolean;
 	again: boolean;
 }
@@ -19,8 +21,8 @@ export interface ContextWatch {
 export function create(this typeof ContextWatch, pane: PaneId): ContextWatch {
 	return {
 		value: PaneContext.empty(pane),
-		checkout: { root: "", repo: "", branch: "", error: "" },
-		revision: 0, directoryRevision: 0, loaded: false,
+		checkout: { root: "", repo: "", branch: "", upstream: "", ahead: 0, behind: 0, error: "" },
+		revision: 0, directoryRevision: 0, loaded: false, syncing: false, syncError: "",
 		running: false, again: false,
 	};
 }
@@ -47,6 +49,12 @@ async function read(shell: Shell, watch: ContextWatch): Promise<boolean> {
 	if (!watch.loaded || cwd != watch.value.cwd ||
 		snapshot.directoryRevision != watch.directoryRevision) {
 		watch.checkout = await checkoutOf(cwd == "" ? start : cwd);
+	} else if (watch.checkout.branch != "") {
+		const tracked = await trackingOf(watch.checkout.root, watch.checkout.branch);
+		watch.checkout = {
+			...watch.checkout,
+			upstream: tracked.upstream, ahead: tracked.ahead, behind: tracked.behind,
+		};
 	}
 	const checkout = watch.checkout;
 	const folder = checkout.root != "" ? checkout.root : cwd != "" ? cwd : start;
@@ -54,10 +62,12 @@ async function read(shell: Shell, watch: ContextWatch): Promise<boolean> {
 		pane: watch.value.pane, cwd: cwd, root: checkout.root,
 		folder: folderName(folder, homeDir()),
 		repo: checkout.repo, branch: checkout.branch,
+		upstream: checkout.upstream, ahead: checkout.ahead, behind: checkout.behind,
+		syncing: watch.syncing,
 		programs: [...snapshot.reports],
 		turns: snapshot.turns, seen: watch.value.seen,
 		foreground: foreground,
-		error: [snapshot.error, checkout.error]
+		error: [snapshot.error, checkout.error, watch.syncError]
 			.filter((s: string): boolean => s != "").join("\n"),
 		resumes: watch.value.resumes,
 	};

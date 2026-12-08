@@ -39,8 +39,8 @@ function machine(): SidebarHost {
 		header: true, shown: true, live: true, tabs: [...first, ...second],
 		agents: [], metadataError: "",
 		sessions: [
-			{ id: 1, name: "alpha", named: true, cwd: "", detail: "", active: true, tabs: first },
-			{ id: 2, name: "beta", named: true, cwd: "", detail: "", active: false, tabs: second },
+			{ id: 1, name: "alpha", named: true, cwd: "", detail: "", upstream: "", ahead: 0, behind: 0, syncing: false, active: true, tabs: first },
+			{ id: 2, name: "beta", named: true, cwd: "", detail: "", upstream: "", ahead: 0, behind: 0, syncing: false, active: false, tabs: second },
 		],
 	};
 }

@@ -68,6 +68,7 @@ export enum AppCommandKind {
 	DismissAgentFinder,
 	DismissPaneMenu,
 	ViewCommand,
+	SyncSession,
 }
 
 export struct AppCommand = match (kind: AppCommandKind) {
@@ -128,6 +129,7 @@ export struct AppCommand = match (kind: AppCommandKind) {
 	AppCommandKind.AdjustSelection => { pane: HostPane, step: Step },
 	AppCommandKind.ClearSelection => { pane: HostPane },
 	AppCommandKind.ViewCommand => { view: string, command: string },
+	AppCommandKind.SyncSession => { session: HostSession },
 };
 
 export function viewCommandNamed(name: string): Result<AppCommand | null, string> {

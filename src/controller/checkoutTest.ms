@@ -2,7 +2,7 @@ import { ensureDir, exists, isDir, removeAll } from "std/fs";
 import { join } from "std/fs/path";
 import { tmpDir } from "std/os";
 import { spawn } from "std/process";
-import { checkoutOf } from "./checkout";
+import { checkoutOf, parsedTrack, syncCheckout } from "./checkout";
 import { folderName } from "../workspace/paneContext";
 
 function git(args: string[]): void {
@@ -48,6 +48,59 @@ test "Git context distinguishes non-Git folders, checkout roots, worktrees and d
 		const detached = await checkoutOf(worktree);
 		assert detached.error == "", detached.error;
 		assert detached.repo == "repository" && detached.branch == "";
+	} finally {
+		assert removeAll(base).ok;
+	}
+}
+
+test "a branch's upstream track reads as its ahead and behind counts, and a gone or missing upstream as none" {
+	const both = parsedTrack("origin/main\tahead 7, behind 2");
+	assert both.upstream == "origin/main" && both.ahead == 7 && both.behind == 2;
+	const level = parsedTrack("origin/main\t");
+	assert level.upstream == "origin/main" && level.ahead == 0 && level.behind == 0;
+	const behind = parsedTrack("origin/topic\tbehind 3");
+	assert behind.ahead == 0 && behind.behind == 3;
+	assert parsedTrack("origin/old\tgone").upstream == "";
+	assert parsedTrack("\t").upstream == "";
+}
+
+function committed(dir: string, message: string): void {
+	git(["-C", dir, "-c", "user.name=Haro test", "-c", "user.email=haro-test@example.invalid",
+		"commit", "--quiet", "--allow-empty", "-m", message]);
+}
+
+test "a checkout counts its commits against its upstream, and a sync takes the upstream's and pushes its own" {
+	const base = join(tmpDir(), `haro-sync-${Date.now()}`);
+	assert ensureDir(base).ok;
+	try {
+		const remote = join(base, "remote.git");
+		const mine = join(base, "mine");
+		const theirs = join(base, "theirs");
+		git(["init", "--quiet", "--bare", "--initial-branch=main", remote]);
+		git(["clone", "--quiet", remote, theirs]);
+		committed(theirs, "first");
+		git(["-C", theirs, "push", "--quiet", "origin", "HEAD:main"]);
+		git(["clone", "--quiet", remote, mine]);
+		const level = await checkoutOf(mine);
+		assert level.upstream == "origin/main" && level.ahead == 0 && level.behind == 0, level.upstream;
+		committed(mine, "mine");
+		committed(theirs, "theirs");
+		git(["-C", theirs, "push", "--quiet", "origin", "HEAD:main"]);
+		git(["-C", mine, "fetch", "--quiet"]);
+		const diverged = await checkoutOf(mine);
+		assert diverged.ahead == 1 && diverged.behind == 1, `${diverged.ahead} ${diverged.behind}`;
+		const failed = await syncCheckout(mine, "main");
+		assert failed == "", failed;
+		const synced = await checkoutOf(mine);
+		assert synced.ahead == 0 && synced.behind == 0, `${synced.ahead} ${synced.behind}`;
+		git(["-C", theirs, "pull", "--quiet", "--ff-only"]);
+		const back = await checkoutOf(theirs);
+		assert back.ahead == 0 && back.behind == 0;
+		git(["-C", mine, "checkout", "--quiet", "-b", "loose"]);
+		const loose = await checkoutOf(mine);
+		assert loose.upstream == "" && loose.branch == "loose";
+		const refused = await syncCheckout(mine, "loose");
+		assert refused == "branch loose tracks no upstream", refused;
 	} finally {
 		assert removeAll(base).ok;
 	}

@@ -315,12 +315,12 @@ when (!windows) {
 				const a = await attached(socket, vtBuild(), v);
 				const second = (v - OLDEST_PROTOCOL + 2) as PaneId;
 				say(a, { kind: MessageKind.Command, command: {
-					kind: CommandKind.Split, pane: FIRST, axis: Axis.SideBySide, before: false,
+					kind: CommandKind.Split, pane: FIRST, axis: v % 2 == 0 ? Axis.SideBySide : Axis.Stacked, before: false,
 				} });
 				assert await until((): boolean => a.broken != "" || a.got.some((m: Message): boolean =>
 					m.kind == MessageKind.Layout &&
 					m.contexts.some((c: PaneContext): boolean => c.pane == second))),
-					`protocol ${v}: ${kinds(a)}`;
+					`protocol ${v}: ${kinds(a)} ${logged.text}`;
 				assert a.broken == "", `protocol ${v}: ${a.broken}`;
 				a.conn.close();
 			}
@@ -795,6 +795,11 @@ when (!windows) {
 		cleanUp(socket);
 	}
 
+	function contextText(c: PaneContext | null): string {
+		return c === null ? "no context" :
+			`cwd=${c.cwd} root=${c.root} branch=${c.branch} upstream=${c.upstream} ahead=${c.ahead} behind=${c.behind} error=${c.error}`;
+	}
+
 	function latestContext(p: Peer): PaneContext | null {
 		for (let i: int32 = p.got.length as int32 - 1; i >= 0; i--) {
 			const m = p.got[i];
@@ -803,6 +808,36 @@ when (!windows) {
 			}
 		}
 		return null;
+	}
+
+	test "a window's sync of a pane's branch pushes its commits, shows the sync while it runs and the counts after" {
+		const socket = socketIn();
+		const logged = new Logged();
+		const base = join(tmpDir(), `haro-serve-sync-${Date.now()}`);
+		assert ensureDir(base).ok;
+		const s = await serving(setupAt(socket, logged));
+		const ended = ending(s);
+		try {
+			const a = await attached(socket, vtBuild());
+			const who = "-c user.name=Haro -c user.email=haro@example.invalid";
+			typed(a, `cd ${base} && git init -q --bare -b main remote.git && git clone -q remote.git mine && cd mine && ` +
+				`git ${who} commit -q --allow-empty -m first && git push -q -u origin HEAD:main && ` +
+				`git ${who} commit -q --allow-empty -m second && printf '\\033]7;file://%s%s\\007' "$(hostname)" "$PWD" && ` +
+				`printf 'ready%sone\\n' -\r`);
+			assert await until((): boolean => printed(a, FIRST).includes("ready-one")), logged.text;
+			assert await until((): boolean => (latestContext(a)?.ahead ?? 0) == 1), contextText(latestContext(a));
+			assert latestContext(a)?.upstream == "origin/main";
+			say(a, { kind: MessageKind.Sync, pane: FIRST });
+			assert await until((): boolean => {
+				const c = latestContext(a);
+				return c !== null && !c.syncing && c.ahead == 0 && c.behind == 0;
+			}), `${latestContext(a)?.error ?? "no context"} ${logged.text}`;
+			assert (latestContext(a)?.error ?? "x") == "", latestContext(a)?.error ?? "";
+		} finally {
+			await stopped(s, ended);
+			cleanUp(socket);
+			assert removeAll(base).ok;
+		}
 	}
 
 	test "reported programs survive native and replay reattach and clear for every client" {

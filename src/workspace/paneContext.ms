@@ -8,6 +8,10 @@ export struct PaneContext {
 	folder: string;
 	repo: string;
 	branch: string;
+	upstream: string;
+	ahead: int32;
+	behind: int32;
+	syncing: boolean;
 	programs: ProgramReport[];
 	turns: uint64;
 	seen: uint64;
@@ -33,6 +37,7 @@ export function bounded(argv: string[]): string[] {
 export function empty(this typeof PaneContext, pane: PaneId): PaneContext {
 	return {
 		pane: pane, cwd: "", root: "", folder: "", repo: "", branch: "",
+		upstream: "", ahead: 0, behind: 0, syncing: false,
 		programs: [], turns: 0, seen: 0, foreground: [], error: "", resumes: "",
 	};
 }

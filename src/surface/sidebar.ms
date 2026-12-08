@@ -55,6 +55,10 @@ export struct SidebarSession {
 	named: boolean;
 	cwd: string;
 	detail: string;
+	upstream: string;
+	ahead: int32;
+	behind: int32;
+	syncing: boolean;
 	active: boolean;
 	tabs: SidebarTab[];
 }

@@ -5,11 +5,11 @@ import { NeonEvent } from "../../../../../../neon/src/render/event";
 import { View, ScrollView } from "../../../../../../neon/src/components/primitives";
 import {
 	AgentIcon, AgentStatus, AppCommandKind, CHROME_SMALL_ICON_SIZE,
-	ChromeAvatarLetter, ChromeCaption, ChromeIcon,
+	ChromeAvatarLetter, ChromeCaption,
 	ChromeSmallIcon, ChromeTitle,
-	CHROME_BORDER, CHROME_IDLE, CHROME_LIVE, CHROME_SELECTED, CHROME_MUTED,
-	CHROME_STRONG, HaroSurface, HostId, ICON_BRANCH, ICON_MONITOR, ICON_PLUS, ICON_SERVER, PaneId, ProgramNeed, ProgramState,
-	SidebarAgent, SidebarHost, SidebarPane, SidebarTab, SessionId, StatusDot,
+	CHROME_BORDER, CHROME_BUSY, CHROME_IDLE, CHROME_LIVE, CHROME_SELECTED, CHROME_MUTED,
+	CHROME_STRONG, HaroSurface, HostId, ICON_MONITOR, ICON_PLUS, ICON_SERVER, PaneId, ProgramNeed, ProgramState,
+	SidebarAgent, SidebarHost, SidebarPane, SidebarSession, SidebarTab, SessionId, StatusDot,
 	draggedSidebarCols, machineName, sidebarPixels, sidebarRailed,
 } from "../../../../surface/surface";
 import {
@@ -47,6 +47,16 @@ export function avatarInitial(text: string): string {
 		second >= 0xdc00 && second <= 0xdfff;
 	return text.slice(0, pair ? 2 : 1).toUpperCase();
 }
+
+export function sessionOf(hosts: SidebarHost[], row: SidebarRow): SidebarSession | null {
+	if (row.kind != RowKind.Session) { return null; }
+	const host = hosts.find((h: SidebarHost): boolean => h.id == row.host);
+	return host?.sessions.find((s: SidebarSession): boolean => s.id == row.id) ?? null;
+}
+
+export function aheadText(commits: int32): string { return `\u{2191}${commits}`; }
+
+export function behindText(commits: int32): string { return `\u{2193}${commits}`; }
 
 export function sidebarRows(hosts: SidebarHost[]): SidebarRow[] {
 	const rows: SidebarRow[] = [];
@@ -168,6 +178,9 @@ export function Sidebar(props: {
 					size={AVATAR_FONT_SIZE} box={AVATAR_SIZE} />
 			</View>
 		</View>;
+	const session = (item: Accessor<SidebarRow>): SidebarSession | null => sessionOf(h.hosts(), item());
+	const ahead = (item: Accessor<SidebarRow>): int32 => session(item)?.ahead ?? 0;
+	const behind = (item: Accessor<SidebarRow>): int32 => session(item)?.behind ?? 0;
 	const sessionRow = (item: Accessor<SidebarRow>): NeonNode =>
 		<View style={{
 			flexDirection: "row", height: ROW_HEIGHT + 2, marginBottom: 1,
@@ -182,14 +195,32 @@ export function Sidebar(props: {
 					color={item().role == RowRole.Dim ? CHROME_MUTED : CHROME_STRONG} />
 			</View>
 			<Show when={item().detail != ""}>
-				<View style={{ flexDirection: "row", alignItems: "center",
-					flexShrink: 1, minWidth: 0, marginLeft: 6,
+				<View style={{ flexShrink: 1, minWidth: 0, marginLeft: 6,
 					maxWidth: h.sidebarCols() * m.cellWidth() * 0.45 }}>
-					<View style={{ marginRight: 3 }}>
-						<ChromeIcon icon={ICON_BRANCH} color={CHROME_MUTED} />
-					</View>
 					<ChromeCaption size={CAPTION_SIZE} text={item().detail}
 						color={CHROME_MUTED} />
+				</View>
+			</Show>
+			<Show when={(session(item)?.upstream ?? "") != ""}>
+				<View style={{ flexDirection: "row", alignItems: "center", flexShrink: 0,
+					marginLeft: 6, height: ROW_HEIGHT }}
+					onPointerDown={(e: NeonEvent): void => {
+						if (e.button != 1) { return; }
+						e.stopPropagation();
+						h.run({ kind: AppCommandKind.SyncSession,
+							session: { host: item().host as HostId, session: item().id as SessionId } });
+					}}>
+					<Show when={session(item)?.syncing ?? false} fallback={
+						<View style={{ flexDirection: "row", alignItems: "center" }}>
+							<ChromeCaption size={CAPTION_SIZE} text={aheadText(ahead(item))}
+								color={ahead(item) > 0 ? CHROME_LIVE : CHROME_MUTED} />
+							<View style={{ marginLeft: 3 }}>
+								<ChromeCaption size={CAPTION_SIZE} text={behindText(behind(item))}
+									color={behind(item) > 0 ? CHROME_BUSY : CHROME_MUTED} />
+							</View>
+						</View>}>
+						<StatusDot fill={null} ring={CHROME_MUTED} spinning={true} />
+					</Show>
 				</View>
 			</Show>
 		</View>;
@@ -269,7 +300,7 @@ function host(id: int32, label: string, tabs: SidebarTab[]): SidebarHost {
 		header: true, shown: id == 0, live: true, tabs: tabs,
 		agents: [], metadataError: "",
 		sessions: tabs.length == 0 ? [] : [{
-			id: 1, name: "Session 1", named: true, cwd: "", detail: "main",
+			id: 1, name: "Session 1", named: true, cwd: "", detail: "main", upstream: "", ahead: 0, behind: 0, syncing: false,
 			active: true, tabs: tabs,
 		}],
 	};

@@ -1587,7 +1587,7 @@ test "the surface reads live queries and runs the same window dispatch" {
 			id: 0, label: "local", state: "", latency: "", reason: "",
 			header: true, shown: true, live: true, tabs: [tab],
 			sessions: [{ id: 1, name: "Session 1", named: true,
-				cwd: "", detail: "", active: true, tabs: [tab] }],
+				cwd: "", detail: "", upstream: "", ahead: 0, behind: 0, syncing: false, active: true, tabs: [tab] }],
 			agents: [], metadataError: "",
 		}]);
 		flush();

@@ -432,7 +432,7 @@ test "a pane title shows its path from ~, marks a working agent and nothing for 
 			home: "/Users/me",
 			id: 7, label: "local", state: "", latency: "", reason: "",
 			header: true, shown: true, live: true, tabs: [tab],
-			sessions: [{ id: 1, name: "Work", named: true, cwd: "", detail: "", active: true, tabs: [tab] }],
+			sessions: [{ id: 1, name: "Work", named: true, cwd: "", detail: "", upstream: "", ahead: 0, behind: 0, syncing: false, active: true, tabs: [tab] }],
 			agents: [{
 				id: "", pane: 1, session: 1, sessionName: "Work", repo: "", title: "task",
 				app: "Pi", state: state(), need: ProgramNeed.None,

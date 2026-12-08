@@ -222,7 +222,8 @@ test "a view command request names a view and a nonempty command" {
 		command: { kind: AppCommandKind.ViewCommand, view: view, command: command },
 	} as WindowRequest)).ok;
 	assert toView("sidebar", "refresh");
-	assert !toView("footer", "refresh");
+	assert toView("footer", "refresh");
+	assert !toView("", "refresh");
 	assert !toView("sidebar", "");
 }
 

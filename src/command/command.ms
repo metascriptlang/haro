@@ -130,16 +130,12 @@ export struct AppCommand = match (kind: AppCommandKind) {
 	AppCommandKind.ViewCommand => { view: string, command: string },
 };
 
-export const VIEW_NAMES: string[] = ["brand", "topBar", "sidebar", "statusBar"];
-
 export function viewCommandNamed(name: string): Result<AppCommand | null, string> {
 	const dot = name.indexOf(".");
 	if (dot < 0) { return Result.ok(null); }
 	const view = name.slice(0, dot);
 	const command = name.slice(dot + 1);
-	if (!VIEW_NAMES.includes(view)) {
-		return Result.err(`"${name}": ${view} is not a view; ${VIEW_NAMES.join(", ")} are`);
-	}
+	if (view == "") { return Result.err(`"${name}" names no view before the dot`); }
 	if (command == "") { return Result.err(`"${name}" names no command for the ${view} view`); }
 	return Result.ok({ kind: AppCommandKind.ViewCommand, view: view, command: command });
 }
@@ -249,8 +245,13 @@ test "a view command names one of the views views.ms gives and a command for it"
 	} else { assert false; }
 	const plain = viewCommandNamed("copy");
 	assert plain.ok && plain.value === null;
-	const unknown = viewCommandNamed("footer.refresh");
-	assert !unknown.ok && unknown.error.includes("footer is not a view"), unknown.ok ? "sent" : unknown.error;
+	const registered = viewCommandNamed("footer.refresh");
+	const r = registered.ok ? registered.value : null;
+	if (r !== null && r.kind == AppCommandKind.ViewCommand) {
+		assert r.view == "footer" && r.command == "refresh", `${r.view}|${r.command}`;
+	} else { assert false, registered.ok ? "not a view command" : registered.error; }
+	const nameless = viewCommandNamed(".refresh");
+	assert !nameless.ok && nameless.error.includes("names no view"), nameless.ok ? "sent" : nameless.error;
 	const empty = viewCommandNamed("sidebar.");
 	assert !empty.ok && empty.error.includes("names no command"), empty.ok ? "sent" : empty.error;
 }

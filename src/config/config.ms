@@ -867,8 +867,8 @@ test "a field the config cannot use is refused by name" {
 		"keybinds[0] gives more than one of text, action and view; a keybind does one";
 	assert refusal(`{"keybinds":[{"keys":"a","action":"copy","view":"sidebar.refresh"}]}`) ==
 		"keybinds[0] gives more than one of text, action and view; a keybind does one";
-	assert refusal(`{"keybinds":[{"keys":"a","view":"footer.refresh"}]}`) ==
-		`keybinds[0].view: "footer.refresh": footer is not a view; brand, topBar, sidebar, statusBar are`;
+	assert refusal(`{"keybinds":[{"keys":"a","view":".refresh"}]}`) ==
+		`keybinds[0].view: ".refresh" names no view before the dot`;
 	assert refusal(`{"keybinds":[{"keys":"a","view":"refresh"}]}`) ==
 		`keybinds[0].view: "refresh" must be <view>.<command>, as sidebar.refresh is`;
 	assert refusal(`{"keybinds":[{"keys":"a","action":"quit"}]}`) ==

@@ -97,6 +97,7 @@ export {
 } from "./scroll";
 export {
 	allMarked,
+	cursorPoint,
 	selectedText,
 	selection,
 	selectionClear,

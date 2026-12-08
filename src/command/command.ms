@@ -1,4 +1,5 @@
 import { Action } from "../input/bindings";
+import { Step, Unit } from "../select/select";
 import { Axis, PaneId } from "../workspace/tree";
 import { Direction } from "../workspace/workspace";
 import { HostId, HostPane, HostSession, HostTab } from "../workspace/hosted";
@@ -53,14 +54,20 @@ export enum AppCommandKind {
 	StartWindowDrag,
 	TitleBarDoubleClick,
 	FindAgent,
+	FocusNextDoneAgent,
 	FilterAgents,
 	StepAgent,
 	PaneAction,
 	SwapPanes,
 	SendText,
+	SelectAt,
+	SelectAtCursor,
+	AdjustSelection,
+	ClearSelection,
 	ChooseAgent,
 	DismissAgentFinder,
 	DismissPaneMenu,
+	ViewCommand,
 }
 
 export struct AppCommand = match (kind: AppCommandKind) {
@@ -107,6 +114,7 @@ export struct AppCommand = match (kind: AppCommandKind) {
 	AppCommandKind.StartWindowDrag => {},
 	AppCommandKind.TitleBarDoubleClick => {},
 	AppCommandKind.FindAgent => {},
+	AppCommandKind.FocusNextDoneAgent => {},
 	AppCommandKind.FilterAgents => { filter: string },
 	AppCommandKind.StepAgent => { by: int32 },
 	AppCommandKind.ChooseAgent => { pane: HostPane },
@@ -115,7 +123,26 @@ export struct AppCommand = match (kind: AppCommandKind) {
 	AppCommandKind.SwapPanes => { pane: HostPane, target: PaneId },
 	AppCommandKind.SendText => { pane: HostPane, text: string },
 	AppCommandKind.DismissPaneMenu => {},
+	AppCommandKind.SelectAt => { pane: HostPane, row: int32, col: int32, unit: Unit },
+	AppCommandKind.SelectAtCursor => { pane: HostPane, unit: Unit },
+	AppCommandKind.AdjustSelection => { pane: HostPane, step: Step },
+	AppCommandKind.ClearSelection => { pane: HostPane },
+	AppCommandKind.ViewCommand => { view: string, command: string },
 };
+
+export const VIEW_NAMES: string[] = ["brand", "topBar", "sidebar", "statusBar"];
+
+export function viewCommandNamed(name: string): Result<AppCommand | null, string> {
+	const dot = name.indexOf(".");
+	if (dot < 0) { return Result.ok(null); }
+	const view = name.slice(0, dot);
+	const command = name.slice(dot + 1);
+	if (!VIEW_NAMES.includes(view)) {
+		return Result.err(`"${name}": ${view} is not a view; ${VIEW_NAMES.join(", ")} are`);
+	}
+	if (command == "") { return Result.err(`"${name}" names no command for the ${view} view`); }
+	return Result.ok({ kind: AppCommandKind.ViewCommand, view: view, command: command });
+}
 
 export struct CommandEntry {
 	name: string;
@@ -178,7 +205,9 @@ export function commandOf(action: Action): AppCommand | null {
 		Action.AddRemoteHost => { return { kind: AppCommandKind.AddHost }; },
 		Action.RemoveRemoteHost => { return { kind: AppCommandKind.RemoveHost }; },
 		Action.FindAgent => { return { kind: AppCommandKind.FindAgent }; },
+		Action.FocusNextDoneAgent => { return { kind: AppCommandKind.FocusNextDoneAgent }; },
 		Action.SendText |
+		Action.ViewCommand |
 		Action.Copy |
 		Action.Paste |
 		Action.SelectAll |
@@ -204,6 +233,26 @@ test "an action the pane runs itself is no app command" {
 	assert commandOf(Action.Copy) === null;
 	assert commandOf(Action.PageUp) === null;
 	assert commandOf(Action.SendText) === null;
+}
+
+test "a view command names one of the views views.ms gives and a command for it" {
+	const sent = viewCommandNamed("sidebar.refresh");
+	assert sent.ok && sent.value !== null, sent.ok ? "no command" : sent.error;
+	const c = sent.value;
+	if (c !== null && c.kind == AppCommandKind.ViewCommand) {
+		assert c.view == "sidebar" && c.command == "refresh", `${c.view}|${c.command}`;
+	} else { assert false; }
+	const dotted = viewCommandNamed("statusBar.go.on");
+	const d = dotted.ok ? dotted.value : null;
+	if (d !== null && d.kind == AppCommandKind.ViewCommand) {
+		assert d.view == "statusBar" && d.command == "go.on", `${d.view}|${d.command}`;
+	} else { assert false; }
+	const plain = viewCommandNamed("copy");
+	assert plain.ok && plain.value === null;
+	const unknown = viewCommandNamed("footer.refresh");
+	assert !unknown.ok && unknown.error.includes("footer is not a view"), unknown.ok ? "sent" : unknown.error;
+	const empty = viewCommandNamed("sidebar.");
+	assert !empty.ok && empty.error.includes("names no command"), empty.ok ? "sent" : empty.error;
 }
 
 test "host dialog commands keep the submitted fields and the chosen host" {

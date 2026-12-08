@@ -1,5 +1,6 @@
-import { Io, compress, configure, frame, key, keyReleased, move, open, settingsOf, text } from "./io";
-import { Term } from "./term";
+import { Io, Where, compress, configure, frame, key, keyReleased, move, open, select, settingsOf, text } from "./io";
+import { Term, TermError } from "./term";
+import { SelectOp, SelectRequest, Step, Unit } from "../select/select";
 import { defaults } from "../config/config";
 import { KeyAction, NO_MODS, keyEvent, modSet } from "../keys/keys";
 import { OPEN_MOD } from "../input/pointer";
@@ -123,5 +124,36 @@ test "the configured copy on select reaches the pointer, and a reload turns it o
 		assert io.controls.pointer.copyOnSelect;
 		io.configure(defaults().settingsOf());
 		assert !io.controls.pointer.copyOnSelect;
+	}).ok;
+}
+
+function adjust(step: Step): SelectRequest {
+	return { op: SelectOp.Adjust, step: step };
+}
+
+test "a frame after a select request carries the anchor first and the moving end last, and a failed adjust is a failure of the selection" {
+	assert onFresh("hello world", (t: Term, sink: Sink): void => {
+		const io = Io.open(t);
+		io.fit(20, 3, 0, 0);
+		io.drain();
+		io.select(adjust(Step.Right));
+		const refused = io.frame();
+		assert refused.failures.length == 1 && refused.failures[0].where == Where.Selection &&
+			refused.failures[0].error == TermError.NoSelection;
+		io.select({ op: SelectOp.At, at: { row: 0, col: 4 }, unit: Unit.Cell });
+		io.select(adjust(Step.Left));
+		io.select(adjust(Step.Left));
+		const f = io.frame().frame;
+		assert f !== null && f.selection !== null;
+		if (f === null) { return; }
+		const change = f.selection;
+		assert change !== null && change.ends !== null && change.marked !== null;
+		if (change === null || change.ends === null || change.marked === null) { return; }
+		assert change.ends.start.col == 4 && change.ends.end.col == 2;
+		assert change.marked.range.start.col == 2 && change.marked.range.end.col == 4;
+		io.select(adjust(Step.Right));
+		const moved = io.frame().frame;
+		assert moved !== null && moved.selection !== null;
+		assert io.frame().frame?.selection === null;
 	}).ok;
 }

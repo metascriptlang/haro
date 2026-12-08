@@ -24,6 +24,7 @@ import { KeyEvent } from "../keys/keys";
 import { CommandDone, writeText } from "../vt/vt";
 import { Action, KeyEntry } from "../input/bindings";
 import { AppCommandKind } from "../command/command";
+import { Step, Unit } from "../select/select";
 import { HostAsk } from "./components/features/hosts/hostDialog";
 import { Closing, ask } from "./components/features/confirm/confirmClose";
 import { vtBuild } from "../vt/snapshot";
@@ -141,6 +142,8 @@ class Notes {
 	drags: int32 = 0;
 	zooms: int32 = 0;
 	strip: TitleStrip = { height: 0, leading: 0 };
+	viewCommands: string[] = [];
+	viewRefusal: string = "";
 }
 
 function hostOf(notes: Notes): WindowHost {
@@ -156,6 +159,11 @@ function hostOf(notes: Notes): WindowHost {
 		setHand: (on: boolean): void => {},
 		openConfig: (): void => { notes.opened += 1; },
 		reloadConfig: (): void => { notes.reloaded += 1; },
+		viewCommand: (view: string, command: string): Result<void, string> => {
+			if (notes.viewRefusal != "") { return Result.err(notes.viewRefusal); }
+			notes.viewCommands.push(`${view}.${command}`);
+			return Result.ok(null);
+		},
 		quit: (): void => { notes.quits += 1; },
 		wake: (): void => {
 			notes.wakes += 1;
@@ -584,6 +592,45 @@ test "send_text types into the named pane and swap_panes exchanges two panes' pl
 	assert notes.lines.some((l): boolean => l.includes("send_text: no pane 99")), notes.lines.join("|");
 	v.run({ kind: AppCommandKind.SwapPanes, pane: { host: 0 as HostId, pane: 1 as PaneId }, target: 2 as PaneId });
 	assert await until((): boolean => order() == "2,1"), order();
+	assert notes.fatal == "";
+	await v.detachPanes();
+	fake.close();
+	cleanUp(path);
+}
+
+test "a view selects at a cell, reads the anchor first and the moving end last after an adjust, and clears" {
+	const path = freshPath();
+	const fake = fakeWithTwoPanes(path);
+	const notes = new Notes();
+	const link = await linked(path);
+	const got = await attach(link, vtBuild(), 80, 24, 5000);
+	assert got.ok;
+	if (!got.ok) { return; }
+	const v = WorkspaceView.open(hostOf(notes), defaults(), "", null, null, null, link, got.value);
+	v.connect();
+	await v.attachTo(link, got.value);
+	const shown = (i: int32): string => {
+		const s = v.sidebarHosts()[0].tabs[0].panes[i].selection;
+		return s === null ? "none" : `${s.start.row}:${s.start.col}>${s.end.row}:${s.end.col}`;
+	};
+	const one = { host: 0 as HostId, pane: 1 as PaneId };
+	v.run({ kind: AppCommandKind.SelectAt, pane: one, row: 0, col: 4, unit: Unit.Cell });
+	assert await until((): boolean => shown(0) == "0:4>0:4"), shown(0);
+	assert shown(1) == "none";
+	v.run({ kind: AppCommandKind.AdjustSelection, pane: one, step: Step.Right });
+	assert await until((): boolean => shown(0) == "0:4>0:5"), shown(0);
+	v.run({ kind: AppCommandKind.AdjustSelection, pane: one, step: Step.Left });
+	v.run({ kind: AppCommandKind.AdjustSelection, pane: one, step: Step.Left });
+	v.run({ kind: AppCommandKind.AdjustSelection, pane: one, step: Step.Left });
+	assert await until((): boolean => shown(0) == "0:4>0:2"), shown(0);
+	v.run({ kind: AppCommandKind.SelectAt, pane: one, row: 0, col: 1, unit: Unit.Word });
+	assert await until((): boolean => shown(0) == "0:0>0:9"), shown(0);
+	v.run({ kind: AppCommandKind.ClearSelection, pane: one });
+	assert await until((): boolean => shown(0) == "none"), shown(0);
+	v.run({ kind: AppCommandKind.AdjustSelection, pane: { host: 0 as HostId, pane: 2 as PaneId }, step: Step.Up });
+	assert await until((): boolean => notes.lines.some((l): boolean => l.includes("pane 2: no selection to adjust"))), notes.lines.join("|");
+	v.run({ kind: AppCommandKind.AdjustSelection, pane: { host: 0 as HostId, pane: 99 as PaneId }, step: Step.Up });
+	assert notes.lines.some((l): boolean => l.includes("adjust_selection: no pane 99")), notes.lines.join("|");
 	assert notes.fatal == "";
 	await v.detachPanes();
 	fake.close();
@@ -1661,6 +1708,19 @@ test "the surface reads the title strip from the window and a drag reaches the h
 		assert notes.drags == 1;
 		h.run({ kind: AppCommandKind.TitleBarDoubleClick });
 		assert notes.zooms == 1 && notes.drags == 1;
+	} finally { await v.quit(); }
+}
+
+test "a view command from the surface or a keybind reaches the views, and a refusal is noted" {
+	const notes = new Notes();
+	const v = WorkspaceView.open(hostOf(notes), defaults(), "", null, null, null);
+	try {
+		v.surface().run({ kind: AppCommandKind.ViewCommand, view: "sidebar", command: "refresh" });
+		v.viewCommand("statusBar.toggle");
+		assert notes.viewCommands.join(",") == "sidebar.refresh,statusBar.toggle", notes.viewCommands.join(",");
+		notes.viewRefusal = "sidebar.refresh: views.ms gives no sidebar view";
+		v.viewCommand("sidebar.refresh");
+		assert notes.lines.includes(notes.viewRefusal), notes.lines.join("|");
 	} finally { await v.quit(); }
 }
 

@@ -29,11 +29,12 @@ import {
 } from "../../../neon/src/platform/raiser/native";
 import { ProjectOverlay, applyProjectConfig } from "../../../recompiler/src/compiler/options";
 import {
-	RaiserValue, boxString, boxVoid, implementRoutine, unboxString,
+	RaiserValue, boxInt, boxString, boxVoid, hostPromise, hostPromiseValue, hostString, implementRoutine,
+	rejectHostPromise, resolveHostPromise, unboxInt, unboxString,
 } from "../../../recompiler/src/embed/index";
 import { AppCommand, HaroSurface, HostPane, SurfaceMetrics, SurfaceValue } from "../surface/surface";
 import { packagesBeside } from "../config/packages";
-import { registerViewApi } from "./viewApi";
+import { awaitCommand, closeInbox, closeInboxes, deliverCommand, openInbox, registerViewApi } from "./viewApi";
 
 export interface ViewSources {
 	file: string;
@@ -57,8 +58,9 @@ function guestEntry(s: ViewSources): Result<string, string> {
 	const guest = JSON.stringify(`${s.neon}/src/platform/raiser/guest`);
 	return Result.ok(`import { mountGuest } from ${guest};\n` +
 		`import { NeonNode } from ${JSON.stringify(`${s.neon}/src/render/hostTypes`)};\n` +
+		`import { onCleanup } from ${JSON.stringify(`${s.neon}/src/core/cleanup`)};\n` +
 		`import { HaroViews, HaroLayout, LinkAnswer, LinkClick } from "haro/views";\n` +
-		`import { haroSurface } from "haro/surface";\n` +
+		`import { closeInbox, haroSurface, nextCommand, openInbox } from "haro/surface";\n` +
 		(exports.includes("views") ? `import { views as written } from "./views";\n` : "") +
 		(hasLayout ? `import { layout } from "./views";\n` : "") +
 		(handlesLinks ? `import { handleLink } from "./views";\n` : "") +
@@ -76,14 +78,22 @@ function guestEntry(s: ViewSources): Result<string, string> {
 				"\tif (!decoded.ok) { throw new Error(`internal: a link click did not decode: ${decoded.error}`); }\n" +
 				"\tconst answer: LinkAnswer = handleLink(decoded.value);\n\treturn answer;\n}\n"
 			: "\tthrow new Error(\"internal: views.ms gives no handleLink\");\n}\n") +
+		"function mountListening(root: int32, name: string, shown: (next: () => Promise<string>) => NeonNode): void {\n" +
+		"\tmountGuest(root, (): NeonNode => {\n" +
+		"\t\tconst inbox = openInbox(name);\n" +
+		"\t\tonCleanup((): void => { closeInbox(inbox); });\n" +
+		"\t\treturn shown((): Promise<string> => nextCommand(inbox));\n" +
+		"\t});\n}\n" +
 		"export function mountView(root: int32, name: string, input: string): void {\n" +
 		"\tconst view = views.get(name);\n" +
 		"\tif (view === null) { throw new Error(`views.ms gives no ${name} view`); }\n" +
-		"\tmountGuest(root, (): NeonNode => view({ haro: haroSurface(), input }));\n}\n" +
+		"\tmountListening(root, name, (next: () => Promise<string>): NeonNode =>\n" +
+		"\t\tview({ haro: haroSurface(), input, nextCommand: next }));\n}\n" +
 		"export function mountPopup(root: int32, name: string, input: string, id: string): void {\n" +
 		"\tconst view = views.get(name);\n" +
 		"\tif (view === null) { throw new Error(`views.ms gives no ${name} popup view`); }\n" +
-		"\tmountGuest(root, (): NeonNode => view({ haro: haroSurface(), input, popupId: id }));\n}\n");
+		"\tmountListening(root, name, (next: () => Promise<string>): NeonNode =>\n" +
+		"\t\tview({ haro: haroSurface(), input, popupId: id, nextCommand: next }));\n}\n");
 }
 
 function entryOf(s: ViewSources): string {
@@ -271,6 +281,20 @@ function serve(v: UserViews): void {
 		served().store.set(unboxString(a[0]), unboxString(a[1]));
 		return boxVoid();
 	}, "(string, string) => void");
+	implementRoutine("haro.openInbox", (a: RaiserValue[]): RaiserValue =>
+		boxInt(openInbox(unboxString(a[0]), servedGeneration())), "(string) => int32");
+	implementRoutine("haro.nextCommand", (a: RaiserValue[]): RaiserValue => {
+		const promise = hostPromise();
+		const waiting = awaitCommand(unboxInt(a[0]) as int32, (command: string): void => {
+			resolveHostPromise(promise, hostString(command));
+		});
+		if (!waiting.ok) { rejectHostPromise(promise, waiting.error); }
+		return hostPromiseValue(promise);
+	}, "(int32) => Promise<string>");
+	implementRoutine("haro.closeInbox", (a: RaiserValue[]): RaiserValue => {
+		closeInbox(unboxInt(a[0]) as int32);
+		return boxVoid();
+	}, "(int32) => void");
 	implementRoutine("haro.overlay.open", (a: RaiserValue[]): RaiserValue => {
 		const v = overlayOwner("openOverlay");
 		const decoded = JSON.parse<OverlayRequest>(unboxString(a[0]));
@@ -359,6 +383,24 @@ export function dismissPopup(this v: UserViews, id: string): void {
 		entries.filter((e: GuestPopupEntry): boolean => e.id !== id));
 }
 
+function servedGeneration(): int32 {
+	const v = serving;
+	const runner = v !== null ? v.runner : null;
+	if (runner === null) { throw new Error("internal: a views.ms view opens its command inbox while no views.ms is open"); }
+	return runner.generation;
+}
+
+export function deliver(this v: UserViews, view: string, command: string): Result<void, string> {
+	const runner = v.runner;
+	if (runner === null || !v.names().includes(view)) {
+		return Result.err(`${view}.${command}: views.ms gives no ${view} view`);
+	}
+	if (!deliverCommand(view, command, runner.generation)) {
+		return Result.err(`${view}.${command}: the ${view} view is not shown`);
+	}
+	return Result.ok(null);
+}
+
 export function watch(this v: UserViews, h: HaroSurface): void {
 	v.surface = h;
 	createEffect(
@@ -391,6 +433,7 @@ export function close(this v: UserViews): void {
 	v.setPopups([]);
 	v.setToasts([]);
 	v.handlesLinks = false;
+	closeInboxes();
 	for (const p of [v.compiler, v.runner]) { if (p !== null) { closeGuest(p); } }
 	v.compiler = null;
 	v.runner = null;

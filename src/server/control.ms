@@ -181,10 +181,21 @@ export async function askAgent(
 		a.conn.close();
 		return Result.err(`the server at ${socket} speaks protocol ${a.version}, too old to record an agent; it records one after its next start`);
 	}
-	const _sent = a.conn.send(bytes.value);
-	a.say({ kind: MessageKind.Bye });
-	a.conn.finish();
-	return Result.ok(null);
+	if (!a.conn.send(bytes.value)) {
+		a.conn.close();
+		return Result.err(`could not send the agent record to ${socket}`);
+	}
+	a.say({ kind: MessageKind.AskStatus });
+	const answered = await a.waitFor((): boolean =>
+		a.found(MessageKind.Status) !== null || a.found(MessageKind.Refused) !== null || a.closed, ANSWER_MS);
+	const refused = a.found(MessageKind.Refused);
+	const confirmed = a.found(MessageKind.Status) !== null;
+	a.conn.close();
+	if (refused !== null && refused.kind == MessageKind.Refused) {
+		return Result.err(`the server at ${socket} did not record the agent: ${refused.reason}`);
+	}
+	return answered && confirmed ? Result.ok(null) :
+		Result.err(`the server at ${socket} did not confirm the agent record`);
 }
 
 export function otherVersionAdvice(socket: string, reason: string, peer: PeerProgram | null): string {

@@ -16,8 +16,9 @@ import {
 	SidebarSide,
 } from "../config/config";
 import { Action, KeyEntry, keyList } from "../input/bindings";
-import { AppCommand, AppCommandKind, commandOf } from "../command/command";
+import { AppCommand, AppCommandKind, commandOf, viewCommandNamed } from "../command/command";
 import { Rgb, ScrollReport } from "../vt/vt";
+import { SelectOp, SelectRequest } from "../select/select";
 import { chromeBackground } from "./theme";
 import { vtBuild } from "../vt/snapshot";
 import { gridSize } from "../grid/size";
@@ -99,6 +100,7 @@ import {
 	Timing,
 	notify,
 	perform,
+	select,
 	typeText,
 	placeCursor,
 } from "./components/features/terminal/paneModel";
@@ -127,7 +129,7 @@ import {
 	SidebarTab,
 	ViewTheme,
 } from "../surface/surface";
-import { focusedAgentAt, foundAgents, foundSessions } from "../surface/finder";
+import { focusedAgentAt, foundAgents, foundSessions, nextDoneAgent } from "../surface/finder";
 import {
 	CloseAsk,
 	Closing,
@@ -175,6 +177,7 @@ export interface WindowHost {
 	setHand: (on: boolean) => void;
 	openConfig: () => void;
 	reloadConfig: () => void;
+	viewCommand: (view: string, command: string) => Result<void, string>;
 	quit: () => void;
 	wake: () => void;
 	report: Report;
@@ -583,6 +586,7 @@ function desktopFor(this v: WorkspaceView, id: HostPane): Desktop {
 		setHand: h.setHand,
 		exited: (code: int32): void => { v.exited(id, code); },
 		windowAction: (action: Action): void => { v.windowAction(action); },
+		viewCommand: (named: string): void => { v.viewCommand(named); },
 		looking: (on: boolean): void => { v.looking(id, on); },
 		stateChanged: (): void => { v.showHosts(); },
 	};
@@ -1085,7 +1089,7 @@ function sidebarTabs(this v: WorkspaceView, h: LinkedHost): SidebarTab[] {
 				resumes: context?.resumes ?? "",
 				zoomed: tab.zoomed !== null && tab.zoomed == id,
 				scroll: paneScroll(model?.scroll ?? null),
-				selection: model?.selected?.range ?? null,
+				selection: model?.reaching ?? null,
 			};
 		});
 		const active = h.w.active;
@@ -1583,6 +1587,15 @@ export async function removeHost(this v: WorkspaceView, id: HostId): Promise<voi
 	v.redraw();
 }
 
+function selectIn(this v: WorkspaceView, at: HostPane, name: string, request: SelectRequest): void {
+	const p = v.paneAt(at);
+	if (p === null) {
+		v.host.report.note(`${name}: no pane ${at.pane as int32} on host ${at.host as int32}`);
+		return;
+	}
+	p.model.select(request);
+}
+
 export function run(this v: WorkspaceView, c: AppCommand): void {
 	match (c.kind) {
 		AppCommandKind.CloseWindow => { v.closeWindow(); },
@@ -1719,6 +1732,14 @@ export function run(this v: WorkspaceView, c: AppCommand): void {
 			v.setAgentFinder({ filter: "",
 				picked: focusedAgentAt(foundAgents(foundSessions(v.tabs(), ""))) });
 		},
+		AppCommandKind.FocusNextDoneAgent => {
+			const next = nextDoneAgent(foundAgents(foundSessions(v.tabs(), "")));
+			if (next === null) {
+				v.host.report.note("focus_next_done_agent: no agent is done");
+				return;
+			}
+			v.focusPane({ host: next.host as HostId, pane: next.agent.pane as PaneId });
+		},
 		AppCommandKind.FilterAgents => {
 			if (v.agentFinder() !== null) { v.setAgentFinder({ filter: c.filter, picked: 0 }); }
 		},
@@ -1752,9 +1773,25 @@ export function run(this v: WorkspaceView, c: AppCommand): void {
 			}
 			p.model.typeText(c.text);
 		},
+		AppCommandKind.SelectAt => {
+			v.selectIn(c.pane, "select", { op: SelectOp.At, at: { row: c.row, col: c.col }, unit: c.unit });
+		},
+		AppCommandKind.SelectAtCursor => {
+			v.selectIn(c.pane, "select_at_cursor", { op: SelectOp.AtCursor, unit: c.unit });
+		},
+		AppCommandKind.AdjustSelection => {
+			v.selectIn(c.pane, "adjust_selection", { op: SelectOp.Adjust, step: c.step });
+		},
+		AppCommandKind.ClearSelection => {
+			v.selectIn(c.pane, "clear_selection", { op: SelectOp.Clear });
+		},
 		AppCommandKind.DismissNotice => {
 			const p = v.paneAt(c.pane);
 			if (p !== null) { p.model.notice.dismissNotice(); }
+		},
+		AppCommandKind.ViewCommand => {
+			const sent = v.host.viewCommand(c.view, c.command);
+			if (!sent.ok) { v.host.report.note(sent.error); }
 		},
 	}
 }
@@ -1813,6 +1850,15 @@ export function surface(this v: WorkspaceView): HaroSurface {
 		}),
 		run: (command: AppCommand): void => { v.run(command); },
 	};
+}
+
+export function viewCommand(this v: WorkspaceView, named: string): void {
+	const c = viewCommandNamed(named);
+	if (!c.ok || c.value === null) {
+		v.host.report.note(`internal: a view keybind gave ${named}, which names no view command`);
+		return;
+	}
+	v.run(c.value);
 }
 
 export function windowAction(this v: WorkspaceView, action: Action): void {

@@ -205,6 +205,7 @@ async function start(
 		PasteDialogModel.open(),
 		h.stats,
 	);
+	model.named = `pane ${id as int32}`;
 	const pane: RunningPane = { id: id, shell: shell, model: model };
 	p.running.push(pane);
 	model.connectHost(h.eventsFor(id));

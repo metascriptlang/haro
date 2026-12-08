@@ -28,6 +28,15 @@ export { KeyEntry } from "../../src/input/bindings";
 extern function hostRead(name: string, arg: string): string from "haro.read";
 extern function hostRun(command: string): void from "haro.run";
 extern function hostStore(key: string, value: string): void from "haro.store";
+extern function hostOpenInbox(view: string): int32 from "haro.openInbox";
+extern function hostNextCommand(inbox: int32): Promise<string> from "haro.nextCommand";
+extern function hostCloseInbox(inbox: int32): void from "haro.closeInbox";
+
+export function openInbox(view: string): int32 { return hostOpenInbox(view); }
+
+export async function nextCommand(inbox: int32): Promise<string> { return await hostNextCommand(inbox); }
+
+export function closeInbox(inbox: int32): void { hostCloseInbox(inbox); }
 
 const [version, setVersion] = createSignal<int32>(0);
 

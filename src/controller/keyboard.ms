@@ -38,6 +38,10 @@ export function act(
 		c.asks.actions.push(action);
 		return Result.ok(true);
 	}
+	if (action == Action.ViewCommand) {
+		c.asks.views.push(text);
+		return Result.ok(true);
+	}
 	const vt = t.vtOf();
 	if (vt === null) { return Result.ok(false); }
 	const command = commandOf(action);

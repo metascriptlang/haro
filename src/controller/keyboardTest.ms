@@ -357,6 +357,20 @@ test "a close_window keybind asks the window to close, like the menu" {
 	}).ok;
 }
 
+test "a view keybind asks the window to deliver its command and types nothing" {
+	const binds: Vec<Keybind> = [
+		{ code: "KeyS", mods: SUPER, text: "sidebar.refresh", action: Action.ViewCommand, screen: Screen.Any },
+	];
+	assert onTerm("$ ", (t: Term, sink: Sink): void => {
+		const c = Controls.open();
+		c.keybinds = binds;
+		assert handled(c.keyDown(t, key("KeyS", SUPER)));
+		const asks = c.takeAsks();
+		assert asks.views.length == 1 && asks.views[0] == "sidebar.refresh", asks.views.join(",");
+		assert asks.actions.length == 0 && sink.sent == "", sink.sent;
+	}).ok;
+}
+
 test "close pane from the menu runs a super w keybind for this screen and otherwise closes the pane" {
 	const binds: Vec<Keybind> = [
 		{

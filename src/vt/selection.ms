@@ -75,6 +75,19 @@ function markedFound(
 	return Result.ok(m);
 }
 
+export function cursorPoint(this vt: Vt): Result<Point, VtError> {
+	let x: uint16 = 0;
+	let y: uint16 = 0;
+	const cursorX = GhosttyTerminalData.GHOSTTY_TERMINAL_DATA_CURSOR_X;
+	const cursorY = GhosttyTerminalData.GHOSTTY_TERMINAL_DATA_CURSOR_Y;
+	try checked(terminalGet(vt.terminal, cursorX, x), VtError.ReadFailed);
+	try checked(terminalGet(vt.terminal, cursorY, y), VtError.ReadFailed);
+	let gridRef: GhosttyGridRef;
+	const active = GhosttyPointTag.GHOSTTY_POINT_TAG_ACTIVE;
+	try checked(vtGridRef(vt.terminal, active, x as int32, y as int32, gridRef), VtError.SelectFailed);
+	return screenPoint(vt.terminal, gridRef);
+}
+
 export function selectionSet(this vt: Vt, m: Marked): Result<void, VtError> {
 	let selection: GhosttySelection = {
 		size: sizeof GhosttySelection as size_t,

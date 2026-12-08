@@ -360,10 +360,10 @@ function broadcastLayouts(this s: Server): void {
 	s.keepSoon();
 }
 
-function recordAgent(this s: Server, pane: PaneId, agent: string, session: string, args: string): void {
+function recordAgent(this s: Server, pane: PaneId, agent: string, session: string, args: string): string {
 	if (!s.paneIds().includes(pane)) {
 		s.log(`agent record for pane ${pane as int32} dropped: no such pane`);
-		return;
+		return `pane ${pane as int32} does not exist`;
 	}
 	s.agents = s.agents.filter((r: AgentRecord): boolean => !(r.pane == pane));
 	if (agent != "") {
@@ -375,18 +375,19 @@ function recordAgent(this s: Server, pane: PaneId, agent: string, session: strin
 			if (kept === null) {
 				s.log(`agent record for pane ${pane as int32} skipped: a one-shot ${agent} run`);
 				s.keepSoon();
-				return;
+				return "";
 			}
 			flags = kept;
 		}
 		const refusal = recordRefusal(agent, session, flags);
 		if (refusal != "") {
 			s.log(`agent record for pane ${pane as int32} refused: ${refusal}`);
-			return;
+			return refusal;
 		}
 		s.agents.push({ pane: pane, agent: agent, session: session, args: flags });
 	}
 	s.keepSoon();
+	return "";
 }
 
 function keepSoon(this s: Server): void {
@@ -947,7 +948,8 @@ function received(this s: Server, c: Client, m: Message): void {
 	} else if (m.kind == MessageKind.Looked) {
 		if (s.hostOf().looked(m.pane, m.turns)) { s.broadcastLayouts(); }
 	} else if (m.kind == MessageKind.Agent) {
-		s.recordAgent(m.pane, m.agent, m.session, m.args);
+		const refusal = s.recordAgent(m.pane, m.agent, m.session, m.args);
+		if (refusal != "") { s.sendTo(c, { kind: MessageKind.Refused, reason: refusal }); }
 	} else {
 		s.refuse(c, `${m.kind.toString()} is a message only the server sends`);
 	}

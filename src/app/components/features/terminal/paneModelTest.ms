@@ -85,6 +85,7 @@ function desktopFor(calls: Calls): Desktop {
 				_ => {},
 			}
 		},
+		viewCommand: (named: string): void => { calls.actions += `view ${named} `; },
 		looking: (on: boolean): void => {},
 		stateChanged: (): void => { calls.changes += 1; },
 	};

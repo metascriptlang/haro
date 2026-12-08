@@ -42,7 +42,7 @@ import { appendFile, ensureDir, exists, fileSize, readFile, removeAll, rename, w
 import { dirname } from "std/fs/path";
 import { homeDir } from "std/os";
 import { App } from "./app";
-import { UserViews, reload, reloadSettled } from "./userViews";
+import { UserViews, deliver, reload, reloadSettled } from "./userViews";
 import { Pace, Slot } from "./pace";
 import { Stats, empty, mark, noteWake } from "./stats";
 import { logStatsEverySecond } from "./statsLog";
@@ -397,6 +397,7 @@ async function openWindow(
 		},
 		openConfig: openConfig,
 		reloadConfig: reloadConfig,
+		viewCommand: (view: string, command: string): Result<void, string> => views.deliver(view, command),
 		quit: (): void => {
 			const active = control;
 			if (active !== null) { active.close(); }

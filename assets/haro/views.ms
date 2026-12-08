@@ -16,6 +16,7 @@ export interface ViewProps {
 	haro: HaroSurface;
 	input?: string;
 	popupId?: string;
+	nextCommand: () => Promise<string>;
 }
 
 export type HaroView = (props: ViewProps) => NeonNode;

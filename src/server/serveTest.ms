@@ -25,6 +25,7 @@ import { PeerInfo, TailnetAllow, TailnetError, TailnetFault, TailnetSelf } from 
 import { CloseReason, Connection, connectToTcp, connectToUnix } from "./transport";
 import { ServerLink } from "../client/link";
 import { askAgent, askFocus } from "./control";
+import { AgentRecord } from "./agents";
 import { Direction } from "../workspace/workspace";
 import { PaneContext } from "../workspace/paneContext";
 import { ProgramNeed, ProgramState } from "../vt/programStatus";
@@ -397,9 +398,12 @@ when (!windows) {
 		assert await until((): boolean => opened(a, second)), logged.text;
 		const recorded = await askAgent(socket, second, "claude", "s1", "--model opus");
 		assert recorded.ok;
+		assert s.agents.some((r: AgentRecord): boolean => r.pane == second && r.session == "s1"), "askAgent returned before the server held the record";
 		const refused = await askAgent(socket, FIRST, "claude", "bad;id", "");
-		assert refused.ok;
-		assert await until((): boolean => logged.text.includes("agent record for pane 1 refused")), logged.text;
+		assert !refused.ok && refused.error.includes("did not record the agent"), refused.ok ? "recorded" : refused.error;
+		assert logged.text.includes("agent record for pane 1 refused"), logged.text;
+		const missing = await askAgent(socket, 999 as PaneId, "claude", "s2", "");
+		assert !missing.ok && missing.error.includes("pane 999 does not exist"), missing.ok ? "recorded" : missing.error;
 		await stopped(s, ended);
 		const again = await serving(resuming);
 		const endedAgain = ending(again);

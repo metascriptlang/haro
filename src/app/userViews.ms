@@ -210,6 +210,7 @@ function read(h: HaroSurface, name: string, arg: string): string {
 		"titleBar" => wrapped(h.titleBar()),
 		"sidebarCols" => wrapped(h.sidebarCols()),
 		"sidebarShown" => wrapped(h.sidebarShown()),
+		"sidebarLeft" => wrapped(h.sidebarLeft()),
 		"theme" => wrapped(h.theme()),
 		"frame" => wrapped(h.frame()),
 		"closePrompt" => wrapped(h.closePrompt()),
@@ -406,7 +407,7 @@ export function watch(this v: UserViews, h: HaroSurface): void {
 	createEffect(
 		(): string => {
 			return `${wrapped(h.hosts())}|${wrapped(h.theme())}|${wrapped(h.frame())}|` +
-				`${wrapped(h.titleBar())}|${h.sidebarCols()}|${h.sidebarShown()}|${wrapped(h.closePrompt())}|${wrapped(h.hostDialog())}|` +
+				`${wrapped(h.titleBar())}|${h.sidebarCols()}|${h.sidebarShown()}|${h.sidebarLeft()}|${wrapped(h.closePrompt())}|${wrapped(h.hostDialog())}|` +
 				`${wrapped(h.tabRename())}|${wrapped(h.agentFinder())}|${wrapped(h.resume())}|${wrapped(h.window())}|${wrapped(h.keys())}|${h.metrics.rowHeight()}|${h.metrics.cellWidth()}`;
 		},
 		(now: string, was: string | null): Cleanup | null => {

@@ -274,7 +274,8 @@ export function Sidebar(props: {
 		flexDirection: "column", flexGrow: 0, flexShrink: 0,
 		flexBasis: sidebarPixels(h.sidebarCols(), m.cellWidth()),
 		width: sidebarPixels(h.sidebarCols(), m.cellWidth()), minHeight: 0,
-		overflow: "hidden", paddingLeft: SIDEBAR_PADDING, paddingRight: SIDEBAR_PADDING,
+		overflow: "hidden",
+		paddingLeft: h.sidebarLeft() ? SIDEBAR_PADDING : 0, paddingRight: h.sidebarLeft() ? 0 : SIDEBAR_PADDING,
 		paddingTop: 2, backgroundColor: well(),
 	}}>
 		<Show when={!sidebarRailed(h.sidebarCols(), m.cellWidth())} fallback={rail()}>

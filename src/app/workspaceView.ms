@@ -1823,6 +1823,7 @@ export function surface(this v: WorkspaceView): HaroSurface {
 		}),
 		hosts: v.tabs,
 		sidebarCols: accessor((): int32 => v.chrome().sidebarCols),
+		sidebarLeft: accessor((): boolean => v.chrome().sidebarLeft),
 		sidebarShown: v.sidebarShown,
 		metrics: v.font.metrics,
 		frame: accessor((): FrameView => ({

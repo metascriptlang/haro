@@ -28,6 +28,7 @@ export function mockSurface(): HaroSurface {
 		titleBar: accessor((): TitleStrip => ({ height: 0, leading: 0 })),
 		hosts: accessor((): SidebarHost[] => []),
 		sidebarCols: accessor((): int32 => 20),
+		sidebarLeft: accessor((): boolean => true),
 		sidebarShown: accessor((): boolean => true),
 		metrics: {
 			fontSize: accessor((): number => 14),

@@ -51,6 +51,7 @@ export interface HaroSurface {
 	hosts: Accessor<SidebarHost[]>;
 	sidebarCols: Accessor<int32>;
 	sidebarShown: Accessor<boolean>;
+	sidebarLeft: Accessor<boolean>;
 	metrics: CellMetrics;
 	theme: Accessor<ViewTheme>;
 	frame: Accessor<FrameView>;

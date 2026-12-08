@@ -141,7 +141,7 @@ export function Sidebar(props: {
 						: `${item().text} · ${item().detail}`} />
 			</View>
 			<Show when={item().live}>
-				<View style={{ width: 20, height: 20, alignItems: "center",
+				<View style={{ width: CHROME_SMALL_ICON_SIZE, height: 20, alignItems: "center",
 					justifyContent: "center", flexShrink: 0 }}
 					onPointerDown={(e: NeonEvent): void => {
 						if (e.button == 1) {
@@ -149,7 +149,7 @@ export function Sidebar(props: {
 								host: item().host as HostId, name: null });
 						}
 					}}>
-					<ChromeIcon icon={ICON_PLUS} color={CHROME_MUTED} />
+					<ChromeSmallIcon icon={ICON_PLUS} color={CHROME_MUTED} />
 				</View>
 			</Show>
 			<View style={{ marginLeft: 6 }}>

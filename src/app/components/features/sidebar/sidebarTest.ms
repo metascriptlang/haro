@@ -180,6 +180,21 @@ test "a machine marks its connection with the Agents' status dot, and its Sessio
 	} finally { r.dispose(); }
 }
 
+test "a session's name is set in the Agents' font and size" {
+	const r = rig();
+	try {
+		r.setHosts([withAgent(host(7, "first"))]);
+		flush();
+		const label = (text: string): MockNode[] => styled(r.root, (n: MockNode): boolean =>
+			n.style?.fontSize !== undefined && n.children.length == 0 && mockToString(n).includes(text));
+		const session = label(">Session 1<");
+		const agent = label(">work item<");
+		assert session.length == 1 && agent.length == 1, `${session.length} ${agent.length}`;
+		const look = (n: MockNode): string => `${n.style?.fontFamily ?? ""} ${n.style?.fontSize ?? 0}`;
+		assert look(session[0]) == look(agent[0]), `${look(session[0])} != ${look(agent[0])}`;
+	} finally { r.dispose(); }
+}
+
 test "this computer shows a monitor, a remote machine a server, both smaller than a session's avatar" {
 	const r = rig();
 	try {

@@ -165,7 +165,6 @@ export const INSET: float64 = 8;
 export const ICON_GAP: float64 = 8;
 export const CAPTION_SIZE: float64 = 12;
 export const TEXT_SIZE: float64 = 13;
-export const TITLE_SIZE: float64 = 14;
 
 export function SectionLabel(props: { text: Accessor<string> }): NeonNode {
 	return <View style={{ height: 24, paddingLeft: INSET, flexShrink: 0,

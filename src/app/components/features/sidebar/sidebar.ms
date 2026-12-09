@@ -6,7 +6,7 @@ import { View, ScrollView } from "../../../../../../neon/src/components/primitiv
 import {
 	AgentIcon, AgentStatus, AppCommandKind, CHROME_SMALL_ICON_SIZE,
 	ChromeAvatarLetter, ChromeCaption,
-	ChromeSmallIcon, ChromeTitle,
+	ChromeSmallIcon, ChromeText,
 	CHROME_BORDER, CHROME_BUSY, CHROME_IDLE, CHROME_LIVE, CHROME_SELECTED, CHROME_MUTED,
 	CHROME_STRONG, HaroSurface, HostId, ICON_MONITOR, ICON_PLUS, ICON_SERVER, PaneId, ProgramNeed, ProgramState,
 	SidebarAgent, SidebarHost, SidebarPane, SidebarSession, SidebarTab, SessionId, StatusDot,
@@ -14,7 +14,7 @@ import {
 } from "../../../../surface/surface";
 import {
 	AgentsSection, CAPTION_SIZE, FORGET_MS, INSET, IconColumn, MINUTE_MS, RowKind, RowRole,
-	SectionLabel, SidebarRow, TITLE_SIZE, agentRows, agentRowsOf, agesText, duration, readAges, trackAges,
+	SectionLabel, SidebarRow, TEXT_SIZE, agentRows, agentRowsOf, agesText, duration, readAges, trackAges,
 } from "./agentsSection";
 export { RowKind, RowRole, SidebarRow, duration } from "./agentsSection";
 
@@ -191,7 +191,7 @@ export function Sidebar(props: {
 		}} onPointerDown={(e: NeonEvent): void => { pressed(item(), e); }}>
 			<IconColumn>{avatar(item)}</IconColumn>
 			<View style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
-				<ChromeTitle size={TITLE_SIZE} text={item().text}
+				<ChromeText size={TEXT_SIZE} text={item().text}
 					color={item().role == RowRole.Dim ? CHROME_MUTED : CHROME_STRONG} />
 			</View>
 			<Show when={item().detail != ""}>

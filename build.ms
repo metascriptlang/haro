@@ -144,6 +144,7 @@ function serverBundle(): Bundled {
 		],
 		written: [],
 		identity: signIdentity,
+		views: null,
 	});
 }
 
@@ -183,11 +184,10 @@ function serversOfThisVersion(bundled: LazyPath): Placed[] {
 	return found;
 }
 
-function viewSources(): Placed[] {
-	return [...glob("src/**/*.ms"), ...glob("src/**/*.h")]
-		.filter((f: LazyPath): boolean => !f.sub.includes("/out/") && !f.sub.endsWith("Test.ms"))
-		.map((f: LazyPath): Placed => ({ from: f, to: `haro/${f.sub}` }));
-}
+// What views.ms can reach, as the built window reads it to build a views.ms importing every haro module.
+const viewFiles = runArtifact(window, ["--view-files"], { description: "the files views.ms reads" });
+const viewRule = viewFiles.addDepFileOutputArg("views.d");
+const sibling = (name: string): string => path(`../${name}`).resolved();
 
 function appBundle(bundledServer: LazyPath): Bundled {
 	return macBundle({
@@ -200,17 +200,18 @@ function appBundle(bundledServer: LazyPath): Bundled {
 		icon: path("assets/icon.icns"),
 		resources: [
 			{ from: path("assets"), to: "assets" },
-			{ from: path("assets/haro"), to: "haro/assets/haro" },
-			...viewSources(),
-			{ from: path("../neon/src"), to: "neon/src" },
-			{ from: path("../void/src"), to: "void/src" },
-			{ from: path("../yoga/src"), to: "yoga/src" },
-			{ from: path("../ion/src"), to: "ion/src" },
 			{ from: std, to: "metascript/std" },
 			...serversOfThisVersion(bundledServer),
 		],
 		written: [{ to: "assets/haro/build.ms", text: 'const config = { deps: { "neon": "file:../../neon" } };\nexport default config;\n' }],
 		identity: signIdentity,
+		views: {
+			files: viewRule,
+			roots: [
+				{ dir: path(".").resolved(), to: "haro" },
+				...["neon", "void", "yoga", "ion", "pulse"].map((name: string) => ({ dir: sibling(name), to: name })),
+			],
+		},
 	});
 }
 

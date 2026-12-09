@@ -1,4 +1,5 @@
-import { chmod, copyFile, ensureDir, exists, realpath, removeAll, writeFile } from "std/fs";
+import { chmod, copyFile, ensureDir, exists, readFile, realpath, removeAll, writeFile } from "std/fs";
+import { tmpDir } from "std/os";
 import { basename, dirname } from "std/fs/path";
 import { argv, exit } from "std/process";
 import { lines, ran } from "./build/process";
@@ -20,6 +21,10 @@ interface Bundle {
 	icon: string;
 	resources: Placed[];
 	written: Placed[];
+	viewFiles: string;
+	roots: Placed[];
+	checkViews: boolean;
+	depfile: string;
 }
 
 function imageId(image: string): string {
@@ -104,6 +109,70 @@ function codesigned(identity: string, path: string): void {
 	ran("/usr/bin/codesign", ["--force", "--sign", identity, "--timestamp=none", path]);
 }
 
+// The paths of a make rule's prerequisites, as `haro --view-files` writes them.
+function prerequisites(rule: string): string[] {
+	const colon = rule.indexOf(": ");
+	if (colon < 0) { throw new Error(`a make rule has no ": ": ${rule.slice(0, 80)}`); }
+	const found: string[] = [];
+	let word = "";
+	const body = rule.slice(colon + 2).replaceAll("\\\n", " ");
+	for (let i = 0; i < body.length; i++) {
+		const c = body[i];
+		if (c == "\\" && i + 1 < body.length && body[i + 1] == " ") {
+			word += " ";
+			i++;
+		} else if (c == " " || c == "\n" || c == "\t") {
+			if (word != "") { found.push(word); }
+			word = "";
+		} else {
+			word += c;
+		}
+	}
+	if (word != "") { found.push(word); }
+	return found;
+}
+
+function under(path: string, root: string): boolean {
+	return path == root || path.startsWith(`${root}/`);
+}
+
+// Each file views.ms reads, placed under the bundle name of the root it lies in; a file in no named root is
+// an error, because the bundle would ship without it.
+function viewResources(b: Bundle): Placed[] {
+	const read = readFile(b.viewFiles);
+	if (!read.ok) { throw new Error(`cannot read ${b.viewFiles}`); }
+	const roots = b.roots.filter((r: Placed): boolean => exists(r.from))
+		.map((r: Placed): Placed => ({ from: realpath(r.from), to: r.to }));
+	const placed: Placed[] = [];
+	const lost: string[] = [];
+	for (const file of prerequisites(read.value)) {
+		const real = realpath(file);
+		const root = roots.find((r: Placed): boolean => under(real, r.from)) ?? null;
+		if (root === null) {
+			lost.push(real);
+			continue;
+		}
+		placed.push({ from: real, to: `${root.to}${real.slice(root.from.length)}` });
+	}
+	if (lost.length > 0) { throw new Error(`views.ms reads files outside every bundled root: ${lost.slice(0, 5).join(", ")}`); }
+	return placed;
+}
+
+// The bundled app builds its views from its own Resources only: run it as the build did and refuse a read
+// outside the bundle.
+function viewsSelfContained(b: Bundle, main: string, resources: string): void {
+	const rule = `${tmpDir()}/haro-bundle-views-${basename(b.app)}.d`;
+	ran(main, ["--view-files", rule]);
+	const read = readFile(rule);
+	const _gone = removeAll(rule);
+	if (!read.ok) { throw new Error(`${main} --view-files wrote no ${rule}`); }
+	const inside = realpath(resources);
+	const outside = prerequisites(read.value).map((f: string): string => realpath(f))
+		.filter((f: string): boolean => !under(f, inside));
+	if (outside.length > 0) { throw new Error(`the bundled app's views read outside it: ${outside.slice(0, 5).join(", ")}`); }
+	console.log(`views read ${prerequisites(read.value).length} files, all inside ${b.app}`);
+}
+
 function made(b: Bundle): void {
 	const contents = `${b.app}/Contents`;
 	const main = `${contents}/MacOS/${b.executableName}`;
@@ -120,7 +189,10 @@ function made(b: Bundle): void {
 	}
 	if (!ensureDir(resources).ok) { throw new Error(`cannot create ${resources}`); }
 	if (b.icon != "" && !copyFile(b.icon, `${resources}/AppIcon.icns`).ok) { throw new Error(`cannot copy ${b.icon}`); }
-	for (const placed of b.resources) {
+	const views = b.viewFiles != "" ? viewResources(b) : [];
+	const copied = views.map((p: Placed): string => p.from.replaceAll(" ", "\\ ")).join(" \\\n  ");
+	if (b.depfile != "" && !writeFile(b.depfile, `bundle: ${copied}\n`).ok) { throw new Error(`cannot write ${b.depfile}`); }
+	for (const placed of [...b.resources, ...views]) {
 		if (!ensureDir(dirname(`${resources}/${placed.to}`)).ok) { throw new Error(`cannot create ${resources}/${placed.to}`); }
 		ran("/usr/bin/ditto", [placed.from, `${resources}/${placed.to}`]);
 	}
@@ -131,15 +203,16 @@ function made(b: Bundle): void {
 	for (const dylib of dylibs) { codesigned(b.identity, dylib); }
 	codesigned(b.identity, b.app);
 	ran("/usr/bin/codesign", ["--verify", "--deep", "--strict", b.app]);
+	if (b.checkViews) { viewsSelfContained(b, main, resources); }
 }
 
 const USAGE = "macBundle <app> --name N --id ID --version V --exe E --identity I [--sdl3 DIR] --binary F [--icon F] " +
-	"[--resource FROM TO]... [--written TO TEXT]...";
+	"[--resource FROM TO]... [--written TO TEXT]... [--view-files RULE (--root DIR TO)... --check-views] [--depfile RULE]";
 
 function parsed(args: string[]): Bundle {
 	const b: Bundle = {
 		app: args[0], name: "", bundleId: "", version: "", executableName: "", identity: "", sdl3Prefix: "",
-		binary: "", icon: "", resources: [], written: [],
+		binary: "", icon: "", resources: [], written: [], viewFiles: "", roots: [], checkViews: false, depfile: "",
 	};
 	let i = 1;
 	const next = (flag: string): string => {
@@ -160,6 +233,10 @@ function parsed(args: string[]): Bundle {
 		else if (flag == "--icon") { b.icon = next(flag); }
 		else if (flag == "--resource") { b.resources.push({ from: next(flag), to: next(flag) }); }
 		else if (flag == "--written") { b.written.push({ to: next(flag), from: next(flag) }); }
+		else if (flag == "--view-files") { b.viewFiles = next(flag); }
+		else if (flag == "--root") { b.roots.push({ from: next(flag), to: next(flag) }); }
+		else if (flag == "--check-views") { b.checkViews = true; }
+		else if (flag == "--depfile") { b.depfile = next(flag); }
 		else { throw new Error(`unknown argument ${flag}: ${USAGE}`); }
 	}
 	const required = (flag: string, value: string): void => {

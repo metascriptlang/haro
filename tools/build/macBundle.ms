@@ -1,6 +1,6 @@
 import {
-	BuildNode, LazyPath, Optimize, addArgs, addFileArg, addPrefixedOutputDirectoryArg, executable, option, path, resolved,
-	runArtifact, systemCommand,
+	BuildNode, LazyPath, Optimize, addArgs, addDepFileOutputArg, addFileArg, addPrefixedOutputDirectoryArg, executable, option,
+	path, resolved, runArtifact, systemCommand,
 } from "std/build";
 
 const sdl3Prefix = option("sdl3Prefix", "the SDL3_PREFIX used to link SDL3 outside Homebrew (macOS bundle)");
@@ -17,6 +17,12 @@ export interface Written {
 	text: string;
 }
 
+// The files `haro --view-files` reports, each placed under the bundle folder of the root it lies in.
+export interface BundleViews {
+	files: LazyPath;
+	roots: { dir: string; to: string }[];
+}
+
 export interface MacBundle {
 	name: string;
 	bundleId: string;
@@ -28,6 +34,7 @@ export interface MacBundle {
 	resources: Placed[];
 	written: Written[];
 	identity: string;
+	views: BundleViews | null;
 }
 
 export interface Bundled {
@@ -62,5 +69,13 @@ export function macBundle(b: MacBundle): Bundled {
 		made.addArgs([placed.to]);
 	}
 	for (const file of b.written) { made.addArgs(["--written", file.to, file.text]); }
+	const views = b.views;
+	if (views !== null) {
+		made.addArgs(["--view-files"]);
+		made.addFileArg(views.files);
+		for (const root of views.roots) { made.addArgs(["--root", root.dir, root.to]); }
+		made.addArgs(["--check-views", "--depfile"]);
+		made.addDepFileOutputArg("bundle.d");
+	}
 	return { app, installed: installedBundle(app, `${root}/out/${b.installSubdir}`, `install ${b.name}.app`) };
 }

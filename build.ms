@@ -1,13 +1,13 @@
 import {
-	BuildNode, LazyPath, Optimize, add, addArtifactArg, addCopyFile, addCopyFileToSource, addFileInput, addOutputFileArg, describe,
+	BuildNode, LazyPath, Optimize, add, addArgs, addArtifactArg, addCopyFile, addCopyFileToSource, addFileArg, addFileInput, addOutputFileArg, describe,
 	executable, fail, getEmittedBin, glob, installDirectory, installFile, mscExe, option, path, runArtifact, setEnvironmentVariable,
-	standardOptimizeOption, step, test, updateSourceFiles, writeFiles,
+	standardOptimizeOption, step, systemCommand, test, updateSourceFiles, writeFiles,
 } from "std/build";
-import { readDir } from "std/fs";
+import { exists, readDir } from "std/fs";
 import { dirname } from "std/fs/path";
 import { headCommit, text } from "./tools/build/git";
 import { hostOs, hostPlatform } from "./tools/build/host";
-import { Placed, macBundle } from "./tools/build/macBundle";
+import { Bundled, Placed, macBundle } from "./tools/build/macBundle";
 import { ran } from "./tools/build/process";
 import { testSuite } from "./tools/build/testSuite";
 import { zigLibrary } from "./tools/build/zigLibrary";
@@ -20,6 +20,7 @@ const objdump = option("objdump", "the llvm-objdump that checks the wasm libghos
 const chosenTests = option("tests", "only these test files, one -Dtests= each (the gate runs every one by default)", [] as string[]);
 const lucideFont = option("lucideFont", "lucide.ttf of lucide-static 1.76.0, for iconFont");
 const lobehubIcons = option("lobehubIcons", "the icons directory of @lobehub/icons-static-svg 1.104.0, for iconFont");
+const previewDir = option("previewDir", "the folder preview copies Haro-<commit>.app into (macOS)");
 
 const macos = hostOs == "macos";
 const defines = [`haroBuild=${version}`];
@@ -124,10 +125,32 @@ function iconFontNode(): BuildNode {
 
 export const iconFont = iconFontNode();
 
-const versionFile = installFile(writeFiles().add("version", `${version}\n`), `${serverDir}/version`);
+const versionText = writeFiles().add("version", `${version}\n`);
+const versionFile = installFile(versionText, `${serverDir}/version`);
+
+function serverBundle(): Bundled {
+	return macBundle({
+		name: "Haro Server",
+		bundleId: "dev.haro.server",
+		version,
+		executableName: "haro-server",
+		binary: getEmittedBin(server),
+		installSubdir: `${serverDir}/Haro Server.app`,
+		icon: null,
+		resources: [
+			{ from: path("assets/shell"), to: "assets/shell" },
+			{ from: path("assets/haro"), to: "assets/haro" },
+			{ from: std, to: "metascript/std" },
+		],
+		written: [],
+		identity: signIdentity,
+	});
+}
+
+const macServer = macos ? serverBundle() : null;
 
 function serverInstallNode(): BuildNode {
-	if (!macos) {
+	if (macServer === null) {
 		return step({
 			description: "haro-server",
 			inputs: [
@@ -139,42 +162,23 @@ function serverInstallNode(): BuildNode {
 			],
 		});
 	}
-	return macBundle({
-		name: "Haro Server",
-		bundleId: "dev.haro.server",
-		version,
-		executableName: "haro-server",
-		binary: path("out/server"),
-		app: path(`out/${serverDir}/Haro Server.app`),
-		icon: null,
-		resources: (): Placed[] => [
-			{ from: path("assets/shell").resolved(), to: "assets/shell" },
-			{ from: path("assets/haro").resolved(), to: "assets/haro" },
-			{ from: std.resolved(), to: "metascript/std" },
-		],
-		written: [],
-		identity: signIdentity,
-		after: [server, versionFile],
-	});
+	return step({ description: "Haro Server.app", inputs: [macServer.installed, versionFile] });
 }
 
 export const serverInstall = serverInstallNode();
 
-const MAC_SERVER_ENTRIES = ["Haro Server.app", "version"];
-
-function serversOfThisVersion(): Placed[] {
+// The servers this app carries: the one this graph bundles, and each other platform's server of the same
+// version that a build on that platform left in out/haro-server.
+function serversOfThisVersion(bundled: LazyPath): Placed[] {
+	const found: Placed[] = [
+		{ from: bundled, to: `servers/${hostPlatform}/Haro Server.app` },
+		{ from: versionText, to: `servers/${hostPlatform}/version` },
+	];
 	const built = path("out/haro-server").resolved();
-	const found: Placed[] = [];
-	for (const entry of readDir(built)) {
+	for (const entry of exists(built) ? readDir(built) : []) {
 		const name = entry.endsWith("/") ? entry.slice(0, entry.length - 1) : entry;
-		if (text(`${built}/${name}/version`) != version) { continue; }
-		if (!name.startsWith("macos-")) {
-			found.push({ from: `${built}/${name}`, to: `servers/${name}` });
-			continue;
-		}
-		for (const made of MAC_SERVER_ENTRIES) {
-			found.push({ from: `${built}/${name}/${made}`, to: `servers/${name}/${made}` });
-		}
+		if (name == hostPlatform || name.startsWith("macos-") || text(`${built}/${name}/version`) != version) { continue; }
+		found.push({ from: path(`out/haro-server/${name}`), to: `servers/${name}` });
 	}
 	return found;
 }
@@ -182,35 +186,52 @@ function serversOfThisVersion(): Placed[] {
 function viewSources(): Placed[] {
 	return [...glob("src/**/*.ms"), ...glob("src/**/*.h")]
 		.filter((f: LazyPath): boolean => !f.sub.includes("/out/") && !f.sub.endsWith("Test.ms"))
-		.map((f: LazyPath): Placed => ({ from: f.resolved(), to: `haro/${f.sub}` }));
+		.map((f: LazyPath): Placed => ({ from: f, to: `haro/${f.sub}` }));
 }
 
-function appNode(): BuildNode {
-	if (!macos) { return step({ description: "haro (no app bundle outside macOS yet)", inputs: [serverInstall] }); }
+function appBundle(bundledServer: LazyPath): Bundled {
 	return macBundle({
 		name: "Haro",
 		bundleId: "dev.haro.terminal",
 		version,
 		executableName: "haro",
-		binary: path("out/window"),
-		app: path("out/app/Haro.app"),
+		binary: getEmittedBin(window),
+		installSubdir: "app/Haro.app",
 		icon: path("assets/icon.icns"),
-		resources: (): Placed[] => [
-			{ from: path("assets").resolved(), to: "assets" },
-			{ from: path("assets/haro").resolved(), to: "haro/assets/haro" },
+		resources: [
+			{ from: path("assets"), to: "assets" },
+			{ from: path("assets/haro"), to: "haro/assets/haro" },
 			...viewSources(),
-			{ from: path("../neon/src").resolved(), to: "neon/src" },
-			{ from: path("../void/src").resolved(), to: "void/src" },
-			{ from: path("../yoga/src").resolved(), to: "yoga/src" },
-			{ from: path("../ion/src").resolved(), to: "ion/src" },
-			{ from: std.resolved(), to: "metascript/std" },
-			...serversOfThisVersion(),
+			{ from: path("../neon/src"), to: "neon/src" },
+			{ from: path("../void/src"), to: "void/src" },
+			{ from: path("../yoga/src"), to: "yoga/src" },
+			{ from: path("../ion/src"), to: "ion/src" },
+			{ from: std, to: "metascript/std" },
+			...serversOfThisVersion(bundledServer),
 		],
-		written: [{ from: 'const config = { deps: { "neon": "file:../../neon" } };\nexport default config;\n', to: "assets/haro/build.ms" }],
+		written: [{ to: "assets/haro/build.ms", text: 'const config = { deps: { "neon": "file:../../neon" } };\nexport default config;\n' }],
 		identity: signIdentity,
-		after: [window, serverInstall],
 	});
 }
 
-export const app = appNode();
+const macApp = macServer !== null ? appBundle(macServer.app) : null;
+
+export const app = macApp === null
+	? step({ description: "haro (no app bundle outside macOS yet)", inputs: [serverInstall] })
+	: macApp.installed;
 export default app;
+
+function previewNode(): BuildNode {
+	if (macApp === null) { return fail("preview builds a macOS app bundle, so it runs on a Mac"); }
+	if (previewDir === null) { return fail("preview needs -DpreviewDir=<folder>, for example -DpreviewDir=$HOME/Desktop"); }
+	const dest = `${path(previewDir).resolved()}/Haro-${version.slice(0, 7)}.app`;
+	const delivered = systemCommand(["/bin/sh", "-c",
+		'if [ -e "$2" ]; then echo "$2 exists; remove it or commit, so each preview names the commit it shows" >&2; exit 1; fi; ' +
+		'/usr/bin/ditto "$1" "$2" && /usr/bin/codesign --verify --deep --strict "$2" && echo "preview: $2"', "_"],
+		{ description: `preview ${dest}` });
+	delivered.addFileArg(macApp.app);
+	delivered.addArgs([dest]);
+	return delivered;
+}
+
+export const preview = previewNode();

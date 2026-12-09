@@ -28,11 +28,11 @@ const serverDir = `haro-server/${hostPlatform}`;
 
 export const vt = zigLibrary({
 	description: "libghostty-vt",
-	source: path("vendor/ghostty"),
+	source: "vendor/ghostty",
+	sources: glob("vendor/ghostty/**"),
 	patches: [path("patches/ghostty-win32-input-mode.patch")],
-	work: path("out/ghostty-src"),
-	out: path("out/ghostty"),
-	cache: path("out/zig-cache"),
+	installSubdir: "ghostty",
+	cache: "out/zig-cache",
 	library: hostOs == "windows" ? "ghostty-vt-static.lib" : "libghostty-vt.a",
 	copied: "ghostty-vt",
 	zigArgs: [
@@ -44,11 +44,11 @@ export const vt = zigLibrary({
 
 export const vtWasm = zigLibrary({
 	description: "libghostty-vt for the web build",
-	source: path("vendor/ghostty"),
+	source: "vendor/ghostty",
+	sources: glob("vendor/ghostty/**"),
 	patches: [path("patches/ghostty-wasm-embedder.patch"), path("patches/ghostty-win32-input-mode.patch")],
-	work: path("out/ghostty-wasm-src"),
-	out: path("out/wasm"),
-	cache: path("out/zig-cache-wasm"),
+	installSubdir: "wasm",
+	cache: "out/zig-cache-wasm",
 	library: "libghostty-vt.a",
 	copied: "libghostty-vt.a",
 	zigArgs: ["-Dtarget=wasm32-freestanding", "-Demit-lib-vt", "-Doptimize=ReleaseFast"],

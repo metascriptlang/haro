@@ -1,58 +1,47 @@
-import { BuildNode, LazyPath, mscExe, step } from "std/build";
-import { ensureDir, exists, readDir, removeAll, writeFile } from "std/fs";
+import { BuildNode, LazyPath, addFileArg, addPrefixedOutputDirectoryArg, installDirectory, mscExe, path, pathFrom, resolved, step, systemCommand } from "std/build";
 import { dirname } from "std/fs/path";
-import { hash } from "std/hash";
-import { text } from "./git";
-import { ran, runs } from "./process";
+
+const root = path("../..").resolved();
 
 export interface ZigLibrary {
 	description: string;
-	source: LazyPath;
+	source: string;
+	sources: LazyPath[];
 	patches: LazyPath[];
-	work: LazyPath;
-	out: LazyPath;
-	cache: LazyPath;
+	installSubdir: string;
+	cache: string;
 	library: string;
 	copied: string;
 	zigArgs: string[];
 	checked?: ((library: string) => void) | null;
 }
 
-function zigProgram(): string {
-	if (runs("zig")) { return "zig"; }
-	const bundled = `${dirname(dirname(mscExe()))}/zig/zig`;
-	if (exists(bundled)) { return bundled; }
-	throw new Error(`no zig on PATH or at ${bundled}`);
-}
-
-function built(z: ZigLibrary): void {
-	const source = z.source.resolved();
-	const work = z.work.resolved();
-	const out = z.out.resolved();
-	if (!exists(`${source}/.git`)) { throw new Error(`${source} is not a git checkout (an uninitialised submodule is an empty directory): run git submodule update --init vendor/ghostty`); }
-	const rev = ran("git", ["-C", source, "rev-parse", "HEAD"]).trim();
-	const zig = zigProgram();
-	const patched = z.patches.map((p: LazyPath): string => `${hash(text(p.resolved()))}`).join(",");
-	const stamp = `${rev}\n${patched}\n${ran(zig, ["version"]).trim()}\n${z.zigArgs.join(" ")}`.trim();
-	if (exists(`${out}/${z.library}`) && text(`${out}/.built`) == stamp) { return; }
-	const _work = removeAll(work);
-	const _out = removeAll(out);
-	if (!ensureDir(work).ok || !ensureDir(out).ok) { throw new Error(`cannot create ${work} and ${out}`); }
-	const archive = `${work}.tar`;
-	ran("git", ["-C", source, "archive", "-o", archive, "HEAD"]);
-	ran("tar", ["-x", "-f", archive, "-C", work]);
-	const _archive = removeAll(archive);
-	for (const patch of z.patches) { ran("patch", ["-p1", "-i", patch.resolved()], work); }
-	ran(zig, ["build", ...z.zigArgs, `-Dversion-string=0.0.0-dev+${rev.slice(0, 7)}`, "--cache-dir", z.cache.resolved()], work);
-	for (const entry of readDir(`${work}/zig-out/lib`)) {
-		const name = entry.endsWith("/") ? entry.slice(0, entry.length - 1) : entry;
-		if (name.includes(z.copied)) { ran("cp", ["-R", `${work}/zig-out/lib/${name}`, `${out}/${name}`]); }
-	}
-	const checked = z.checked ?? null;
-	if (checked !== null) { checked(`${out}/${z.library}`); }
-	if (!writeFile(`${out}/.built`, stamp).ok) { throw new Error(`cannot write ${out}/.built`); }
-}
+const BUILT = `set -euo pipefail
+zig=; for z in "$1" "$HOME/.metascript/zig/zig" "$(command -v zig || true)"; do [ -n "$zig" ] || { [ -n "$z" ] && [ -x "$z" ] && zig=$z; }; done; [ -n "$zig" ] || { echo "no zig on PATH, at $HOME/.metascript/zig/zig or at $1" >&2; exit 1; }; source=$2; cache=$PWD/$3; copied=$4; out=$5; shift 5
+patches=(); while [ "$1" != "--" ]; do patches+=("$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"); shift; done; shift
+[ -n "$(ls -A "$source" 2>/dev/null)" ] || { echo "$source holds no files (an uninitialised submodule): run git submodule update --init $source" >&2; exit 1; }
+work=$PWD/out/.zig-work.$$; rm -rf "$work"; mkdir -p "$work/src" "$out"; trap 'rm -rf "$work"' EXIT
+tar -C "$source" --exclude=.git -cf - . | tar -C "$work/src" -xf -
+for p in "\${patches[@]}"; do patch -s -d "$work/src" -p1 -i "$p"; done
+(cd "$work/src" && find . -type f | LC_ALL=C sort) > "$work/files"
+digest=$(sed "s|^\\.|$work/src|" "$work/files" | git hash-object --no-filters --stdin-paths | paste -d" " - "$work/files" | git hash-object --stdin)
+(cd "$work/src" && "$zig" build "$@" "-Dversion-string=0.0.0-dev+\${digest:0:7}" --cache-dir "$cache" --prefix "$work/prefix")
+for f in "$work"/prefix/lib/*; do case "$(basename "$f")" in *"$copied"*) cp -R "$f" "$out/" ;; esac; done`;
 
 export function zigLibrary(z: ZigLibrary): BuildNode {
-	return step({ description: z.description, inputs: [], make: (): void => { built(z); } });
+	const built = systemCommand(["bash", "-c", BUILT, z.description, `${dirname(dirname(mscExe()))}/zig/zig`, z.source, z.cache, z.copied], {
+		inputs: [...z.sources, ...z.patches],
+		description: z.description,
+	});
+	const out = built.addPrefixedOutputDirectoryArg("", "lib");
+	for (const patch of z.patches) { built.addFileArg(patch); }
+	built.addArgs(["--", ...z.zigArgs]);
+	const installed = installDirectory({ source: out, installSubdir: z.installSubdir });
+	const checked = z.checked ?? null;
+	if (checked === null) { return installed; }
+	return step({
+		description: `${z.description}: checked`,
+		inputs: [installed],
+		make: (): void => { checked(pathFrom(root, `out/${z.installSubdir}/${z.library}`).resolved()); },
+	});
 }

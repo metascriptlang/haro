@@ -203,7 +203,7 @@ export function TabBar(props: {
 			height: TAB_HEIGHT, maxWidth: 200, marginRight: 2,
 			paddingTop: TAB_PADDING, paddingBottom: TAB_PADDING,
 			paddingLeft: 12, paddingRight: item().active ? 6 : 14,
-			borderRadius: TAB_RADIUS, borderWidth: 1, borderColor: CHROME_HAIRLINE,
+			borderRadius: TAB_RADIUS, borderWidth: 1, borderColor: item().active ? CHROME_HAIRLINE : "transparent",
 			backgroundColor: item().active ? CHROME_SELECTED : h.theme().background,
 		}}
 			onPointerDown={(e: NeonEvent): void => {

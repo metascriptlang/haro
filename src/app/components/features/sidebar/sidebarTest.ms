@@ -185,8 +185,9 @@ test "a session's name is set in the Agents' font and size" {
 	try {
 		r.setHosts([withAgent(host(7, "first"))]);
 		flush();
+		const sized = (n: MockNode): boolean => n.style?.fontSize !== undefined;
 		const label = (text: string): MockNode[] => styled(r.root, (n: MockNode): boolean =>
-			n.style?.fontSize !== undefined && n.children.length == 0 && mockToString(n).includes(text));
+			sized(n) && styled(n, sized).length == 1 && mockToString(n).includes(text));
 		const session = label(">Session 1<");
 		const agent = label(">work item<");
 		assert session.length == 1 && agent.length == 1, `${session.length} ${agent.length}`;

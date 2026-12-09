@@ -117,8 +117,14 @@ function networkEnv(): Record<string, string> {
 }
 
 function failure(step: string, out: GitOutput): string {
-	const said = out.error != "" ? out.error : `exit ${out.code}`;
+	const said = out.error != "" ? out.error : out.text.trim() != "" ? out.text.trim() : `exit ${out.code}`;
 	return `git ${step}: ${said}`;
+}
+
+async function mergeFailure(root: string, upstream: string, merged: GitOutput): Promise<string> {
+	const conflicted = await gitValue(root, ["diff", "--name-only", "--diff-filter=U"]);
+	if (conflicted.code != 0 || conflicted.text == "") { return failure("merge", merged); }
+	return `conflict with ${upstream} in ${conflicted.text.split("\n").join(", ")}: resolve and commit, or git merge --abort`;
 }
 
 export async function syncCheckout(root: string, branch: string): Promise<string> {
@@ -138,7 +144,7 @@ export async function syncCheckout(root: string, branch: string): Promise<string
 			? ["merge", "--ff-only", "--quiet", before.upstream]
 			: ["merge", "--no-edit", "--quiet", before.upstream];
 		const merged = await gitRun(root, args, env, GIT_NETWORK_TIMEOUT_MS);
-		if (merged.code != 0) { return failure("merge", merged); }
+		if (merged.code != 0) { return await mergeFailure(root, before.upstream, merged); }
 	}
 	const after = await trackingOf(root, branch);
 	if (after.ahead > 0) {

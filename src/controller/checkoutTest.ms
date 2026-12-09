@@ -1,4 +1,4 @@
-import { ensureDir, exists, isDir, removeAll } from "std/fs";
+import { ensureDir, exists, isDir, removeAll, writeFile } from "std/fs";
 import { join } from "std/fs/path";
 import { tmpDir } from "std/os";
 import { spawn } from "std/process";
@@ -101,6 +101,38 @@ test "a checkout counts its commits against its upstream, and a sync takes the u
 		assert loose.upstream == "" && loose.branch == "loose";
 		const refused = await syncCheckout(mine, "loose");
 		assert refused == "branch loose tracks no upstream", refused;
+	} finally {
+		assert removeAll(base).ok;
+	}
+}
+
+function edited(dir: string, file: string, text: string): void {
+	if (!writeFile(join(dir, file), text).ok) { throw new Error(`write ${file}`); }
+	git(["-C", dir, "add", file]);
+	git(["-C", dir, "-c", "user.name=Haro test", "-c", "user.email=haro-test@example.invalid",
+		"commit", "--quiet", "-m", text]);
+}
+
+test "a sync whose merge conflicts names the conflicted files, pushes nothing and leaves the merge to finish" {
+	const base = join(tmpDir(), `haro-conflict-${Date.now()}`);
+	assert ensureDir(base).ok;
+	try {
+		const remote = join(base, "remote.git");
+		const mine = join(base, "mine");
+		const theirs = join(base, "theirs");
+		git(["init", "--quiet", "--bare", "--initial-branch=main", remote]);
+		git(["clone", "--quiet", remote, theirs]);
+		edited(theirs, "notes.txt", "first\n");
+		git(["-C", theirs, "push", "--quiet", "origin", "HEAD:main"]);
+		git(["clone", "--quiet", remote, mine]);
+		edited(theirs, "notes.txt", "theirs\n");
+		git(["-C", theirs, "push", "--quiet", "origin", "HEAD:main"]);
+		edited(mine, "notes.txt", "mine\n");
+		const failed = await syncCheckout(mine, "main");
+		assert failed.includes("conflict") && failed.includes("notes.txt"), failed;
+		assert exists(join(join(mine, ".git"), "MERGE_HEAD")), "the merge is left for the person to finish";
+		const after = await checkoutOf(mine);
+		assert after.ahead == 1 && after.behind == 1, `${after.ahead} ${after.behind}`;
 	} finally {
 		assert removeAll(base).ok;
 	}

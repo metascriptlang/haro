@@ -28,6 +28,9 @@ import {
 	saveGuest,
 } from "../../../neon/src/platform/raiser/native";
 import { ProjectOverlay, applyProjectConfig } from "msc/compiler/options";
+import { System, machineSystem } from "msc/utils/system";
+import { IoError } from "std/io/errors";
+import { Buffer } from "std/core/buffer";
 import {
 	RaiserValue, boxInt, boxString, boxVoid, hostPromise, hostPromiseValue, hostString, implementRoutine,
 	rejectHostPromise, resolveHostPromise, unboxInt, unboxString,
@@ -188,9 +191,9 @@ export class UserViews {
 // Refresh comes from a host overlay, so the person's build.ms stays as they keep it. Neon's openGuest takes
 // no overlay yet (.inbox/neon/2026-11-24-haro-guest-views-need-live-props-and-callback-props.md), so the
 // overlay is applied to the interpreter openGuest made, as openGuest applies the project's own config.
-function opened(s: ViewSources): Result<GuestProgram, string> {
+function opened(s: ViewSources, system: System | null = null): Result<GuestProgram, string> {
 	const project = dirname(s.file);
-	const p = try openGuest({ projectRoot: project, runtimeRoot: s.metascript });
+	const p = try openGuest({ projectRoot: project, runtimeRoot: s.metascript, system });
 	const overlay: ProjectOverlay = {
 		defines: { keys: ["refresh"], values: ["true"] },
 		modulePasses: [{ from: `${s.neon}/src/converters`, modulePass: "refreshPass" }],
@@ -445,6 +448,35 @@ export function close(this v: UserViews): void {
 // Builds views.ms beside the config and swaps it into the running guest in place, so a mounted view keeps
 // its signals; an edit the in-place swap refuses (a changed class layout) reloads fresh. A build that fails
 // leaves the last good views running and returns why.
+// Every file a build of views.ms reads, through the same guest a reload opens, so a bundle can carry exactly
+// what its views need.
+export function viewFiles(s: ViewSources): Result<string[], string> {
+	const machine = machineSystem();
+	const read: string[] = [];
+	const recorded = (path: string, ok: boolean): void => {
+		if (ok && !read.includes(path)) { read.push(path); }
+	};
+	const recording: System = {
+		...machine,
+		readFile: (path: string): Result<string, IoError> => {
+			const got = machine.readFile(path);
+			recorded(path, got.ok);
+			return got;
+		},
+		readFileBytes: (path: string): Result<Buffer, IoError> => {
+			const got = machine.readFileBytes(path);
+			recorded(path, got.ok);
+			return got;
+		},
+	};
+	try packagesBeside(s.file, s.api);
+	try writeChanged(entryOf(s), try guestEntry(s));
+	serve(new UserViews(s));
+	const saved = saveGuest(try opened(s, recording), entryOf(s));
+	if (!saved.ok) { return Result.err(described(saved.error)); }
+	return Result.ok(read);
+}
+
 export function reload(this v: UserViews): Result<string[], string> {
 	const s = v.sources;
 	if (!exists(s.file)) {

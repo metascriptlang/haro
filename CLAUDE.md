@@ -27,10 +27,25 @@ of that feature in `.ms`:
 
 ## Landing and the full suite
 
-Land a slice after the tests of the files it changed pass, with `wt.sh land <name> --no-gate`,
-because those tests observed each changed contract and Haro has no land gate. Run
-`msc build gate`, the full suite, before the land only when those tests cannot observe what the
-change reaches: a module most tests import, a libghostty-vt update or a toolchain sync.
+Choose the check by what the change reaches, then land with `wt.sh land <name> --no-gate`,
+because Haro has no land gate:
+
+- A change to how the window looks (sizes, spacing, colours, icons, chrome layout) lands after
+  the app builds, and the person judges it in a preview build, because a test that pins a pixel
+  value fails exactly when the look changes on purpose and never says whether it looks right.
+  When such a change breaks a test that pins a literal, replace the literal with the relation it
+  stood for (centred, smaller than, does not overlap) instead of writing the new number in.
+- A change to behaviour no one sees (server, protocol, pty, git, config parsing, vt, input
+  encoding, what a click runs) lands after the tests of the files it changed pass, because those
+  contracts break silently and a test is the only thing that observes them.
+- Run `msc build gate`, the full suite, before the land only when those tests cannot observe what
+  the change reaches: a module most tests import, a libghostty-vt update or a toolchain sync.
+
+Run a test file through `msc build gate -Dtests=<file>` rather than a bare `msc test`, because the
+gate node builds libghostty-vt first: `tools/build/zigLibrary.ms` is a build-store command keyed by
+the content of `vendor/ghostty` and the patches, so any copy of the tree on any host builds it
+once and every later worktree reuses it, while a bare `msc test` links whatever `out/ghostty`
+happens to hold.
 
 `msc build gate` runs `msc test --tests-in-dir` on each file under `src` and `bench` that holds a
 test, one node per file that the build store reuses while the file's build inputs are unchanged

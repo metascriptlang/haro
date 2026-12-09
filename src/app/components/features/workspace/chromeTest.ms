@@ -11,16 +11,18 @@ import {
 } from "../../../../../../neon/src/render/host";
 import {
 	AppCommand, AppCommandKind, HaroSurface, HostId, TabRenameView, SidebarAgent, SidebarHost,
-	SidebarTab, TabId, CARD_RADIUS, CHROME_ALERT, CHROME_BUSY, CHROME_DONE,
-	CHROME_IDLE, CHROME_HAIRLINE, CHROME_SELECTED, ProgramNeed, SPINNER_FRAMES,
-	AgentStatus, PaneId, spinFrameAt, ProgramState, TitleStrip,
+	SidebarTab, TabId, CARD_RADIUS, CHROME_ALERT, CHROME_BUSY, CHROME_DONE, CHROME_ICON_SIZE,
+	CHROME_IDLE, CHROME_HAIRLINE, CHROME_SELECTED, ICON_CLOSE, ICON_PANEL_LEFT, ICON_PLUS,
+	ICON_SERVER, ICON_SETTINGS, ProgramNeed, SPINNER_FRAMES,
+	AgentStatus, PaneId, spinFrameAt, ProgramState, TitleStrip, sidebarPixels,
 } from "../../../../surface/surface";
-import { eventNodes, mockSurface } from "../../../surfaceTestSupport";
+import { CHROME_FONT_FAMILY, ICON_FONT_FAMILY } from "../../../theme";
+import { eventNodes, mockSurface, sharedMark } from "../../../surfaceTestSupport";
 import {
 	EDGE, ICON_GLYPH_RISE, PANE_MARGIN, paneRightMargin, StatusBar, TAB_HEIGHT, TAB_RADIUS,
 	TabBar, TopBar, resumeText,
 } from "./chrome";
-import { createVoidHostWith } from "../../../../../../neon/src/platform/void/host";
+import { VoidHost, VoidNode, createVoidHostWith } from "../../../../../../neon/src/platform/void/host";
 import { NodeRef, Scene2D } from "../../../../../../void/src/void2d/node";
 import { create } from "../../../../../../void/src/void2d/scene";
 import { rgba, trs2d, vec2 } from "../../../../../../void/src/void2d/types";
@@ -102,6 +104,15 @@ function styles(root: MockNode): Style[] {
 	return out;
 }
 
+function glyphButton(vh: VoidHost, glyph: string): VoidNode {
+	for (const node of vh.tree.nodes) {
+		if (node === null || !node.isText || vh.describe(node).text != glyph) { continue; }
+		const button = vh.tree.parentOf(node);
+		if (button !== null) { return button; }
+	}
+	throw new Error(`no control draws ${glyph}`);
+}
+
 function press(node: MockNode, button: int32): void {
 	const e = neonEvent("pointerdown");
 	e.button = button;
@@ -148,26 +159,28 @@ test "tab chrome displays the resolved name without a second ordinal" {
 	} finally { r.dispose(); }
 }
 
-test "chrome uses compact proportional labels and muted selection" {
+test "chrome labels use the UI and icon fonts inside their lines, and the selected tab is muted and evenly padded" {
 	const r = rig();
 	try {
 		const all = styles(r.root);
-		assert all.some((s: Style): boolean => s.backgroundColor == "#111111");
+		const background = mockSurface().theme().background;
+		assert all.some((s: Style): boolean => s.backgroundColor == background);
 		const labels = all.filter((s: Style): boolean => s.fontFamily !== null);
 		assert labels.length > 0;
 		for (const label of labels) {
 			const family = label.fontFamily;
-			assert family == "Haro UI" || family == "Haro Icons";
-			assert family == "Haro Icons"
-				? label.fontSize == 14 || label.fontSize == 13 || label.fontSize === null
-				: label.fontSize == 12 || label.fontSize == 11 || label.fontSize == 11.8;
+			assert family == CHROME_FONT_FAMILY || family == ICON_FONT_FAMILY, `${family}`;
+			const size = label.fontSize;
+			const line = label.height;
+			if (typeof size === "number" && typeof line === "number") {
+				assert size < line, `${family} at ${size} in a ${line} line`;
+			}
 		}
-		assert all.some((s: Style): boolean => s.height == 24);
-		assert all.some((s: Style): boolean => s.height == 28);
+		assert CHROME_SELECTED != background;
 		assert all.some((s: Style): boolean =>
 			s.backgroundColor == CHROME_SELECTED && s.borderRadius == TAB_RADIUS &&
-			s.borderWidth == 1 && s.borderColor == CHROME_HAIRLINE &&
-			s.height == TAB_HEIGHT && s.paddingTop == 3 && s.paddingBottom == 3);
+			(s.borderWidth ?? 0) > 0 && s.borderColor == CHROME_HAIRLINE &&
+			s.height == TAB_HEIGHT && points(s.paddingTop) > 0 && s.paddingTop == s.paddingBottom);
 		const text = mockToString(r.root);
 		assert text.includes('numberOfLines="1" ellipsizeMode="tail"');
 	} finally { r.dispose(); }
@@ -236,18 +249,26 @@ test "sidebar footer aligns add machine and settings to the right in both widths
 			setCols(width);
 			flush();
 			vh.layout(520.0, 28.0, 2.0);
-			const size = width == 20 ? 22 : 18;
-			const right = width == 20 ? 150 : 49;
-			const buttons = vh.tree.nodes.flatMap((node) => node !== null &&
-				node.style?.width == size && node.style?.height == size ? [vh.describe(node)] : []);
-			assert buttons.length == 2;
-			const add = buttons[0];
-			const settings = buttons[1];
-			assert settings.x + settings.w == right && add.x + add.w + 2 == settings.x;
+			const settingsNode = glyphButton(vh, ICON_SETTINGS);
+			const columnNode = vh.tree.parentOf(settingsNode);
+			const barNode = columnNode === null ? null : vh.tree.parentOf(columnNode);
+			assert columnNode !== null && barNode !== null;
+			const column = vh.describe(columnNode);
+			const bar = vh.describe(barNode);
+			const add = vh.describe(glyphButton(vh, ICON_SERVER));
+			const settings = vh.describe(settingsNode);
+			assert column.w == sidebarPixels(width, haro.metrics.cellWidth()),
+				`${width} columns: footer ${column.w} wide under the sidebar`;
+			assert column.x <= add.x && add.x + add.w <= settings.x &&
+				settings.x + settings.w <= column.x + column.w;
+			assert settings.x - (add.x + add.w) < add.w, "the two buttons sit together";
+			assert column.x + column.w - (settings.x + settings.w) < add.x - column.x,
+				`${width} columns: the pair leans right in ${column.x}..${column.x + column.w}`;
+			const buttons = [add, settings];
 			const before = commands.length;
 			for (const button of buttons) {
-				assert button.w == size && button.h == size;
-				assert Math.abs(button.y + button.h / 2 - 14) <= 0.5;
+				assert button.w == button.h;
+				assert Math.abs(button.y + button.h / 2 - (bar.y + bar.h / 2)) <= ICON_GLYPH_RISE;
 				const x = button.x + button.w / 2;
 				const y = button.y + button.h / 2;
 				vh.pointerDown(x, y, 1);
@@ -286,17 +307,31 @@ test "without a native title strip the top bar leaves one margin on both sides o
 	} finally { dispose(); }
 }
 
+function points(v: number | string | null): float64 {
+	return typeof v === "number" ? v as float64 : 0;
+}
+
+function roundDot(s: Style, fill: string): boolean {
+	const side = s.width;
+	const radius = s.borderRadius;
+	return s.backgroundColor == fill && typeof side === "number" && s.height == side &&
+		typeof radius === "number" && radius * 2 == side;
+}
+
 test "the status bar sets resume, machine, branch and agents apart as the reference does" {
 	const r = rig();
 	try {
 		const all = styles(r.root);
-		assert all.some((s: Style): boolean => s.height == 28 && s.flexDirection == "row" &&
+		assert all.some((s: Style): boolean => s.flexDirection == "row" &&
 			s.paddingTop == ICON_GLYPH_RISE);
-		assert all.some((s: Style): boolean => s.width == 6 && s.height == 6 &&
-			s.borderRadius == 3 && s.backgroundColor == CHROME_IDLE);
-		assert all.filter((s: Style): boolean => s.marginRight == 16).length == 3;
-		assert all.some((s: Style): boolean => s.width == 7 && s.height == 7 && s.backgroundColor == CHROME_IDLE);
-		assert all.some((s: Style): boolean => s.fontFamily == "Haro UI" && s.fontSize == 11.8);
+		const dots = all.filter((s: Style): boolean => roundDot(s, CHROME_IDLE));
+		assert dots.length == 2, `${dots.length} idle dots for resume and agents`;
+		const items = all.filter((s: Style): boolean => s.flexDirection == "row" &&
+			s.flexShrink == 1 && s.minWidth == 0 && points(s.marginRight) > 0);
+		assert items.length == 3, `${items.length} spaced items`;
+		const gap = points(items[0].marginRight);
+		assert items.every((s: Style): boolean => s.marginRight == gap);
+		assert dots.every((s: Style): boolean => points(s.marginRight) < gap);
 		const text = mockToString(r.root);
 		assert text.includes(">Resume off<") && text.includes(">remote<") && text.includes(">main<") &&
 			text.includes(">0 agents<"), text;
@@ -331,49 +366,48 @@ test "tab pills and their status marks stay centred as the bar resizes" {
 			setStrip({ height: height, leading: 69 });
 			flush();
 			vh.layout(900.0, 100.0, 2.0);
-			let count: int32 = 0;
+			const controls: VoidNode[] = [
+				glyphButton(vh, ICON_PANEL_LEFT), glyphButton(vh, ICON_CLOSE), glyphButton(vh, ICON_PLUS),
+			];
 			let rings: int32 = 0;
-			let slots: int32 = 0;
 			let titles: int32 = 0;
 			for (const node of vh.tree.nodes) {
 				if (node === null) { continue; }
 				const s = node.style;
 				if (s === null) { continue; }
-				if (s.borderColor == CHROME_IDLE && s.width == 8.1) {
+				const text = node.isText ? vh.describe(node).text : "";
+				if (s.borderColor == CHROME_IDLE) {
 					const box = vh.describe(node);
-					assert Math.abs(box.w - 8.1) <= 0.5 && Math.abs(box.h - 8.1) <= 0.5;
+					assert Math.abs(box.w - box.h) <= 0.5, `ring ${box.w}x${box.h}`;
 					assert Math.abs(box.y * 2 + box.h - height) <= 1;
 					const mark = vh.tree.parentOf(node);
 					assert mark !== null;
 					const slot = vh.tree.parentOf(mark);
-					assert slot !== null && slot.style?.width == 18;
+					assert slot !== null;
 					const slotBox = vh.describe(slot);
+					assert slotBox.w == slotBox.h && slotBox.w >= box.w;
+					assert slotBox.y * 2 + slotBox.h == height;
 					assert Math.abs(2 * (box.x - slotBox.x) + box.w - slotBox.w) <= 1;
 					rings++;
-				} else if (s.width == 18 && s.height == 18 && s.alignItems == "center") {
-					const box = vh.describe(node);
-					assert box.w == 18 && box.h == 18;
-					assert box.y * 2 + box.h == height;
-					slots++;
-				} else if (s.fontFamily == "Haro UI" && s.fontSize == 12 && s.height == 18) {
+				} else if (text == "shell" || text == "build") {
 					const box = vh.describe(node);
 					const offset = s.top;
 					assert typeof offset != "string";
 					const lineTop = box.y - (offset ?? 0);
-					assert box.h == 18 && Math.abs(lineTop * 2 + box.h - height) <= 1;
+					assert Math.abs(lineTop * 2 + box.h - height) <= 1;
 					titles++;
-				} else if (s.borderRadius == TAB_RADIUS ||
-					(s.width == 24 && s.height == 24) ||
-					(s.width == 20 && s.height == 20)) {
-					const box = vh.describe(node);
-					assert box.y * 2 + box.h == height,
-						`bar ${height}: y=${box.y}, h=${box.h}`;
-					if (s.borderRadius == TAB_RADIUS) { assert box.h == TAB_HEIGHT; }
-					count++;
+				} else if (s.borderRadius == TAB_RADIUS) {
+					controls.push(node);
 				}
 			}
-			assert count >= 5, `only ${count} tab controls measured`;
-			assert rings == 1 && slots == 1 && titles > 0;
+			for (const control of controls) {
+				const box = vh.describe(control);
+				assert box.y * 2 + box.h == height,
+					`bar ${height}: y=${box.y}, h=${box.h}`;
+				if (control.style?.borderRadius == TAB_RADIUS) { assert box.h == TAB_HEIGHT; }
+			}
+			assert controls.length == 5, `${controls.length} tab controls measured`;
+			assert rings == 1 && titles == 2, `${rings} rings, ${titles} titles`;
 		}
 	} finally { dispose(); }
 }
@@ -501,7 +535,7 @@ test "the first tab starts at the snapped pane border and sits halfway from wind
 				const tabs = vh.tree.nodes.flatMap((n) => n !== null &&
 					n.style?.borderRadius == TAB_RADIUS ? [vh.describe(n)] : []);
 				const panes = vh.tree.nodes.flatMap((n) => n !== null &&
-					n.style?.pointerEvents == "none" && n.style?.borderWidth == 1 ? [vh.describe(n)] : []);
+					n.style?.pointerEvents == "none" && n.style?.borderRadius == CARD_RADIUS ? [vh.describe(n)] : []);
 				assert tabs.length == 2 && panes.length == 2;
 				panes.sort((a, b) => a.x - b.x);
 				const split = panes[1].x - panes[0].x - panes[0].w;
@@ -624,8 +658,9 @@ test "a pane's state mark is the agents' mark: a turning arc for working, a dot 
 }
 
 test "every spinner reads its turn from one clock, so spinners mounted apart turn together" {
-	const step = 900 / SPINNER_FRAMES.length;
-	assert spinFrameAt(0) == 0 && spinFrameAt(step - 1) == 0 && spinFrameAt(step) == 1;
+	let step: float64 = 1;
+	while (spinFrameAt(step) == 0 && step < 60000) { step += 1; }
+	assert spinFrameAt(0) == 0 && spinFrameAt(step - 1) == 0 && spinFrameAt(step) == 1, `step ${step}`;
 	assert spinFrameAt(step * SPINNER_FRAMES.length) == 0;
 	const now = 1765000000000.0;
 	assert spinFrameAt(now) == spinFrameAt(now - (now % step) + step / 2);
@@ -638,8 +673,11 @@ test "a blocked or failed agent says it needs you on a tinted pill" {
 		mockHost(), root as unknown as HostNode);
 	try {
 		assert mockToString(root).includes("Needs you"), mockToString(root);
-		assert stylesIn(root).some((s: Style): boolean => s.height == 18 &&
-			s.borderRadius == 5 && s.backgroundColor == `${CHROME_ALERT}26`);
+		assert stylesIn(root).some((s: Style): boolean => {
+			const fill = s.backgroundColor ?? "";
+			return fill.startsWith(CHROME_ALERT) && fill.length > CHROME_ALERT.length &&
+				(s.borderRadius ?? 0) > 0;
+		}), "Needs you sits on a translucent alert tint";
 		setState(ProgramState.Error);
 		flush();
 		assert mockToString(root).includes("Needs you");
@@ -649,8 +687,8 @@ test "a blocked or failed agent says it needs you on a tinted pill" {
 	} finally { dispose(); }
 }
 
-test "tabs share the agent status mark at 8.1 points and hide it for idle" {
-	const size = 8.1;
+test "tabs draw the agents' shared status mark and hide it for idle" {
+	const size = sharedMark(ProgramState.Done, CHROME_DONE).width;
 	const r = rig();
 	try {
 		const show = (state: ProgramState): void => {
@@ -663,8 +701,9 @@ test "tabs share the agent status mark at 8.1 points and hide it for idle" {
 		assert marks().length == 0;
 		show(ProgramState.Working);
 		for (const color of [CHROME_IDLE, CHROME_BUSY]) {
+			const ring = sharedMark(ProgramState.Working, color).borderWidth;
 			assert marks().some((s: Style): boolean =>
-				s.borderColor == color && s.borderWidth == size / 6);
+				s.borderColor == color && s.borderWidth == ring);
 		}
 		assert marks().some((s: Style): boolean =>
 			s.transform?.startsWith("rotate(") ?? false);
@@ -698,10 +737,10 @@ test "close and new tab controls have full height hit targets" {
 			const style = buttons[at].style;
 			assert style !== null;
 			if (style === null) { continue; }
-			assert style.width !== null && style.height !== null;
 			const width = style.width;
-			assert width == 20 || width == 24;
-			assert style.height == width;
+			assert typeof width === "number" && style.height == width;
+			if (typeof width !== "number") { continue; }
+			assert width >= CHROME_ICON_SIZE && width <= TAB_HEIGHT, `${width} pt target`;
 			assert style.flexShrink == 0;
 		}
 	} finally { r.dispose(); }

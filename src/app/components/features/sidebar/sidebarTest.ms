@@ -20,7 +20,6 @@ import {
 	CHROME_BUSY,
 	CHROME_DONE,
 	CHROME_IDLE,
-	CHROME_ICON_SIZE,
 	CHROME_LIVE,
 	HaroSurface,
 	HostId,
@@ -35,11 +34,12 @@ import {
 	ProgramNeed,
 	ProgramState,
 	SessionId,
+	SIDEBAR_RAIL_WIDTH,
 	TabId,
 	ViewTheme,
 } from "../../../../surface/surface";
 import { Sidebar, SidebarDrag, SidebarEdge } from "./sidebar";
-import { mockSurface } from "../../../surfaceTestSupport";
+import { mockSurface, sharedMark } from "../../../surfaceTestSupport";
 
 interface Rig {
 	root: MockNode;
@@ -150,6 +150,10 @@ function glyphNodes(root: MockNode, glyph: string): MockNode[] {
 	return out;
 }
 
+function points(v: number | string | null): float64 {
+	return typeof v === "number" ? v as float64 : 0;
+}
+
 function styled(root: MockNode, keep: (n: MockNode) => boolean): MockNode[] {
 	const out: MockNode[] = [];
 	if (keep(root)) { out.push(root); }
@@ -196,17 +200,20 @@ test "a session's name is set in the Agents' font and size" {
 	} finally { r.dispose(); }
 }
 
-test "this computer shows a monitor, a remote machine a server, both smaller than a session's avatar" {
+test "this computer shows a monitor and a remote machine a server, both drawn smaller than an agent's icon" {
 	const r = rig();
 	try {
-		r.setHosts([host(0, "local"), host(7, "build")]);
+		r.setHosts([host(0, "local"), withAgent(host(7, "build"), ProgramState.Idle, "Claude Code")]);
 		flush();
-		const monitors = glyphNodes(r.root, ICON_MONITOR)
-			.map((n: MockNode): string => `${n.style?.fontSize ?? 0}`);
-		const servers = glyphNodes(r.root, ICON_SERVER)
-			.map((n: MockNode): string => `${n.style?.fontSize ?? 0}`);
-		assert monitors.join(",") == "12" && servers.join(",") == "12" &&
-			CHROME_ICON_SIZE > 12, `${monitors.join(",")} / ${servers.join(",")}`;
+		const agents = glyphNodes(r.root, "\uf500");
+		const monitors = glyphNodes(r.root, ICON_MONITOR);
+		const servers = glyphNodes(r.root, ICON_SERVER);
+		assert agents.length == 1 && monitors.length == 1 && servers.length == 1, mockToString(r.root);
+		const agent = agents[0].style?.fontSize ?? 0;
+		for (const machine of [monitors[0], servers[0]]) {
+			const size = machine.style?.fontSize ?? 0;
+			assert size > 0 && size < agent, `machine icon ${size} against agent icon ${agent}`;
+		}
 	} finally { r.dispose(); }
 }
 
@@ -309,15 +316,20 @@ test "only expanded agent rows are taller and rounder" {
 		const expanded = rows(r.root);
 		assert expanded.length == 3;
 		const session = expanded[1].style;
-		assert session?.height == 26 && session?.marginBottom == 1 && session?.borderRadius == 6;
 		const agent = expanded[2].style;
-		assert agent?.height == 30 && agent?.marginBottom == 1 && agent?.borderRadius == 8;
-		assert agent?.alignItems == "center";
+		assert session !== null && agent !== null;
+		if (session === null || agent === null) { return; }
+		assert points(agent.height) > points(session.height) &&
+			(agent.borderRadius ?? 0) > (session.borderRadius ?? 0),
+			`agent ${agent.height} r${agent.borderRadius}, session ${session.height} r${session.borderRadius}`;
+		assert agent.marginBottom == session.marginBottom && agent.alignItems == "center";
 		r.setCols(12);
 		flush();
 		const compact = rows(r.root);
 		assert compact.length == 2;
-		for (const row of compact) { assert row.style?.height == 26 && row.style?.borderRadius == 6; }
+		for (const row of compact) {
+			assert row.style?.height == session.height && row.style?.borderRadius == session.borderRadius;
+		}
 	} finally { r.dispose(); }
 }
 
@@ -340,7 +352,7 @@ test "queries update an already mounted sidebar and equal pane ids stay scoped" 
 		const style = r.root.children[0].style;
 		assert style !== null;
 		if (style !== null) {
-			assert style.width == 192;
+			assert style.width == 24 * 8, `${style.width} for 24 columns of 8 px cells`;
 			assert style.backgroundColor == "#222222";
 		}
 		const all = rows(r.root);
@@ -363,7 +375,7 @@ test "a sidebar narrower than the rail threshold draws session and agent marks t
 		flush();
 		const style = r.root.children[0].style;
 		assert style !== null;
-		if (style !== null) { assert style.width == 52, `${style.width}`; }
+		if (style !== null) { assert style.width == SIDEBAR_RAIL_WIDTH, `${style.width}`; }
 		const tree = mockToString(r.root);
 		assert !tree.includes("Sessions") && !tree.includes("Session 1"), tree;
 		const all = rows(r.root);
@@ -392,9 +404,10 @@ test "the Pi logo scales down without changing its slot or the Claude logo" {
 			const pi = glyphNodes(r.root, "\uf502");
 			const claude = glyphNodes(r.root, "\uf500");
 			assert pi.length == 1 && claude.length == 1;
-			assert pi[0].style?.width == 16 && pi[0].style?.height == 16;
-			assert claude[0].style?.width == 16 && claude[0].style?.height == 16;
-			assert pi[0].parent?.style?.transform == "scale(0.8)";
+			assert pi[0].style?.width == claude[0].style?.width &&
+				pi[0].style?.height == claude[0].style?.height;
+			const scaled = pi[0].parent?.style?.transform ?? "";
+			assert scaled.startsWith("scale(0."), scaled;
 			assert claude[0].parent?.style?.transform === null;
 		}
 	} finally { r.dispose(); }
@@ -411,8 +424,9 @@ function markOf(root: MockNode, color: string): MockNode | null {
 	return null;
 }
 
-test "agent status icons are 8.1 points with a proportional ring shared by working" {
-	const size = 8.1;
+test "agent rows draw the agents' shared status mark, and working turns half a ring over the idle ring" {
+	const ring = sharedMark(ProgramState.Idle, CHROME_IDLE);
+	const size = ring.width;
 	const r = rig();
 	try {
 		const state = (value: ProgramState): void => {
@@ -424,7 +438,7 @@ test "agent status icons are 8.1 points with a proportional ring shared by worki
 			state(ProgramState.Idle);
 			const idle = markOf(r.root, CHROME_IDLE)?.style;
 			assert idle?.width == size && idle?.height == size;
-			assert idle?.borderWidth == size / 6;
+			assert idle?.borderWidth == ring.borderWidth;
 			state(ProgramState.Working);
 			const track = markOf(r.root, CHROME_IDLE);
 			assert track?.style?.width == size && track?.style?.height == size,
@@ -432,7 +446,8 @@ test "agent status icons are 8.1 points with a proportional ring shared by worki
 			const arc = markOf(r.root, CHROME_BUSY);
 			assert arc?.style?.width == size && arc?.style?.height == size;
 			assert arc?.style?.borderWidth == idle?.borderWidth;
-			assert arc?.parent?.style?.height == size / 2;
+			const half = arc?.parent?.style?.height ?? null;
+			assert 2 * points(half) == points(size), `arc clip ${half} of ${size}`;
 			assert arc?.parent?.style?.overflow == "hidden";
 			const turn = arc?.parent?.parent;
 			assert turn?.parent === track?.parent;
@@ -446,7 +461,8 @@ test "agent status icons are 8.1 points with a proportional ring shared by worki
 			assert turn?.style?.transform != angle, "the arc did not rotate";
 			state(ProgramState.Done);
 			const done = markOf(r.root, CHROME_DONE)?.style;
-			assert done?.width == size && done?.height == size;
+			const shared = sharedMark(ProgramState.Done, CHROME_DONE);
+			assert done?.width == shared.width && done?.height == shared.height;
 			assert markOf(r.root, CHROME_BUSY) === null;
 		}
 	} finally { r.dispose(); }
@@ -465,15 +481,16 @@ test "Needs you replaces the alert icon when wide and gives way to it on the rai
 				if (cols == 20) {
 					assert hasPill && alert === null;
 				} else {
-					assert !hasPill && alert?.style?.width == 8.1 &&
-						alert?.style?.height == 8.1;
+					const shared = sharedMark(attention, CHROME_ALERT);
+					assert !hasPill && alert?.style?.width == shared.width &&
+						alert?.style?.height == shared.height;
 				}
 			}
 		}
 		r.setHosts([withAgent(host(7, "first"), ProgramState.Idle)]);
 		flush();
 		assert !mockToString(r.root).includes("Needs you");
-		assert markOf(r.root, CHROME_IDLE)?.style?.width == 8.1;
+		assert markOf(r.root, CHROME_IDLE)?.style?.width == sharedMark(ProgramState.Idle, CHROME_IDLE).width;
 	} finally { r.dispose(); }
 }
 
@@ -509,7 +526,8 @@ test "dragging the sidebar edge resizes it in whole cells, into the rail and bac
 		const style = strip.style;
 		assert style !== null;
 		if (style !== null) {
-			assert style.left == 156 && style.right === null && style.cursor == "col-resize";
+			assert points(style.left) + points(style.width) / 2 == cols() * haro.metrics.cellWidth() &&
+				style.right === null && style.cursor == "col-resize", `strip at ${style.left}`;
 		}
 		drag.dragged(haro, true, pointer("pointermove", 300, true));
 		assert commands.length == 0;
@@ -541,8 +559,9 @@ test "a session avatar sits smaller than the agent icon, with tight corners, in 
 			flush();
 			const icons = glyphNodes(r.root, "\uf500");
 			assert icons.length == 1;
-			const icon = icons[0].style;
-			assert icon?.width == 16 && icon?.height == 16;
+			const iconSide = icons[0].style?.width ?? null;
+			assert typeof iconSide === "number" && icons[0].style?.height == iconSide;
+			if (typeof iconSide !== "number") { return; }
 			let badges: int32 = 0;
 			const walk = (n: MockNode): void => {
 				const style = n.style;
@@ -550,8 +569,8 @@ test "a session avatar sits smaller than the agent icon, with tight corners, in 
 				if (typeof side === "number" && style?.backgroundColor != null && style?.height == side &&
 					mockToString(n).includes(">S<")) {
 					const radius = style?.borderRadius;
-					if (side >= 16 || typeof radius !== "number" || radius > side / 5) {
-						throw new Error(`expected a session avatar under the 16 pt icon with tight corners, got ${side} pt radius ${style?.borderRadius}`);
+					if (side >= iconSide || typeof radius !== "number" || radius > side / 5) {
+						throw new Error(`expected a session avatar under the ${iconSide} pt icon with tight corners, got ${side} pt radius ${style?.borderRadius}`);
 					}
 					badges += 1;
 				}

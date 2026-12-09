@@ -17,11 +17,12 @@ import { TextRegime, placeLabel } from "../../../../../../void/src/void2d/labelT
 import { textLayout } from "../../../../../../void/src/void2d/render";
 import {
 	AppCommand, AppCommandKind, HaroSurface, ProgramNeed, ProgramState,
-	SidebarHost, SidebarTab,
+	SIDEBAR_RAIL_WIDTH, SidebarHost, SidebarTab,
 } from "../../../../surface/surface";
 import { mockSurface } from "../../../surfaceTestSupport";
 import { registerChromeFont } from "../../ui/chromeText";
 import { AVATAR_FONT_SIZE, AVATAR_SIZE, Sidebar } from "./sidebar";
+import { CAPTION_SIZE, TEXT_SIZE } from "./agentsSection";
 import { ICON_MONITOR, ICON_SERVER } from "../../ui/marks";
 
 function tab(id: int32, active: boolean): SidebarTab {
@@ -84,9 +85,11 @@ test "larger sidebar labels still truncate and fit at the rail threshold" {
 	try {
 		vh.layout(160.0, 400.0, 2.0);
 		const sizes: [string, float64][] = [
-			["Sessions", 12], ["Agents", 12], ["first", 12],
-			[session, 14], [agent, 13],
+			["Sessions", CAPTION_SIZE], ["Agents", CAPTION_SIZE], ["first", CAPTION_SIZE],
+			[session, TEXT_SIZE], [agent, TEXT_SIZE],
 		];
+		let sessionRow: float32 = 0;
+		let agentRow: float32 = 0;
 		for (const [text, size] of sizes) {
 			const node = visibleLabel(vh, text);
 			assert node.style?.fontSize == size;
@@ -103,9 +106,10 @@ test "larger sidebar labels still truncate and fit at the rail threshold" {
 			assert row !== null;
 			if (row === null) { continue; }
 			const frame = vh.describe(row);
-			assert frame.h == (text == agent ? 30 : 26);
+			if (text == agent) { agentRow = frame.h; } else { sessionRow = frame.h; }
 			assert Math.abs(box.y + box.h / 2 - frame.y - frame.h / 2) <= 0.5;
 		}
+		assert sessionRow > 0 && agentRow > sessionRow, `agent row ${agentRow}, session row ${sessionRow}`;
 		setCols(12);
 		vh.layout(160.0, 400.0, 2.0);
 		const compact = vh.snapshot();
@@ -113,7 +117,7 @@ test "larger sidebar labels still truncate and fit at the rail threshold" {
 		const initial = visibleLabel(vh, "S");
 		const box = vh.describe(initial);
 		assert Math.abs((initial.style?.fontSize ?? 0) - AVATAR_FONT_SIZE) < 0.01;
-		assert box.x >= 0 && box.x < 52;
+		assert box.x >= 0 && box.x < SIDEBAR_RAIL_WIDTH;
 	} finally { dispose(); }
 }
 

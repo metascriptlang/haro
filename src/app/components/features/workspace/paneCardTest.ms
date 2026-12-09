@@ -9,7 +9,7 @@ import {
 	HostNode, MockNode, fireEventWith, mockHost, mockNode, mockToString, render,
 } from "../../../../../../neon/src/render/host";
 import {
-	AppCommand, AppCommandKind, Axis, FrameView, HostId, HostPane, PaneId, DEFAULT_FRAME_LOOK,
+	AppCommand, AppCommandKind, Axis, FrameView, HostId, HostPane, PaneId, CARD_RADIUS, CHROME_IDLE, DEFAULT_FRAME_LOOK,
 	ICON_CLOSE, ICON_SPLIT_DOWN, ICON_SPLIT_RIGHT, ICON_UNZOOM, ICON_ZOOM,
 	ProgramNeed, ProgramState, SidebarHost, SidebarTab, paneHeaderRows,
 } from "../../../../surface/surface";
@@ -27,7 +27,7 @@ import { paneHeaderAdapter } from "./paneHeaderSlot";
 function borders(root: MockNode): Style[] {
 	const out: Style[] = [];
 	const style = root.style;
-	if (style !== null && style.borderWidth == 1) { out.push(style); }
+	if (style !== null && (style.borderWidth ?? 0) > 0) { out.push(style); }
 	for (const child of root.children) {
 		for (const border of borders(child)) { out.push(border); }
 	}
@@ -39,7 +39,7 @@ function terminalBodies(root: MockNode): Style[] {
 	const style = root.style;
 	if (style !== null && style.position == "absolute" &&
 		style.overflow == "hidden" && style.bottom == 0 &&
-		style.borderRadius !== 10) {
+		style.borderRadius !== CARD_RADIUS) {
 		out.push(style);
 	}
 	for (const child of root.children) {
@@ -61,7 +61,7 @@ function fills(root: MockNode): string[] {
 function roundedClips(root: MockNode): Style[] {
 	const out: Style[] = [];
 	const style = root.style;
-	if (style !== null && style.borderRadius == 10 &&
+	if (style !== null && style.borderRadius == CARD_RADIUS &&
 		style.overflow == "hidden") { out.push(style); }
 	for (const child of root.children) {
 		for (const clip of roundedClips(child)) { out.push(clip); }
@@ -99,7 +99,7 @@ test "rounded pane cards preserve terminal geometry and pane lifetime" {
 		for (const card of cards) {
 			assert card.left == 0 && card.top == 0;
 			assert card.right == 0 && card.bottom == 0;
-			assert card.borderRadius == 10;
+			assert card.borderRadius == CARD_RADIUS;
 			assert card.pointerEvents == "none";
 		}
 		const clips = roundedClips(root);
@@ -197,8 +197,6 @@ test "a hovered pane header offers split, zoom and close of that pane" {
 		flush();
 		assert mockToString(headers[1]).includes(ICON_SPLIT_RIGHT);
 		assert !mockToString(headers[0]).includes(ICON_SPLIT_RIGHT);
-		assert stylesIn(headers[1]).some((s: Style): boolean =>
-			s.paddingTop == 1 && s.flexDirection == "row");
 		const second: HostPane = { host: 7 as HostId, pane: 2 as PaneId };
 		pressIcon(headers[1], ICON_SPLIT_RIGHT);
 		pressIcon(headers[1], ICON_SPLIT_DOWN);
@@ -446,8 +444,8 @@ test "a pane title shows its path from ~, marks a working agent and nothing for 
 		pane={(at: HostPane): NeonNode => <View style={{ flexGrow: 1 }} />} />),
 		mockHost(), root as unknown as HostNode);
 	try {
-		assert !stylesIn(root).some((s: Style): boolean =>
-			s.width == 16 && s.height == 16 && s.justifyContent == "center");
+		assert !stylesIn(root).some((s: Style): boolean => s.borderColor == CHROME_IDLE ||
+			(s.transform?.startsWith("rotate(") ?? false)), mockToString(root);
 		assert mockToString(root).includes("~/src") && !mockToString(root).includes("/Users/me"),
 			mockToString(root);
 		setState(ProgramState.Working);

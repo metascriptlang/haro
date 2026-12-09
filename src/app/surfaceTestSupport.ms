@@ -1,9 +1,11 @@
 import { accessor } from "../../../neon/src/core/signal";
+import { element } from "../../../neon/src/macros/ui/element";
+import { Style } from "../../../neon/src/render/style";
 import { KeyEntry, keyList } from "../input/bindings";
-import { MockNode, mockToString } from "../../../neon/src/render/host";
+import { HostNode, MockNode, mockHost, mockNode, mockToString, render } from "../../../neon/src/render/host";
 import {
-	AgentFinderView, ResumeView, AppCommand, ClosePrompt, HaroSurface, HostAsk, HostDialogView,
-	FrameView, HostId, HostPane, NoticeView, PaneId, SidebarHost,
+	AgentFinderView, AgentStatus, ResumeView, AppCommand, ClosePrompt, HaroSurface, HostAsk, HostDialogView,
+	FrameView, HostId, HostPane, NoticeView, PaneId, ProgramState, SidebarHost,
 	TabRenameView, TitleStrip, ViewStore, ViewTheme, WindowView, DEFAULT_FRAME_LOOK,
 } from "../surface/surface";
 
@@ -77,4 +79,20 @@ export function namedButton(root: MockNode, label: string): MockNode {
 		if (mockToString(node).includes(`>${label}<`)) { return node; }
 	}
 	throw new Error(`button ${label} is missing: ${mockToString(root)}`);
+}
+
+export function sharedMark(state: ProgramState, color: string): Style {
+	const root = mockNode("root");
+	const dispose = render(element(<AgentStatus state={state} showLabel={false} />),
+		mockHost(), root as unknown as HostNode);
+	try {
+		const pending: MockNode[] = [root];
+		while (pending.length > 0) {
+			const node = pending.pop() as MockNode;
+			const s = node.style;
+			if (s !== null && (s.borderColor == color || s.backgroundColor == color)) { return s; }
+			for (const child of node.children) { pending.push(child); }
+		}
+		throw new Error(`the agents' ${state.toString()} mark draws no ${color}`);
+	} finally { dispose(); }
 }

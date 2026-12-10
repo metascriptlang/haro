@@ -117,6 +117,14 @@ async function main(): Promise<int32> {
 	c.check("a second start is refused", exitOf(bin, ["start", "--state-dir", c.state]) != 0);
 	let first = c.pidOf();
 	c.check("status names a pid", first != "");
+	when (macos) {
+		const said = readFile(`${c.state}/server.log`);
+		c.check("start went through a one-shot launchd job, not the direct fallback",
+			said.ok && !said.value.includes("launchd startup failed"));
+		c.check("the one-shot launchd job is gone once the server serves",
+			!ran("/bin/launchctl", ["list"]).out.includes("dev.haro.server."));
+		c.check("the server is no child of the launcher", ran("ps", ["-o", "ppid=", "-p", first]).out.trim() == "1");
+	}
 
 	const held = c.proxy();
 	await sleepAsync(2000);

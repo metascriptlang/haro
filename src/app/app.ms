@@ -30,7 +30,7 @@ import { HostDialog } from "./components/features/hosts/hostDialog";
 import { GridNavigation } from "./components/layout/gridNavigation";
 import { AgentFinder } from "./components/features/agents/agentFinder";
 import { LayoutView } from "./components/layout/viewLayout";
-import { HaroLayout } from "../surface/viewLayout";
+import { HaroLayout, tweakedLayout } from "../surface/viewLayout";
 import { CursorTrail } from "./components/content/cursor";
 import {
 	WorkspaceView,
@@ -224,9 +224,10 @@ export function App(v: WorkspaceView, views: UserViews | null = null): NeonNode 
 	};
 	const block = (name: string, input: string): NeonNode => <Overridable views={views} name={name} input={input}
 		box={{ flexGrow: 1, flexDirection: "column" }} fallback={(): NeonNode => builtIn(name)} />;
+	v.layoutRoot = (): HaroLayout | null => views?.layout() ?? null;
 	const roots = (): HaroLayout[] => {
 		const root = views?.layout();
-		return root === null ? [] : [root];
+		return root === null ? [] : [tweakedLayout(root, v.layoutTweaks())];
 	};
 	return <Void style={{ backgroundColor: h.theme().background, flexDirection: "column" }}>
 		<View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, flexDirection: "column" }}

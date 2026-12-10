@@ -1,4 +1,5 @@
 import { realpath, removeAll, writeFile } from "std/fs";
+import { HaroLayout, tweakedLayout } from "../surface/viewLayout";
 import { join } from "std/fs/path";
 import { homeDir, tmpDir } from "std/os";
 import { cwd } from "std/process";
@@ -248,6 +249,33 @@ test "window close and config commands share the public dispatcher and keep clos
 	h.run({ kind: AppCommandKind.CloseWindow });
 	assert await until((): boolean => notes.quits == 1);
 	assert notes.lines.includes("Close Window, Quit or a keybind asked to close");
+}
+
+test "layout commands change the shown layout, keep the change in the view store, and name a missing node" {
+	const notes = new Notes();
+	const v = WorkspaceView.open(hostOf(notes), defaults(), "", null, null, null);
+	const root: HaroLayout = { kind: "row", children: [
+		{ kind: "block", id: "side", view: "sessions", px: 268 },
+		{ kind: "stack", id: "panel", hidden: true, active: "files", children: [
+			{ kind: "block", id: "files", view: "agents" },
+			{ kind: "block", id: "inbox", view: "status" },
+		] },
+	] };
+	v.layoutRoot = (): HaroLayout | null => root;
+	const h = v.surface();
+	h.run({ kind: AppCommandKind.ToggleLayoutNode, id: "panel" });
+	h.run({ kind: AppCommandKind.SelectLayoutChild, stack: "panel", child: "inbox" });
+	h.run({ kind: AppCommandKind.ResizeLayoutNode, id: "side", px: null, weight: 2 });
+	const shown = tweakedLayout(root, v.layoutTweaks());
+	const panel = shown.children![1];
+	assert panel.hidden == false && panel.active == "inbox", JSON.stringify(panel);
+	assert shown.children![0].weight == 2 && shown.children![0].px === null;
+	assert (v.store.get("layout.tweaks") ?? "").includes("inbox");
+	h.run({ kind: AppCommandKind.ShowLayoutNode, id: "panel", shown: false });
+	assert tweakedLayout(root, v.layoutTweaks()).children![1].hidden == true;
+	h.run({ kind: AppCommandKind.ToggleLayoutNode, id: "nowhere" });
+	assert notes.lines.some((line: string): boolean => line.includes("layout.toggle") && line.includes("'nowhere'")),
+		notes.lines.join("\n");
 }
 
 test "on an older server a split left is refused with a notice, and a split right still opens a pane" {

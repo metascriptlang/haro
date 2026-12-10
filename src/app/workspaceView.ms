@@ -1,5 +1,6 @@
 import { PaneMenuTarget } from "./components/features/workspace/paneMenu";
 import { Accessor, Setter, accessor, createSignal } from "../../../neon/src/core/signal";
+import { HaroLayout, LayoutTweak, hideLayoutNode, resizeLayoutNode, selectLayoutChild } from "../surface/viewLayout";
 import { flush } from "../../../neon/src/core/runtime";
 import { createEffect } from "../../../neon/src/core/effect";
 import { Cleanup } from "../../../neon/src/core/types";
@@ -269,6 +270,9 @@ export interface WorkspaceView {
 	agentFinder: Accessor<AgentFinderView | null>;
 	setAgentFinder: Setter<AgentFinderView | null>;
 	guestPopupOpen: () => boolean;
+	layoutRoot: () => HaroLayout | null;
+	layoutTweaks: Accessor<LayoutTweak[]>;
+	setLayoutTweaks: Setter<LayoutTweak[]>;
 	notify: (title: string, body: string) => void;
 	openLink: (uri: string, at: HostPane) => void;
 	kept: RemoteHost[];
@@ -405,6 +409,7 @@ export function open(
 	const [chrome, setChrome] = createSignal<Chrome>(chromeOf(started));
 	const [inset, setInset] = createSignal<number>(started.padding);
 	const [config, setConfig] = createSignal<Config>(started, { equals: false });
+	const [layoutTweaks, setLayoutTweaks] = createSignal<LayoutTweak[]>([]);
 	const v: WorkspaceView = {
 		host: host,
 		config: config,
@@ -432,6 +437,8 @@ export function open(
 		agentFinder: agentFinder,
 		setAgentFinder: setAgentFinder,
 		guestPopupOpen: (): boolean => false,
+		layoutRoot: (): HaroLayout | null => null,
+		layoutTweaks: layoutTweaks, setLayoutTweaks: setLayoutTweaks,
 		notify: host.notify,
 		openLink: (uri: string, at: HostPane): void => { openChecked(host, uri); },
 		kept: [],
@@ -466,7 +473,31 @@ export function open(
 	const primary = v.made(label, dial, link === null && dial === null);
 	primary.link = link;
 	v.hosts.push(primary);
+	v.setLayoutTweaks(storedTweaks(v));
 	return v;
+}
+
+const LAYOUT_TWEAKS_KEY = "layout.tweaks";
+
+function storedTweaks(v: WorkspaceView): LayoutTweak[] {
+	const text = v.store.get(LAYOUT_TWEAKS_KEY);
+	if (text === null) { return []; }
+	const parsed = JSON.parse<LayoutTweak[]>(text);
+	if (!parsed.ok) {
+		v.host.report.note(`view store: ${LAYOUT_TWEAKS_KEY} is not a list of layout tweaks (${parsed.error}); ignored`);
+		return [];
+	}
+	return parsed.value;
+}
+
+export function tweakLayout(this v: WorkspaceView, command: string, changed: Result<LayoutTweak[], string>): void {
+	if (!changed.ok) {
+		v.host.report.note(`${command}: ${changed.error}`);
+		return;
+	}
+	v.setLayoutTweaks(changed.value);
+	v.store.set(LAYOUT_TWEAKS_KEY, JSON.stringify(changed.value));
+	v.redraw();
 }
 
 function made(
@@ -1669,6 +1700,18 @@ export function run(this v: WorkspaceView, c: AppCommand): void {
 			}
 		},
 		AppCommandKind.SyncSession => { v.syncSession(c.session); },
+		AppCommandKind.ToggleLayoutNode => {
+			v.tweakLayout("layout.toggle", hideLayoutNode(v.layoutRoot(), v.layoutTweaks(), c.id, null));
+		},
+		AppCommandKind.ShowLayoutNode => {
+			v.tweakLayout(c.shown ? "layout.show" : "layout.hide", hideLayoutNode(v.layoutRoot(), v.layoutTweaks(), c.id, !c.shown));
+		},
+		AppCommandKind.SelectLayoutChild => {
+			v.tweakLayout("layout.select", selectLayoutChild(v.layoutRoot(), v.layoutTweaks(), c.stack, c.child));
+		},
+		AppCommandKind.ResizeLayoutNode => {
+			v.tweakLayout("layout.resize", resizeLayoutNode(v.layoutRoot(), v.layoutTweaks(), c.id, c.px, c.weight));
+		},
 		AppCommandKind.RenameSession => {
 			const h = v.hostOf(c.session.host);
 			if (h !== null) {

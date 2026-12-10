@@ -69,6 +69,10 @@ export enum AppCommandKind {
 	DismissPaneMenu,
 	ViewCommand,
 	SyncSession,
+	ToggleLayoutNode,
+	ShowLayoutNode,
+	SelectLayoutChild,
+	ResizeLayoutNode,
 }
 
 export struct AppCommand = match (kind: AppCommandKind) {
@@ -130,6 +134,10 @@ export struct AppCommand = match (kind: AppCommandKind) {
 	AppCommandKind.ClearSelection => { pane: HostPane },
 	AppCommandKind.ViewCommand => { view: string, command: string },
 	AppCommandKind.SyncSession => { session: HostSession },
+	AppCommandKind.ToggleLayoutNode => { id: string },
+	AppCommandKind.ShowLayoutNode => { id: string, shown: boolean },
+	AppCommandKind.SelectLayoutChild => { stack: string, child: string },
+	AppCommandKind.ResizeLayoutNode => { id: string, px: float64 | null, weight: float64 | null },
 };
 
 export function viewCommandNamed(name: string): Result<AppCommand | null, string> {

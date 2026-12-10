@@ -314,6 +314,7 @@ function messages(): Message[] {
 			version: PROTOCOL_VERSION,
 			serverPid: 4242,
 			vtBuild: "",
+			build: "4f64f0a1b2c3",
 		},
 		{ kind: MessageKind.Attach },
 		layout(),
@@ -941,5 +942,28 @@ test "a sync is refused toward a server older than protocol 10" {
 		d.version = 9;
 		const back = d.push(newer.value);
 		assert !back.ok && back.error == ProtocolError.UnknownMessageType;
+	}
+}
+
+test "a Welcome names the server's build from protocol 11, and an older one reads as no build" {
+	const current = encode(greet(PROTOCOL_VERSION, 7, "vt", "4f64f0a1b2c3"), PROTOCOL_VERSION);
+	assert current.ok;
+	if (current.ok) {
+		const got = Decoder.create().push(current.value);
+		assert got.ok && got.value.length == 1;
+		if (got.ok) {
+			const w = got.value[0];
+			assert w.kind == MessageKind.Welcome && w.build == "4f64f0a1b2c3";
+		}
+	}
+	const before = encode(greet(10, 7, "vt", "4f64f0a1b2c3"), 10);
+	assert before.ok;
+	if (before.ok) {
+		const got = Decoder.create().push(before.value);
+		assert got.ok && got.value.length == 1;
+		if (got.ok) {
+			const w = got.value[0];
+			assert w.kind == MessageKind.Welcome && w.build == "";
+		}
 	}
 }

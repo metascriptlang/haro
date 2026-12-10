@@ -25,9 +25,10 @@ import {
 	MAX_PROGRAM_REPORTS, ProgramNeed, ProgramReport, ProgramState,
 } from "../vt/programStatus";
 import { deflateRaw } from "std/compress/deflate";
+import { HARO_BUILD } from "./buildVersion";
 import { CompressFormat, InflateStream, createInflate, inflateFeed, inflateFinish } from "std/compress/inflate";
 
-export const PROTOCOL_VERSION: uint32 = 10;
+export const PROTOCOL_VERSION: uint32 = 11;
 export const OLDEST_PROTOCOL: uint32 = 4;
 const SPLIT_SIDE_PROTOCOL: uint32 = 5;
 const SEEN_TURNS_PROTOCOL: uint32 = 6;
@@ -95,6 +96,7 @@ export struct Message = match (kind: MessageKind) {
 		version: uint32,
 		serverPid: int32,
 		vtBuild: string,
+		build: string,
 	},
 	MessageKind.Attach => {},
 	MessageKind.Layout => {
@@ -244,6 +246,9 @@ export function recordsAgents(version: uint32): boolean { return version >= 9; }
 
 export function tracksUpstream(version: uint32): boolean { return version >= 10; }
 
+// A server names its build in Welcome, so a window of another build replaces it.
+export function tellsBuild(version: uint32): boolean { return version >= 11; }
+
 export function focusesFrom(version: uint32): boolean {
 	return version >= FOCUS_FROM_PROTOCOL;
 }
@@ -263,6 +268,7 @@ export function greet(
 	version: uint32,
 	serverPid: int32,
 	vtBuild: string,
+	build: string = HARO_BUILD,
 ): Message {
 	if (!spoken(version)) {
 		return {
@@ -278,6 +284,7 @@ export function greet(
 		version: version,
 		serverPid: serverPid,
 		vtBuild: vtBuild,
+		build: build,
 	};
 }
 
@@ -490,6 +497,7 @@ function payload(this w: Writer, m: Message): void {
 		w.u32(m.version);
 		w.i32(m.serverPid);
 		w.text(m.vtBuild);
+		if (tellsBuild(m.version)) { w.text(m.build); }
 	} else if (m.kind == MessageKind.Layout) {
 		w.u32(m.sessions.length as uint32);
 		for (const s of m.sessions) {
@@ -1163,11 +1171,13 @@ function message(
 			const version = try r.u32();
 			const pid = try r.i32();
 			const vtBuild = try r.text();
+			const build = tellsBuild(version) ? try r.text() : "";
 			Result.ok({
 				kind: MessageKind.Welcome,
 				version: version,
 				serverPid: pid,
 				vtBuild: vtBuild,
+				build: build,
 			})
 		},
 		MessageKind.Attach => Result.ok({ kind: MessageKind.Attach }),

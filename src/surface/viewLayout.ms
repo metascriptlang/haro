@@ -81,3 +81,132 @@ export function checkLayout(root: HaroLayout, names: string[]): Result<void, str
 	}
 	return visit(root, "layout");
 }
+
+export interface LayoutTweak {
+	id: string;
+	hidden: boolean | null;
+	active: string | null;
+	px: float64 | null;
+	weight: float64 | null;
+}
+
+function nodeById(node: HaroLayout, id: string): HaroLayout | null {
+	if (node.id == id) { return node; }
+	for (const child of node.children ?? []) {
+		const found = nodeById(child, id);
+		if (found !== null) { return found; }
+	}
+	return null;
+}
+
+export function tweakedLayout(node: HaroLayout, tweaks: LayoutTweak[]): HaroLayout {
+	const t = node.id === null ? null : tweaks.find((x: LayoutTweak): boolean => x.id == node.id);
+	const children = node.children === null ? null
+		: node.children.map((child: HaroLayout): HaroLayout => tweakedLayout(child, tweaks));
+	if (t === null) { return { ...node, children }; }
+	const sized = t.px !== null || t.weight !== null;
+	return {
+		...node, children,
+		hidden: t.hidden ?? node.hidden,
+		active: t.active ?? node.active,
+		px: sized ? t.px : node.px,
+		weight: sized ? t.weight : node.weight,
+	};
+}
+
+function tweakOf(tweaks: LayoutTweak[], id: string): LayoutTweak {
+	return tweaks.find((x: LayoutTweak): boolean => x.id == id)
+		?? { id, hidden: null, active: null, px: null, weight: null };
+}
+
+function replaced(tweaks: LayoutTweak[], next: LayoutTweak): LayoutTweak[] {
+	return [...tweaks.filter((x: LayoutTweak): boolean => x.id != next.id), next];
+}
+
+function shownNode(root: HaroLayout | null, tweaks: LayoutTweak[], id: string): Result<HaroLayout, string> {
+	if (root === null) { return Result.err(`no layout in views.ms has a node '${id}'`); }
+	const node = nodeById(tweakedLayout(root, tweaks), id);
+	if (node === null) { return Result.err(`the layout has no node '${id}'`); }
+	return Result.ok(node);
+}
+
+export function hideLayoutNode(
+	root: HaroLayout | null, tweaks: LayoutTweak[], id: string, hidden: boolean | null,
+): Result<LayoutTweak[], string> {
+	const node = try shownNode(root, tweaks, id);
+	return Result.ok(replaced(tweaks, { ...tweakOf(tweaks, id), hidden: hidden ?? !(node.hidden ?? false) }));
+}
+
+export function selectLayoutChild(
+	root: HaroLayout | null, tweaks: LayoutTweak[], stack: string, child: string,
+): Result<LayoutTweak[], string> {
+	const node = try shownNode(root, tweaks, stack);
+	if (node.kind != "stack") { return Result.err(`'${stack}' is a ${node.kind}, not a stack`); }
+	if (!(node.children ?? []).some((c: HaroLayout): boolean => c.id == child)) {
+		return Result.err(`'${child}' is not a child of the stack '${stack}'`);
+	}
+	return Result.ok(replaced(tweaks, { ...tweakOf(tweaks, stack), active: child }));
+}
+
+export function resizeLayoutNode(
+	root: HaroLayout | null, tweaks: LayoutTweak[], id: string, px: float64 | null, weight: float64 | null,
+): Result<LayoutTweak[], string> {
+	const _node = try shownNode(root, tweaks, id);
+	if ((px === null) == (weight === null)) { return Result.err(`resize '${id}': give px or weight, not both or neither`); }
+	if (px !== null && (!Number.isFinite(px) || px < 0)) { return Result.err(`resize '${id}': px must be finite and non-negative`); }
+	if (weight !== null && (!Number.isFinite(weight) || weight <= 0)) { return Result.err(`resize '${id}': weight must be finite and positive`); }
+	return Result.ok(replaced(tweaks, { ...tweakOf(tweaks, id), px, weight }));
+}
+
+function sample(): HaroLayout {
+	return { kind: "row", id: "root", children: [
+		{ kind: "block", id: "side", view: "sessions", px: 268 },
+		{ kind: "column", id: "panel", hidden: true, weight: 1, children: [
+			{ kind: "stack", id: "pages", active: "files", children: [
+				{ kind: "block", id: "files", view: "files" },
+				{ kind: "block", id: "inbox", view: "inbox" },
+			] },
+		] },
+	] };
+}
+
+test "a layout node toggles, shows and hides, and the tweak wins over the file" {
+	const root = sample();
+	const shown = hideLayoutNode(root, [], "panel", null);
+	assert shown.ok, shown.ok ? "" : shown.error;
+	assert nodeById(tweakedLayout(root, shown.value), "panel")!.hidden == false;
+	const again = hideLayoutNode(root, shown.value, "panel", null);
+	assert again.ok && nodeById(tweakedLayout(root, again.value), "panel")!.hidden == true;
+	const hidden = hideLayoutNode(root, [], "side", true);
+	assert hidden.ok && nodeById(tweakedLayout(root, hidden.value), "side")!.hidden == true;
+	assert again.ok && again.value.length == 1;
+}
+
+test "a stack selects only one of its own children" {
+	const root = sample();
+	const picked = selectLayoutChild(root, [], "pages", "inbox");
+	assert picked.ok && nodeById(tweakedLayout(root, picked.value), "pages")!.active == "inbox";
+	const stranger = selectLayoutChild(root, [], "pages", "side");
+	assert !stranger.ok && stranger.error.includes("not a child"), stranger.ok ? "picked" : stranger.error;
+	const notStack = selectLayoutChild(root, [], "panel", "pages");
+	assert !notStack.ok && notStack.error.includes("not a stack"), notStack.ok ? "picked" : notStack.error;
+}
+
+test "a resize sets px or weight and replaces the other" {
+	const root = sample();
+	const wide = resizeLayoutNode(root, [], "side", null, 2);
+	assert wide.ok;
+	const side = nodeById(tweakedLayout(root, wide.value), "side")!;
+	assert side.weight == 2 && side.px === null;
+	const both = resizeLayoutNode(root, [], "side", 10, 2);
+	assert !both.ok && both.error.includes("not both"), both.ok ? "resized" : both.error;
+	const negative = resizeLayoutNode(root, [], "side", -1, null);
+	assert !negative.ok;
+}
+
+test "a node the layout lacks is named in the error" {
+	const missing = hideLayoutNode(sample(), [], "nowhere", null);
+	assert !missing.ok && missing.error.includes("'nowhere'"), missing.ok ? "hidden" : missing.error;
+	const none = hideLayoutNode(null, [], "panel", null);
+	assert !none.ok && none.error.includes("views.ms"), none.ok ? "hidden" : none.error;
+}

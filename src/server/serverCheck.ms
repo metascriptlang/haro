@@ -1,9 +1,10 @@
 import { argv, env, exit, pid } from "std/process";
 import { ChildProcess, ChildStream, spawn } from "std/process/child";
-import { mkdirExclusive, readFile, removeAll } from "std/fs";
+import { exists, mkdirExclusive, readFile, removeAll } from "std/fs";
 import { tmpDir } from "std/os";
 import { sleepAsync } from "std/core/promise";
-import { Message, MessageKind, PROTOCOL_VERSION, Role, encode } from "./protocol";
+import { PaneId } from "../workspace/tree";
+import { Decoder, Message, MessageKind, PROTOCOL_VERSION, Role, encode, push } from "./protocol";
 
 interface Ran {
 	code: int64;
@@ -40,6 +41,19 @@ function frameOf(m: Message): string {
 function attachFrames(): string {
 	return frameOf({ kind: MessageKind.Hello, version: PROTOCOL_VERSION, role: Role.Window, cols: 80, rows: 24, vtBuild: "" }) +
 		frameOf({ kind: MessageKind.Attach });
+}
+
+async function pauseSeen(window: ChildProcess): Promise<boolean> {
+	const d = Decoder.create();
+	const deadline = Date.now() + 10000;
+	while (Date.now() < deadline) {
+		const got = window.readBytes(ChildStream.Stdout, 1000);
+		if (!got.ok || got.value.ended) { return false; }
+		const ms = d.push([...got.value.data]);
+		if (!ms.ok) { return false; }
+		if (ms.value.some((m: Message): boolean => m.kind == MessageKind.Pause)) { return true; }
+	}
+	return false;
 }
 
 function exitOf(program: string, args: string[]): int64 {
@@ -181,10 +195,23 @@ async function main(): Promise<int32> {
 		c.check("the holder owns its responsibility", responsible(holder) == Number(holder) as int32);
 		c.check("terminal programs do not disclaim: the holder answers for them", responsible(program) == Number(holder) as int32);
 	}
-	const restarted = c.server(["restart", "--state-dir", c.state]);
+	const typing = c.proxy();
+	await sleepAsync(1500);
+	const marker = `${work}/typed-behind-the-pause`;
+	const restarting = spawn(bin, ["restart", "--state-dir", c.state]);
+	const paused = await pauseSeen(typing);
+	await sleepAsync(500);
+	const _typed = typing.write(frameOf({ kind: MessageKind.Input, pane: 1 as PaneId, bytes: [...`touch ${marker}\r`.asBytes()] }) +
+		frameOf({ kind: MessageKind.Paused }), 5000);
+	const status = restarting.ok ? restarting.value.wait(30000) : null;
+	const restartedCode = status !== null && status.ok ? status.value.code : -1;
+	for (let waited = 0; waited < 30 && !exists(marker); waited++) { await sleepAsync(100); }
+	c.check("a restart pauses an attached window, and what it types before answering reaches its shell",
+		paused && exists(marker));
+	const _typingKilled = typing.kill();
 	const after = c.pidOf();
 	c.check("a restart hands the shells over: the next server runs them, still in the same holder",
-		restarted.code == 0 && after != "" && after != first && ran("kill", ["-0", first]).code != 0 &&
+		restartedCode == 0 && after != "" && after != first && ran("kill", ["-0", first]).code != 0 &&
 		holderOf(socket) == holder && handed != "" && children(holder) == handed);
 	first = after;
 

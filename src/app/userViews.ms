@@ -1,8 +1,8 @@
 import { exists, readFile, rename, remove, writeFile } from "std/fs";
 import { dirname } from "std/fs/path";
-import { parseSource } from "../../../recompiler/src/parser/statements/validation";
-import { getDeclName } from "../../../recompiler/src/checker/collectPass";
-import { NodeKind, ProgramData } from "../../../recompiler/src/ast/node";
+import { parseSource } from "msc/parser/statements/validation";
+import { getDeclName } from "msc/checker/collectPass";
+import { NodeKind, ProgramData } from "msc/ast/node";
 import { HaroLayout, checkLayout } from "../surface/viewLayout";
 import { OverlayAt, OverlayRequest, ToastProps } from "../surface/dialog";
 import { LinkClick } from "../surface/frame";
@@ -27,11 +27,11 @@ import {
 	reloadSavedGuest,
 	saveGuest,
 } from "../../../neon/src/platform/raiser/native";
-import { ProjectOverlay, applyProjectConfig } from "../../../recompiler/src/compiler/options";
+import { ProjectOverlay, applyProjectConfig } from "msc/compiler/options";
 import {
 	RaiserValue, boxInt, boxString, boxVoid, hostPromise, hostPromiseValue, hostString, implementRoutine,
 	rejectHostPromise, resolveHostPromise, unboxInt, unboxString,
-} from "../../../recompiler/src/embed/index";
+} from "msc/embed/index";
 import { AppCommand, HaroSurface, HostPane, SurfaceMetrics, SurfaceValue } from "../surface/surface";
 import { packagesBeside } from "../config/packages";
 import { awaitCommand, closeInbox, closeInboxes, deliverCommand, openInbox, registerViewApi } from "./viewApi";

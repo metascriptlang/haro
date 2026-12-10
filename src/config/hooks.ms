@@ -20,7 +20,7 @@ import {
 	unboxBool,
 	unboxString,
 	unboxValue,
-} from "../../../recompiler/src/embed/index";
+} from "msc/embed/index";
 
 export interface Hooks {
 	interp: Interpreter;

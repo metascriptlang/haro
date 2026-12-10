@@ -7,7 +7,7 @@ import { configPath } from "../config/source";
 import {
 	HostPromise, RaiserHostValue, RaiserValue, boxString, boxVoid, hostPromise, hostPromiseValue, hostString, implementRoutine, rejectHostPromise,
 	resolveHostPromise, unboxString,
-} from "../../../recompiler/src/embed/index";
+} from "msc/embed/index";
 import { runPolled } from "../process/polled";
 import { SurfaceValue } from "../surface/contract";
 import { resumableAgents } from "../server/agents";

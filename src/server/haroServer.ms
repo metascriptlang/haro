@@ -32,7 +32,31 @@ when (!windows) {
 	extern function setsid(): int32;
 }
 when (macos) {
-	import { DETACH_ENV, SENTINEL, detachFromJob, holderCheckIn, holderDisclaim, launchThroughLaunchd, launchdUsable, receiveFromLauncher } from "./macLaunchd";
+	import { DETACH_ENV, DIRECT_ENV, SENTINEL, detachFromJob, holderCheckIn, holderDisclaim, launchThroughLaunchd, launchdUsable, receiveFromLauncher } from "./macLaunchd";
+
+	class Started { throughLaunchd: boolean = false; }
+
+	const started = new Started();
+
+	function launchdFallback(log: string, error: string): void {
+		const reason = `haro server: launchd startup failed; starting directly (may end with the launching app): ${error}`;
+		logged(reason);
+		const _noted = appendFile(log, `${reason}\n`);
+	}
+
+	// A detached run started directly (an older launcher, or a fallback without the marker) moves into
+	// a launchd job of its own before it takes the core lock, as `start` would have.
+	async function relaunchedThroughLaunchd(inv: Invocation): Promise<boolean> {
+		const direct = env.get(DIRECT_ENV) != "";
+		const _cleared = env.delete(DIRECT_ENV);
+		if (!inv.detach || direct || started.throughLaunchd || !launchdUsable()) { return false; }
+		const dir = stateDirOf(inv);
+		if (!ensureDir(dir).ok) { return false; }
+		const log = join(dir, LOG_NAME);
+		const via = await launchThroughLaunchd(execPath, runArgs(inv), log, logged);
+		if (!via.ok) { launchdFallback(log, via.error); }
+		return via.ok;
+	}
 }
 
 const LOG_NAME = "server.log";
@@ -68,6 +92,9 @@ function resourceRoot(): string {
 }
 
 async function run(inv: Invocation): Promise<int32> {
+	when (macos) {
+		if (await relaunchedThroughLaunchd(inv)) { return 0; }
+	}
 	if (inv.detach) {
 		when (!windows) { const _session = setsid(); }
 	}
@@ -166,15 +193,13 @@ async function start(inv: Invocation, say: (line: string) => void): Promise<int3
 		if (launchdUsable()) {
 			const via = await launchThroughLaunchd(execPath, runArgs(inv), log, logged);
 			launchd = via.ok;
-			if (!via.ok) {
-				const reason = `haro server: launchd startup failed; starting directly (may end with the launching app): ${via.error}`;
-				logged(reason);
-				const _noted = appendFile(log, `${reason}\n`);
-			}
+			if (!via.ok) { launchdFallback(log, via.error); }
 		}
 	}
 	if (!launchd) {
-		const detach = 'log=$1; shift; "$@" </dev/null >>"$log" 2>&1 &';
+		let mark = "";
+		when (macos) { mark = `${DIRECT_ENV}=1 `; }
+		const detach = `log=$1; shift; ${mark}"$@" </dev/null >>"$log" 2>&1 &`;
 		const launched = spawnProcess("/bin/sh", ["-c", detach, "haro-server", log, execPath, ...runArgs(inv)]);
 		if (!launched.ok) {
 			say(`starting ${execPath} failed: ${launched.error.message}`);
@@ -397,6 +422,7 @@ async function main(args: string[]): Promise<int32> {
 				return 1;
 			}
 			given = received.value;
+			started.throughLaunchd = true;
 		}
 	}
 	const parsed = parseArgs(given);

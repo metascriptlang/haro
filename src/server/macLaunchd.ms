@@ -19,6 +19,10 @@ const DIR_ID_OCTETS: int32 = 16;
 const GUI_CHECK_MS: int32 = 1000;
 const ACCESSORY_POLICY: int64 = 1;
 const AUDIT_GRAPHIC_FLAG: uint32 = 0x10;
+const STAT_WORDS: int32 = 36;
+const STAT_UID_WORD: int32 = 4;
+export const DIRECT_ENV = "HARO_LAUNCHD_DIRECT";
+const BUNDLE_TAIL = "/Haro Server.app/Contents/MacOS/haro-server";
 
 export struct Limit {
 	resource: int32;
@@ -136,6 +140,9 @@ when (macos) {
 	extern function getrlimit(resource: int32, limit: Ptr<uint64>): int32;
 	extern function setrlimit(resource: int32, limit: Ptr<uint64>): int32;
 	extern function killPid(pid: int32, sig: int32): int32 from "kill";
+	extern function lstat(path: cstring, buf: Ptr<uint32>): int32;
+	extern const S_IFMT: uint32 from "S_IFMT";
+	extern const S_IFDIR: uint32 from "S_IFDIR";
 	extern function getaudit_addr(info: Ptr<uint32>, size: int32): int32;
 	extern function dlopen(path: cstring, mode: int32): Ptr<void> | null;
 	extern function dlsym(handle: Ptr<void>, name: cstring): Ptr<void> | null;
@@ -145,10 +152,10 @@ when (macos) {
 	extern const RTLD_LAZY: int32 from "RTLD_LAZY";
 	extern const RTLD_GLOBAL: int32 from "RTLD_GLOBAL";
 
-	type ObjcClass = CFunction<(name: cstring) => Ptr<void>>;
-	type ObjcSelector = CFunction<(name: cstring) => Ptr<void>>;
-	type ObjcSend = CFunction<(target: Ptr<void>, selector: Ptr<void>) => Ptr<void>>;
-	type ObjcSendLong = CFunction<(target: Ptr<void>, selector: Ptr<void>, value: int64) => int8>;
+	type ObjcClass = CFunction<(name: cstring) => Ptr<void> | null>;
+	type ObjcSelector = CFunction<(name: cstring) => Ptr<void> | null>;
+	type ObjcSend = CFunction<(target: Ptr<void> | null, selector: Ptr<void> | null) => Ptr<void> | null>;
+	type ObjcSendLong = CFunction<(target: Ptr<void> | null, selector: Ptr<void> | null, value: int64) => int8>;
 
 	function argBlock(args: string[]): Vec<uint8> {
 		let block: Vec<uint8> = [];
@@ -163,6 +170,7 @@ when (macos) {
 	function capture(args: string[]): Result<Inherited, string> {
 		const pairs = envPairs();
 		pairs.delete(DETACH_ENV);
+		pairs.delete(DIRECT_ENV);
 		pairs.delete("XPC_FLAGS");
 		pairs.set("XPC_SERVICE_NAME", "0");
 		const vars: string[] = [];
@@ -238,6 +246,14 @@ when (macos) {
 		}
 	}
 
+	function ownedDirectory(path: string): boolean {
+		const st: uint32[] = [];
+		for (let i: int32 = 0; i < STAT_WORDS; i++) { st.push(0); }
+		if (lstat(path, st as Span<uint32> as Ptr<uint32>) != 0) { return false; }
+		const mode = st[2] & 0xffff;
+		return (mode & S_IFMT) == S_IFDIR && st[STAT_UID_WORD] == getuid();
+	}
+
 	function removeStaleDirs(root: string, nowMs: number, log: (line: string) => void): void {
 		const names = readDirNames(root);
 		if (!names.ok) { return; }
@@ -250,7 +266,7 @@ when (macos) {
 			if (Number.isNaN(pid) || pid <= 0 || Number.isNaN(stamp) || nowMs - stamp < STALE_MS) { continue; }
 			if (killPid(pid as int32, 0) == 0 || errno != ESRCH) { continue; }
 			const path = join(root, name);
-			if (!isDir(path)) { continue; }
+			if (!ownedDirectory(path)) { continue; }
 			if (!removeAll(path).ok) { log(`haro server: cannot remove abandoned launchd directory ${path}`); }
 		}
 	}
@@ -394,7 +410,7 @@ when (macos) {
 
 	export function bundledExe(): string {
 		const real = realpath(execPath);
-		return real.includes(".app/Contents/MacOS/") ? real : execPath;
+		return real.endsWith(BUNDLE_TAIL) ? real : execPath;
 	}
 
 	// A holder makes itself the responsible process for privacy prompts, instead of the app or
@@ -417,7 +433,7 @@ when (macos) {
 	// A holder registers as an accessory application, so its coalition stays represented after GUI
 	// programs started in its terminals quit.
 	export async function holderCheckIn(): Promise<Result<void, string>> {
-		if (!bundledExe().includes(".app/Contents/MacOS/")) { return Result.ok(undefined); }
+		if (!bundledExe().endsWith(BUNDLE_TAIL)) { return Result.ok(undefined); }
 		const session = graphicSession();
 		if (session === null) { return Result.ok(undefined); }
 		const usable = await launchctlWithin(["print", `login/${session}`], GUI_CHECK_MS);
@@ -439,6 +455,7 @@ when (macos) {
 		const _policy = sendLong(app, sel("setActivationPolicy:"), ACCESSORY_POLICY);
 		const _launched = send(app, sel("finishLaunching"));
 		const _drained = send(pool, sel("drain"));
+		if (app === null) { return Result.err("cannot register holder as an accessory application"); }
 		return Result.ok(undefined);
 	}
 

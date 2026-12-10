@@ -34,6 +34,7 @@ import {
 	setCursor,
 	loadSound,
 	playSound,
+	resourcePath,
 } from "../../../ion/src/index";
 import { useDesktop, viewHoldsBadge, viewHoldsTitle } from "./viewApi";
 import { ionWakeLoop } from "../../../ion/src/platform/bridge.h";
@@ -615,13 +616,14 @@ function ignoreStart(v: WorkspaceView, first: RunningPane): void {}
 
 async function runClient(): Promise<int32> {
 	const path = socketPath();
-	const connected = await connectLocal(path);
+	const bundled = resourcePath() != "";
+	const connected = await connectLocal(path, bundled);
 	if (!connected.ok) { failVisibly(connected.error); }
 	const server = await attachedTo(connected.value, path);
 	return await openWindow(CLIENT_LAUNCH, ignoreStart, {
 		link: server.link,
 		attached: server.attached,
-		dial: dialLocal(path),
+		dial: dialLocal(path, bundled),
 		label: "",
 		remotes: true,
 	});

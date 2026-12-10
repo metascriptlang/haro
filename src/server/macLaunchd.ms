@@ -137,13 +137,13 @@ when (macos) {
 	extern function getpid(): int32;
 	extern function getppid(): int32;
 	extern function umask(mask: uint16): uint16;
-	extern function getrlimit(resource: int32, limit: Ptr<uint64>): int32;
-	extern function setrlimit(resource: int32, limit: Ptr<uint64>): int32;
+	extern function getrlimit(resource: int32, limit: Ptr<void>): int32;
+	extern function setrlimit(resource: int32, limit: Ptr<void>): int32;
 	extern function killPid(pid: int32, sig: int32): int32 from "kill";
-	extern function lstat(path: cstring, buf: Ptr<uint32>): int32;
+	extern function lstat(path: cstring, buf: Ptr<void>): int32;
 	extern const S_IFMT: uint32 from "S_IFMT";
 	extern const S_IFDIR: uint32 from "S_IFDIR";
-	extern function getaudit_addr(info: Ptr<uint32>, size: int32): int32;
+	extern function getaudit_addr(info: Ptr<void>, size: int32): int32;
 	extern function dlopen(path: cstring, mode: int32): Ptr<void> | null;
 	extern function dlsym(handle: Ptr<void>, name: cstring): Ptr<void> | null;
 	extern const errno: int32 from "errno";
@@ -178,7 +178,7 @@ when (macos) {
 		const limits: Limit[] = [];
 		for (let resource: int32 = 0; ; resource++) {
 			const slot: uint64[] = [0, 0];
-			if (getrlimit(resource, slot as Span<uint64> as Ptr<uint64>) != 0) {
+			if (getrlimit(resource, slot as Span<uint64> as Ptr<void>) != 0) {
 				if (errno == EINVAL) { break; }
 				return Result.err(`getrlimit ${resource} failed (errno ${errno})`);
 			}
@@ -190,15 +190,15 @@ when (macos) {
 	function restore(inherited: Inherited): Result<void, string> {
 		for (const l of inherited.limits) {
 			const current: uint64[] = [0, 0];
-			if (getrlimit(l.resource, current as Span<uint64> as Ptr<uint64>) != 0) {
+			if (getrlimit(l.resource, current as Span<uint64> as Ptr<void>) != 0) {
 				return Result.err(`getrlimit ${l.resource} failed (errno ${errno})`);
 			}
 			if (current[0] == l.soft && current[1] == l.hard) { continue; }
 			const wanted: uint64[] = [l.soft, l.hard];
-			if (setrlimit(l.resource, wanted as Span<uint64> as Ptr<uint64>) != 0) {
+			if (setrlimit(l.resource, wanted as Span<uint64> as Ptr<void>) != 0) {
 				return Result.err(`cannot restore resource limit ${l.resource} (errno ${errno})`);
 			}
-			const _read = getrlimit(l.resource, current as Span<uint64> as Ptr<uint64>);
+			const _read = getrlimit(l.resource, current as Span<uint64> as Ptr<void>);
 			if (current[0] != l.soft || current[1] != l.hard) {
 				return Result.err(`resource limit ${l.resource} was clamped instead of inherited`);
 			}
@@ -249,7 +249,7 @@ when (macos) {
 	function ownedDirectory(path: string): boolean {
 		const st: uint32[] = [];
 		for (let i: int32 = 0; i < STAT_WORDS; i++) { st.push(0); }
-		if (lstat(path, st as Span<uint32> as Ptr<uint32>) != 0) { return false; }
+		if (lstat(path, st as Span<uint32> as Ptr<void>) != 0) { return false; }
 		const mode = st[2] & 0xffff;
 		return (mode & S_IFMT) == S_IFDIR && st[STAT_UID_WORD] == getuid();
 	}
@@ -426,7 +426,7 @@ when (macos) {
 
 	function graphicSession(): int32 | null {
 		const info: uint32[] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-		if (getaudit_addr(info as Span<uint32> as Ptr<uint32>, 48) != 0) { return null; }
+		if (getaudit_addr(info as Span<uint32> as Ptr<void>, 48) != 0) { return null; }
 		return (info[10] & AUDIT_GRAPHIC_FLAG) != 0 ? info[9] as int32 : null;
 	}
 

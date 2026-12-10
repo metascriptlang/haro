@@ -1496,6 +1496,37 @@ test "cursor uses the mounted terminal's position when chrome moves" {
 	} finally { await closeAll(t); }
 }
 
+test "a shown sidebar takes the pane area's spare width, so the pane area holds whole cells" {
+	const t = await twoHosts();
+	const v = t.v;
+	try {
+		assert await until((): boolean => t.build.state == LinkState.Connected);
+		registerChromeFont();
+		v.font.setFontFamily(CHROME_FONT_FAMILY);
+		v.sidebarTakesSpare = (): boolean => true;
+		v.setSidebarToggled(true);
+		flush();
+		const area = (width: number): NeonEvent => {
+			const e = neonEvent("layout");
+			e.width = width;
+			e.height = 450;
+			return e;
+		};
+		v.laidOut(area(803.5));
+		const cell = v.font.metrics.cellWidth();
+		const spare = v.spare();
+		const cols = v.cols;
+		assert cell > 0 && spare >= 0 && spare < cell, `${spare} of ${cell}`;
+		v.laidOut(area(803.5 - spare));
+		assert v.cols == cols && Math.abs(v.spare() - spare) < 0.001, `${v.cols}/${cols} ${v.spare()}/${spare}`;
+		assert Math.abs(803.5 - spare - 2 * v.inset() - cols * cell) < 0.001;
+		v.setSidebarToggled(false);
+		flush();
+		v.laidOut(area(803.5 + 268));
+		assert v.spare() == 0;
+	} finally { await closeAll(t); }
+}
+
 test "a host that refuses the window shows refused, is not dialed again, and leaves local panes working" {
 	const t = await twoHosts();
 	const v = t.v;

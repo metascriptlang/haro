@@ -1,10 +1,10 @@
 import { MouseButton } from "./mouseButton";
 import { KeyEvent } from "../keys/keys";
 import { CellInk } from "../grid/lines";
-import { NativePty, open as openNative, toPty as asNativePty } from "../pty/pty";
+import { NativePty, argvOf, open as openNative, toPty as asNativePty } from "../pty/pty";
 import { Replay, ofText, toPty } from "../pty/replay";
 import { Pty, PtyError } from "../pty/transport";
-import { RemotePty, Seed, asPty, dropInbound, empty, feed, takeTyped } from "../pty/remote";
+import { RemotePty, Seed, asPty, dropInbound, empty, exited, feed, held, takeTyped } from "../pty/remote";
 import { reseeded } from "../session/session";
 import { nativeSnapshot, snapshot } from "../vt/snapshot";
 import { Annotation, Decoration, FrameRows, none } from "./rows";
@@ -89,7 +89,7 @@ export struct PtySpec {
 export const PANE_ID_ENV = "HARO_PANE_ID";
 export const SERVER_BIN_ENV = "HARO_SERVER_BIN";
 
-function paneEnv(paneId: int32 | null): string[] {
+export function paneEnv(paneId: int32 | null): string[] {
 	if (paneId === null) { return []; }
 	const installed = localServerPath();
 	const server = exists(installed) ? installed : execPath;
@@ -142,9 +142,9 @@ export actor Shell {
 	private spawned: Spawned = new Spawned();
 	private initialDirectory: string;
 
-	constructor(spec: PtySpec, teed: boolean = false, seed: Seed | null = null) {
+	constructor(spec: PtySpec, teed: boolean = false, seed: Seed | null = null, inHolder: boolean = false) {
 		this.initialDirectory = spec.cwd ?? cwd();
-		const remote = seed === null ? null : RemotePty.empty();
+		const remote = inHolder ? RemotePty.held() : seed === null ? null : RemotePty.empty();
 		const opened = openTerm(remote === null ? spec.openerOf(this.spawned) : remote.openerOf());
 		if (opened.ok) {
 			if (teed) { opened.value.tee = Tee.fresh(); }
@@ -197,6 +197,22 @@ export actor Shell {
 		if (remote === null || io === null) { return; }
 		if (!remote.feed(first, last, bytes)) { io.outOfOrder(); }
 		io.term.decor.ahead.heardOutput();
+	}
+
+	exited(code: int32, signal: int32): void { this.remote?.exited(code, signal); }
+
+	heldForeground(busy: boolean, group: int32): void {
+		const remote = this.remote;
+		if (remote === null) { return; }
+		remote.busy = busy;
+		remote.foreground = group > 0 ? argvOf(group) : [];
+	}
+
+	replies(): Vec<uint8> {
+		const remote = this.remote;
+		if (remote === null) { return []; }
+		let got = remote.takeTyped();
+		return move got;
 	}
 
 	predict(enabled: boolean, rttMs: float64): void { this.io?.term.decor.ahead.predict(enabled, rttMs); }

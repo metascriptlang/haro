@@ -1,0 +1,285 @@
+import {
+	ForegroundIsPayload,
+	GoodbyeMode,
+	HOLDER_VERSION,
+	HeldExit,
+	HolderDecoder,
+	HolderFrame,
+	KIND_BYE,
+	KIND_EXITED,
+	KIND_FOREGROUND_IS,
+	KIND_OUTPUT,
+	KIND_SPAWNED,
+	KIND_SPAWN_FAILED,
+	KIND_TAIL,
+	KIND_WELCOME,
+	ResizePayload,
+	SpawnPayload,
+	WelcomePayload,
+	checkWelcomeVersion,
+	create,
+	encodeForeground,
+	encodeGoodbye,
+	encodeHello,
+	encodeInput,
+	encodeRelease,
+	encodeResize,
+	encodeSignal,
+	encodeSpawn,
+	parseExitedPayload,
+	parseForegroundIsPayload,
+	parseSpawnFailedPayload,
+	parseWelcomePayload,
+	push,
+} from "./holderProtocol";
+import { CloseReason, Connection } from "./transport";
+
+export const WELCOME_MS: int32 = 10000;
+export const BYE_MS: int32 = 6000;
+export const SIGHUP_NUMBER: int32 = 1;
+export const SIGKILL_NUMBER: int32 = 9;
+export const SIGTERM_NUMBER: int32 = 15;
+
+// Where one terminal the holder runs for this server delivers what its program does.
+export interface HeldTerm {
+	output: (bytes: uint8[]) => void;
+	exited: (exit: HeldExit) => void;
+}
+
+function ignoreFailure(failure: string | null): void {}
+function ignoreAnswer(answer: ForegroundIsPayload | null): void {}
+function ignoreEnd(ended: boolean): void {}
+function ignoreLost(why: string): void {}
+
+class Spawning {
+	readonly pane: uint32;
+	readonly term: HeldTerm;
+	resolve: (failure: string | null) => void = ignoreFailure;
+
+	constructor(pane: uint32, term: HeldTerm) {
+		this.pane = pane;
+		this.term = term;
+	}
+}
+
+class Asking {
+	readonly pane: uint32;
+	resolve: (answer: ForegroundIsPayload | null) => void = ignoreAnswer;
+
+	constructor(pane: uint32) { this.pane = pane; }
+}
+
+// This server's side of its holder: every terminal it opens runs there, so its programs outlive it.
+export class HolderLink {
+	readonly conn: Connection;
+	readonly log: (line: string) => void;
+	decoder: HolderDecoder = HolderDecoder.create();
+	welcome: WelcomePayload | null = null;
+	terms: Map<uint32, HeldTerm> = new Map();
+	spawning: Spawning[] = [];
+	asking: Asking[] = [];
+	leaving: boolean = false;
+	closed: boolean = false;
+	welcomed: (failure: string | null) => void = ignoreFailure;
+	ended: (ended: boolean) => void = ignoreEnd;
+	lost: (why: string) => void = ignoreLost;
+
+	constructor(conn: Connection, log: (line: string) => void) {
+		this.conn = conn;
+		this.log = log;
+	}
+}
+
+export async function open(
+	this typeof HolderLink,
+	conn: Connection,
+	log: (line: string) => void,
+): Promise<Result<HolderLink, string>> {
+	const link = new HolderLink(conn, log);
+	const answered = new Promise<string | null>((resolve: (failure: string | null) => void): void => {
+		link.welcomed = resolve;
+	});
+	conn.start(
+		(chunk: uint8[]): void => { link.received(chunk); },
+		(why: CloseReason): void => { link.closedBy(why); },
+	);
+	if (!conn.send(encodeHello({ version: HOLDER_VERSION }))) {
+		conn.close();
+		return Result.err("the hello to the holder was not sent");
+	}
+	const timer = setTimeout((): void => {
+		link.answer(`the holder sent no welcome within ${WELCOME_MS} ms`);
+	}, WELCOME_MS);
+	const failed = await answered;
+	clearTimeout(timer);
+	if (failed !== null) {
+		conn.close();
+		return Result.err(failed);
+	}
+	return Result.ok(link);
+}
+
+function answer(this link: HolderLink, failure: string | null): void {
+	const welcomed = link.welcomed;
+	link.welcomed = ignoreFailure;
+	welcomed(failure);
+}
+
+function received(this link: HolderLink, chunk: uint8[]): void {
+	if (link.closed) { return; }
+	const frames = link.decoder.push(chunk);
+	if (!frames.ok) {
+		link.log(`haro server: the holder sent a broken frame: ${frames.error.toString()}`);
+		link.conn.close();
+		return;
+	}
+	for (const frame of frames.value) {
+		if (link.closed) { return; }
+		link.frame(frame);
+	}
+}
+
+function frame(this link: HolderLink, f: HolderFrame): void {
+	const pane = f.pane;
+	if (link.welcome === null) {
+		if (f.kind != KIND_WELCOME) {
+			link.answer(`the holder began with frame ${f.kind}, not a welcome`);
+			return;
+		}
+		const w = parseWelcomePayload(f.payload);
+		if (!w.ok) {
+			link.answer(`the holder's welcome: ${w.error}`);
+			return;
+		}
+		const checked = checkWelcomeVersion(w.value);
+		if (!checked.ok) {
+			link.answer(`the holder's welcome: ${checked.error}`);
+			return;
+		}
+		link.welcome = w.value;
+		link.answer(null);
+		return;
+	}
+	match (f.kind) {
+		KIND_OUTPUT => { link.terms.get(pane)?.output(f.payload); },
+		KIND_SPAWNED => { link.spawned(pane, null); },
+		KIND_SPAWN_FAILED => {
+			const failed = parseSpawnFailedPayload(f.payload);
+			link.spawned(pane, failed.ok ? failed.value.error : `the holder's refusal: ${failed.error}`);
+		},
+		KIND_EXITED => {
+			const term = link.terms.get(pane) ?? null;
+			if (term === null) { return; }
+			link.terms.delete(pane);
+			const _released = link.conn.send(encodeRelease(pane));
+			const exited = parseExitedPayload(f.payload);
+			term.exited(exited.ok ? exited.value.exit : { code: null, signal: null });
+		},
+		KIND_FOREGROUND_IS => {
+			const at = link.asking.findIndex((a: Asking): boolean => a.pane == pane);
+			if (at < 0) { return; }
+			const asked = link.asking[at];
+			link.asking.splice(at, 1);
+			const got = parseForegroundIsPayload(f.payload);
+			asked.resolve(got.ok ? got.value : null);
+		},
+		KIND_TAIL => {},
+		KIND_BYE => {},
+		_ => { link.log(`haro server: the holder sent frame ${f.kind}, which a server never takes`); },
+	}
+}
+
+// Output for a pane id belongs to the program the last SPAWNED named: bytes still in flight from one
+// released before it are dropped.
+function spawned(this link: HolderLink, pane: uint32, failure: string | null): void {
+	const at = link.spawning.findIndex((s: Spawning): boolean => s.pane == pane);
+	if (at < 0) { return; }
+	const s = link.spawning[at];
+	link.spawning.splice(at, 1);
+	if (failure === null) { link.terms.set(pane, s.term); }
+	s.resolve(failure);
+}
+
+function closedBy(this link: HolderLink, why: CloseReason): void {
+	if (link.closed) { return; }
+	link.closed = true;
+	link.answer(`the holder closed the link before its welcome: ${why.toString()}`);
+	const spawning = link.spawning;
+	link.spawning = [];
+	for (const s of spawning) { s.resolve("the holder is gone"); }
+	const asking = link.asking;
+	link.asking = [];
+	for (const a of asking) { a.resolve(null); }
+	const terms = [...link.terms.values()];
+	link.terms.clear();
+	const leaving = link.leaving;
+	if (!leaving) {
+		for (const term of terms) { term.exited({ code: 128 + SIGKILL_NUMBER, signal: SIGKILL_NUMBER }); }
+	}
+	const ended = link.ended;
+	link.ended = ignoreEnd;
+	ended(true);
+	if (!leaving && link.welcome !== null) { link.lost(`the link to the holder closed: ${why.toString()}`); }
+}
+
+export async function spawn(this link: HolderLink, pane: uint32, spec: SpawnPayload, term: HeldTerm): Promise<string | null> {
+	if (link.closed || link.leaving) { return "the holder is gone"; }
+	const s = new Spawning(pane, term);
+	const done = new Promise<string | null>((resolve: (failure: string | null) => void): void => {
+		s.resolve = resolve;
+	});
+	link.spawning.push(s);
+	if (!link.conn.send(encodeSpawn(pane, spec))) {
+		link.spawning = link.spawning.filter((other: Spawning): boolean => other !== s);
+		return "the holder is gone";
+	}
+	return await done;
+}
+
+export function input(this link: HolderLink, pane: uint32, bytes: Readonly<Span<uint8>>): boolean {
+	return link.conn.send(encodeInput(pane, bytes));
+}
+
+export function resizeHeld(this link: HolderLink, pane: uint32, size: ResizePayload): void {
+	const _sent = link.conn.send(encodeResize(pane, size));
+}
+
+export function signal(this link: HolderLink, pane: uint32, sig: int32): void {
+	const _sent = link.conn.send(encodeSignal(pane, { signal: sig }));
+}
+
+export function releaseHeld(this link: HolderLink, pane: uint32): void {
+	link.terms.delete(pane);
+	const _sent = link.conn.send(encodeRelease(pane));
+}
+
+export async function askForeground(this link: HolderLink, pane: uint32): Promise<ForegroundIsPayload | null> {
+	if (link.closed) { return null; }
+	const a = new Asking(pane);
+	const answered = new Promise<ForegroundIsPayload | null>((resolve: (answer: ForegroundIsPayload | null) => void): void => {
+		a.resolve = resolve;
+	});
+	link.asking.push(a);
+	if (!link.conn.send(encodeForeground(pane))) {
+		link.asking = link.asking.filter((other: Asking): boolean => other !== a);
+		return null;
+	}
+	return await answered;
+}
+
+// Shutdown: the holder ends every program and exits. Returns once it let go of the link, or after BYE_MS.
+export async function goodbye(this link: HolderLink, mode: GoodbyeMode): Promise<void> {
+	if (link.closed || link.leaving) { return; }
+	link.leaving = true;
+	const ended = new Promise<boolean>((resolve: (ended: boolean) => void): void => { link.ended = resolve; });
+	if (!link.conn.send(encodeGoodbye({ mode: mode }))) {
+		link.conn.close();
+		return;
+	}
+	const timer = setTimeout((): void => {
+		link.log(`haro server: the holder did not let go within ${BYE_MS} ms of the goodbye`);
+		link.conn.close();
+	}, BYE_MS);
+	const _ended = await ended;
+	clearTimeout(timer);
+}

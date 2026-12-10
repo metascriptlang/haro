@@ -343,7 +343,7 @@ when (macos) {
 	}
 }
 
-function argvOf(pid: int32): string[] {
+export function argvOf(pid: int32): string[] {
 	when (macos) {
 		let limit: int32[1] = [0];
 		let size: uint64[1] = [4];

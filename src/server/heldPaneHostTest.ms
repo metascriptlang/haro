@@ -1,0 +1,277 @@
+when (!windows) {
+	import { ensureDir, readFile, removeAll } from "std/fs";
+	import { join } from "std/fs/path";
+	import { tmpDir } from "std/os";
+	import { PaneId } from "../workspace/tree";
+	import { TermError } from "../controller/term";
+	import { CommandKind, Workspace, WorkspaceCommand, apply, create } from "../workspace/workspace";
+	import { PaneHost, PaneSink, apply as applyEvent, busy, closeAll, endHeld, open, paneOf, write } from "./paneHost";
+	import { GoodbyeMode } from "./holderProtocol";
+	import { Holder, start, stop } from "./holderServer";
+	import { HolderLink, askForeground, goodbye, open as openLink } from "./holderLink";
+	import { connectToUnix } from "./transport";
+	import { CoreLock, releaseCoreLock, takeCoreLock } from "./core";
+
+	@include("unistd.h");
+	@include("signal.h");
+	@include("fcntl.h");
+	@include("sys/file.h");
+
+	extern function getpid(): int32;
+	extern function kill(pid: int32, sig: int32): int32;
+	extern const O_RDWR: int32 from "O_RDWR";
+	extern const LOCK_EX: int32 from "LOCK_EX";
+	extern const LOCK_NB: int32 from "LOCK_NB";
+	extern function openFd(path: cstring, flags: int32, mode: int32): int32 from "open";
+	extern function closeFd(fd: int32): int32 from "close";
+	extern function flockFd(fd: int32, op: int32): int32 from "flock";
+
+	const COLS: int32 = 80;
+	const ROWS: int32 = 24;
+	const WAIT_MS: float64 = 10000;
+	const NO_SUPERVISION_MS: int32 = 600000;
+
+	class Seen {
+		printed: Map<int32, string> = new Map();
+		exits: string = "";
+		fatal: string = "";
+	}
+
+	let made: int32 = 0;
+
+	function socketIn(): string {
+		made += 1;
+		return join(join(tmpDir(), `haro-held-${getpid()}-${made}`), "h.sock");
+	}
+
+	function cleanUp(socket: string): void {
+		const _removed = removeAll(socket.slice(0, socket.lastIndexOf("/")));
+	}
+
+	function sinkOf(seen: Seen): PaneSink {
+		return {
+			output: (pane: PaneId, seq: int64, bytes: Readonly<Span<uint8>>, readAt: float64): void => {
+				const id = pane as int32;
+				seen.printed.set(id, (seen.printed.get(id) ?? "") + bytes.asString());
+			},
+			exit: (pane: PaneId, code: int32): void => { seen.exits += `${pane as int32}:${code} `; },
+			failed: (pane: PaneId, failure: string): void => { seen.fatal += `${pane as int32}: ${failure}\n`; },
+			room: (pane: PaneId): boolean => true,
+			changed: (): void => {},
+		};
+	}
+
+	class Rig {
+		readonly socket: string;
+		readonly holder: Holder;
+		readonly link: HolderLink;
+		readonly host: PaneHost;
+		readonly seen: Seen = new Seen();
+		readonly ws: Workspace;
+
+		constructor(socket: string, holder: Holder, link: HolderLink, ws: Workspace) {
+			this.socket = socket;
+			this.holder = holder;
+			this.link = link;
+			this.ws = ws;
+			this.host = PaneHost.open(
+				{ command: "exec sh -m", shellScripts: null, startIn: tmpDir(), originCwd: false },
+				sinkOf(this.seen), async (): Promise<Result<HolderLink, string>> => Result.ok(link));
+		}
+	}
+
+	async function rig(): Promise<Rig> {
+		const socket = socketIn();
+		const held = Holder.start({
+			socket: socket, build: "test-build", graceMs: NO_SUPERVISION_MS,
+			launchCore: (): void => {}, log: (line: string): void => {},
+		});
+		if (!held.ok) { throw new Error(`no holder: ${held.error}`); }
+		const conn = await connectToUnix(socket, 2000);
+		if (!conn.ok) { throw new Error(`no connection to ${socket}`); }
+		const link = await HolderLink.openLink(conn.value, (line: string): void => {});
+		if (!link.ok) { throw new Error(`no link: ${link.error}`); }
+		const ws = Workspace.create({ cols: 1, rows: 1 });
+		if (!ws.ok) { throw new Error("no workspace"); }
+		return new Rig(socket, held.value, link.value, ws.value);
+	}
+
+	async function ran(r: Rig, c: WorkspaceCommand): Promise<void> {
+		const events = r.ws.apply(c, COLS, ROWS);
+		if (!events.ok) {
+			r.seen.fatal += `${c.kind.toString()}: ${events.error.toString()}\n`;
+			return;
+		}
+		for (const e of events.value) {
+			const refused = await r.host.applyEvent(e);
+			if (refused !== null) { r.seen.fatal += `${e.kind.toString()}: ${refused.toString()}\n`; }
+		}
+	}
+
+	async function until(done: () => boolean): Promise<boolean> {
+		const deadline = performance.now() + WAIT_MS;
+		while (!done()) {
+			if (performance.now() > deadline) { return false; }
+			await sleepAsync(5);
+		}
+		return true;
+	}
+
+	function printed(r: Rig, id: int32): string { return r.seen.printed.get(id) ?? ""; }
+
+	function typed(r: Rig, id: int32, text: string): boolean {
+		return r.host.write(id as PaneId, [...text.asBytes()]);
+	}
+
+	function pidOf(r: Rig, id: int32): int32 {
+		for (const pane of r.holder.panes) {
+			if (pane.id == (id as uint32)) { return pane.pid() as int32; }
+		}
+		return -1;
+	}
+
+	test "a pane opened with a holder runs its program there: its output reaches the pane, typing reaches the program, and the screen answers its queries" {
+		const r = await rig();
+		try {
+			await ran(r, { kind: CommandKind.NewTab });
+			assert r.host.paneOf(1 as PaneId) !== null, r.seen.fatal;
+			assert r.holder.panes.length == 1;
+			assert typed(r, 1, "echo held-$((6 * 7))\r");
+			assert await until((): boolean => printed(r, 1).includes("held-42")), printed(r, 1);
+			assert typed(r, 1, "stty -icanon -echo; printf '\\033[6n'; r=; while c=$(dd bs=1 count=1 2>/dev/null); [ \"$c\" != R ]; do r=\"$r$c\"; done; stty sane; echo \"got-${r#?}\"\r");
+			assert await until((): boolean => printed(r, 1).includes("got-[")), printed(r, 1);
+			assert typed(r, 1, "sleep 5\r");
+			assert await until((): boolean => printed(r, 1).includes("sleep 5"));
+			let isBusy = false;
+			const deadline = performance.now() + WAIT_MS;
+			while (!isBusy && performance.now() < deadline) {
+				isBusy = await r.host.busy(1 as PaneId);
+				await sleepAsync(20);
+			}
+			const asked = await r.link.askForeground(1 as uint32);
+			assert isBusy, `the holder's foreground job did not make the pane busy: ${asked?.pgid} ${asked?.busy} ${asked?.foreground} child ${pidOf(r, 1)} ${printed(r, 1).slice(-200)}`;
+			assert r.seen.fatal == "", r.seen.fatal;
+		} finally {
+			await r.link.goodbye(GoodbyeMode.Shutdown);
+			await r.host.closeAll();
+			r.holder.stop();
+			cleanUp(r.socket);
+		}
+	}
+
+	test "a held program's exit ends its pane with its code, and closing a pane ends its program in the holder" {
+		const r = await rig();
+		try {
+			await ran(r, { kind: CommandKind.NewTab });
+			await ran(r, { kind: CommandKind.NewTab });
+			assert r.holder.panes.length == 2, r.seen.fatal;
+			assert typed(r, 1, "exit 3\r");
+			assert await until((): boolean => r.seen.exits.includes("1:3 ")), r.seen.exits;
+			assert await until((): boolean => r.holder.panes.every((p): boolean => p.id != (1 as uint32))),
+				"the holder still keeps the exited program";
+			const second = pidOf(r, 2);
+			assert second > 0;
+			await ran(r, { kind: CommandKind.ClosePane, pane: 2 as PaneId });
+			assert await until((): boolean => r.holder.panes.every((p): boolean => p.id != (2 as uint32)));
+			assert await until((): boolean => kill(second, 0) != 0), "the closed pane's program still runs";
+		} finally {
+			await r.link.goodbye(GoodbyeMode.Shutdown);
+			await r.host.closeAll();
+			r.holder.stop();
+			cleanUp(r.socket);
+		}
+	}
+
+	test "a server that says goodbye ends its programs, and one that vanishes leaves them running in the holder" {
+		const gone = await rig();
+		let kept = -1;
+		try {
+			await ran(gone, { kind: CommandKind.NewTab });
+			kept = pidOf(gone, 1);
+			assert kept > 0, gone.seen.fatal;
+			gone.link.conn.close();
+			await sleepAsync(200);
+			assert gone.holder.panes.length == 1 && kill(kept, 0) == 0, "the program ended with its server";
+		} finally {
+			gone.holder.stop();
+			cleanUp(gone.socket);
+		}
+
+		const r = await rig();
+		try {
+			await ran(r, { kind: CommandKind.NewTab });
+			const pid = pidOf(r, 1);
+			assert pid > 0, r.seen.fatal;
+			await r.link.goodbye(GoodbyeMode.Shutdown);
+			assert await until((): boolean => kill(pid, 0) != 0), "the program outlived a shutdown";
+			assert (await r.holder.finished) == 0;
+		} finally {
+			await r.host.closeAll();
+			r.holder.stop();
+			cleanUp(r.socket);
+		}
+	}
+
+	test "stopping hangs up, terminates and at last kills every held program, then lets the holder exit" {
+		const r = await rig();
+		try {
+			await ran(r, { kind: CommandKind.NewTab });
+			assert typed(r, 1, "trap '' HUP TERM; echo deaf-$((2 + 3))\r");
+			assert await until((): boolean => printed(r, 1).includes("deaf-5")), printed(r, 1);
+			const pid = pidOf(r, 1);
+			const began = performance.now();
+			await r.host.endHeld();
+			const took = performance.now() - began;
+			assert kill(pid, 0) != 0, "a program that ignores HUP and TERM outlived the stop";
+			assert took >= 900 && took < 4000, `the stop took ${took} ms`;
+			assert (await r.holder.finished) == 0;
+		} finally {
+			await r.host.closeAll();
+			r.holder.stop();
+			cleanUp(r.socket);
+		}
+	}
+
+	test "a pane closed while its program starts leaves no program in the holder" {
+		const r = await rig();
+		try {
+			const opened = r.ws.apply({ kind: CommandKind.NewTab }, COLS, ROWS);
+			assert opened.ok;
+			if (!opened.ok) { return; }
+			const starts = opened.value.map((e): Promise<TermError | null> => r.host.applyEvent(e));
+			const closed = r.ws.apply({ kind: CommandKind.ClosePane, pane: 1 as PaneId }, COLS, ROWS);
+			assert closed.ok;
+			if (closed.ok) {
+				for (const e of closed.value) { const _r = await r.host.applyEvent(e); }
+			}
+			for (const s of starts) { const _s = await s; }
+			assert r.host.paneOf(1 as PaneId) === null;
+			assert await until((): boolean => r.holder.panes.length == 0), "the late program still runs";
+		} finally {
+			await r.link.goodbye(GoodbyeMode.Shutdown);
+			await r.host.closeAll();
+			r.holder.stop();
+			cleanUp(r.socket);
+		}
+	}
+
+	test "one core holds its lock until it lets go, and the lock names its socket" {
+		const socket = socketIn();
+		const dir = socket.slice(0, socket.lastIndexOf("/"));
+		assert ensureDir(dir).ok;
+		try {
+			const lockPath = `${dir}/core.lock`;
+			assert takeCoreLock(lockPath, socket) == CoreLock.Taken;
+			const named = readFile(lockPath);
+			assert named.ok && named.value == socket;
+			const other = openFd(lockPath, O_RDWR, 0);
+			assert other >= 0;
+			assert flockFd(other, LOCK_EX | LOCK_NB) != 0, "a second core took the lock";
+			releaseCoreLock();
+			assert flockFd(other, LOCK_EX | LOCK_NB) == 0;
+			const _closed = closeFd(other);
+		} finally {
+			cleanUp(socket);
+		}
+	}
+}

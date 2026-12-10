@@ -39,6 +39,8 @@ import {
 	snapshot,
 	wake as wakePanes,
 	write,
+	HolderStart,
+	endHeld,
 } from "./paneHost";
 import {
 	Decoder,
@@ -1090,7 +1092,10 @@ async function shutdown(this s: Server, code: int32): Promise<void> {
 		s.keepNow();
 	}
 	const host = s.host;
-	if (host !== null) { await host.closeAll(); }
+	if (host !== null) {
+		await host.endHeld();
+		await host.closeAll();
+	}
 	for (const c of s.clients) { c.conn.finish(); }
 	const deadline = Date.now() + FLUSH_ON_EXIT_MS;
 	while (s.clients.length > 0 && Date.now() < deadline) { await sleepAsync(5); }
@@ -1139,7 +1144,12 @@ export function listenRefusal(path: string, e: ListenError): string {
 	};
 }
 
-export async function start(this typeof Server, setup: ServerSetup): Promise<Result<Server, string>> {
+// With a holder every program runs there and this server owns no PTY, so the programs outlive it.
+export async function start(
+	this typeof Server,
+	setup: ServerSetup,
+	holder: HolderStart | null = null,
+): Promise<Result<Server, string>> {
 	const workspace = Workspace.create(setup.dividerCells);
 	if (!workspace.ok) { return Result.err(`no workspace: ${workspace.error.toString()}`); }
 	const s = new Server(setup, workspace.value);
@@ -1161,8 +1171,8 @@ export async function start(this typeof Server, setup: ServerSetup): Promise<Res
 		},
 		room: (pane: PaneId): boolean => s.room(pane),
 		changed: (): void => { s.broadcastLayouts(); },
-	});
-	if (!s.openWake()) {
+	}, holder);
+	if (holder === null && !s.openWake()) {
 		s.stop(1);
 		await s.finished;
 		return Result.err("the pty wake did not open");
@@ -1197,6 +1207,7 @@ export async function serveOn(
 	options: ServeOptions,
 	tailnet: TailnetChoice | null,
 	log: (line: string) => void,
+	holder: HolderStart | null = null,
 ): Promise<int32> {
 	const config = options.config;
 	const started = await Server.start({
@@ -1215,7 +1226,7 @@ export async function serveOn(
 		resumeAgents: config.agentResume,
 		resumeAfterMs: RESUME_AFTER_MS,
 		restartAfterMs: RESTART_AFTER_MS,
-	});
+	}, holder);
 	if (!started.ok) {
 		log(`haro server: ${started.error}`);
 		return 1;

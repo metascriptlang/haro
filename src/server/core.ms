@@ -1,0 +1,102 @@
+import { randomOctets } from "std/crypto/pure/random";
+import { spawn as spawnProcess } from "std/process";
+import { HolderLink, open } from "./holderLink";
+import { connectToUnix } from "./transport";
+
+export const HOLDER_START_MS: int32 = 10000;
+const HOLDER_POLL_MS: int32 = 50;
+const HOLDER_DIAL_MS: int32 = 500;
+
+export enum CoreLock { Taken, Held, Failed }
+
+const HOLDER_ID_DIGITS: int32 = 8;
+const MAX_SOCKET_PATH: int32 = 103;
+
+// Refused before the server serves, so no pane meets it later.
+export function holderSocketRefusal(socket: string): string | null {
+	const longest = holderSocketPath(socket);
+	if (longest.length <= MAX_SOCKET_PATH) { return null; }
+	return `the holder's socket ${longest} is longer than the ${MAX_SOCKET_PATH} bytes a socket path may have; choose a shorter HARO_SOCKET`;
+}
+
+// Holders listen beside the server's socket, `haro.sock` -> `haro.holder.<8 hex>.sock`.
+export function holderSocketPath(socket: string): string {
+	const digits = "0123456789abcdef";
+	let tag = "";
+	for (const b of randomOctets(HOLDER_ID_DIGITS / 2)) {
+		tag += digits[(b >> 4) as int32];
+		tag += digits[(b & 0xf) as int32];
+	}
+	const base = socket.endsWith(".sock") ? socket.slice(0, socket.length - 5) : socket;
+	return `${base}.holder.${tag}.sock`;
+}
+
+when (!windows) {
+	@include("fcntl.h");
+	@include("sys/file.h");
+	@include("unistd.h");
+
+	extern const O_RDWR: int32 from "O_RDWR";
+	extern const O_CREAT: int32 from "O_CREAT";
+	extern const O_CLOEXEC: int32 from "O_CLOEXEC";
+	extern const LOCK_EX: int32 from "LOCK_EX";
+	extern const LOCK_NB: int32 from "LOCK_NB";
+
+	extern function openFd(path: cstring, flags: int32, mode: int32): int32 from "open";
+	extern function closeFd(fd: int32): int32 from "close";
+	extern function flockFd(fd: int32, op: int32): int32 from "flock";
+	extern function ftruncateFd(fd: int32, length: int64): int32 from "ftruncate";
+	extern function writeFd(fd: int32, data: cstring, count: uint64): int64 from "write";
+
+	class LockFd { fd: int32 = -1; }
+
+	const held = new LockFd();
+
+	// One core per server instance: the lock lives as long as this process, so a core killed with -9
+	// frees it. It names the socket the core serves.
+	export function takeCoreLock(lockPath: string, socket: string): CoreLock {
+		if (held.fd >= 0) { return CoreLock.Taken; }
+		const fd = openFd(lockPath, O_RDWR | O_CREAT | O_CLOEXEC, 0o600);
+		if (fd < 0) { return CoreLock.Failed; }
+		if (flockFd(fd, LOCK_EX | LOCK_NB) != 0) {
+			const _closed = closeFd(fd);
+			return CoreLock.Held;
+		}
+		held.fd = fd;
+		const _cut = ftruncateFd(fd, 0);
+		const _named = writeFd(fd, socket, socket.length as uint64);
+		return CoreLock.Taken;
+	}
+
+	export function releaseCoreLock(): void {
+		if (held.fd < 0) { return; }
+		const _closed = closeFd(held.fd);
+		held.fd = -1;
+	}
+}
+
+// Starts `<exe> hold --socket <holder>` in its own session, logging to `log`, and links to it once
+// it listens.
+export async function launchHolder(
+	exe: string,
+	socket: string,
+	log: string,
+	say: (line: string) => void,
+): Promise<Result<HolderLink, string>> {
+	const holder = holderSocketPath(socket);
+	const refused = holderSocketRefusal(socket);
+	if (refused !== null) { return Result.err(refused); }
+	const detach = 'log=$1; shift; "$@" </dev/null >>"$log" 2>&1 &';
+	const launched = spawnProcess("/bin/sh", ["-c", detach, "haro-hold", log, exe, "hold", "--socket", holder]);
+	if (!launched.ok) { return Result.err(`starting the holder failed: ${launched.error.message}`); }
+	const sh = launched.value;
+	const _waited = sh.wait(HOLDER_START_MS);
+	sh.close();
+	const deadline = Date.now() + HOLDER_START_MS;
+	while (Date.now() < deadline) {
+		const conn = await connectToUnix(holder, HOLDER_DIAL_MS);
+		if (conn.ok) { return await HolderLink.open(conn.value, say); }
+		await sleepAsync(HOLDER_POLL_MS);
+	}
+	return Result.err(`the holder did not listen at ${holder} within ${HOLDER_START_MS / 1000} s; ${log} says why`);
+}

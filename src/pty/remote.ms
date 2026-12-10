@@ -17,16 +17,35 @@ export function seededVt(this seed: Seed): Result<Vt, VtError> {
 	return Result.ok(vt);
 }
 
+// A terminal whose program runs elsewhere. A held one runs in this server's holder: its screen is the
+// program's own, so this side answers the program's queries and reports its exit and foreground job.
 export interface RemotePty {
 	inbound: Vec<Vec<uint8>>;
 	head: int32;
 	typed: Vec<uint8>;
 	lastSeq: uint64;
 	closed: boolean;
+	held: boolean;
+	exitCode: int32 | null;
+	exitSignal: int32;
+	busy: boolean;
+	foreground: string[];
 }
 
 export function empty(this typeof RemotePty): RemotePty {
-	return { inbound: [], head: 0, typed: [], lastSeq: 0, closed: false };
+	return {
+		inbound: [], head: 0, typed: [], lastSeq: 0, closed: false,
+		held: false, exitCode: null, exitSignal: 0, busy: true, foreground: [],
+	};
+}
+
+export function held(this typeof RemotePty): RemotePty {
+	return { ...RemotePty.empty(), held: true, busy: false };
+}
+
+export function exited(this r: RemotePty, code: int32, signal: int32): void {
+	r.exitCode = code;
+	r.exitSignal = signal;
 }
 
 export function feed(this r: RemotePty, first: uint64, last: uint64, sink bytes: Vec<uint8>): boolean {
@@ -67,10 +86,10 @@ function read(this r: RemotePty, buf: Span<uint8>): int32 {
 export function asPty(this r: RemotePty): Pty {
 	return {
 		wait: (timeoutMs: int32): Result<boolean, PtyError> => {
-			return Result.ok(r.inbound.length > 0);
+			return Result.ok(r.inbound.length > 0 || r.exitCode !== null);
 		},
 		read: (buf: Span<uint8>): Result<int32, PtyError> => {
-			if (r.closed) { return Result.err(PtyError.Closed); }
+			if (r.closed || (r.inbound.length == 0 && r.exitCode !== null)) { return Result.err(PtyError.Closed); }
 			return Result.ok(r.read(buf));
 		},
 		write: (data: Readonly<Span<uint8>>): Result<void, PtyError> => {
@@ -86,12 +105,12 @@ export function asPty(this r: RemotePty): Pty {
 		): Result<void, PtyError> => {
 			return Result.ok(null);
 		},
-		exitCode: (): int32 | null => { return null; },
-		exitSignal: (): int32 => { return 0; },
+		exitCode: (): int32 | null => { return r.exitCode; },
+		exitSignal: (): int32 => { return r.exitSignal; },
 		close: (): void => { r.closed = true; },
-		busy: (): boolean => { return true; },
-		foreground: (): string[] => { return []; },
-		ownsScreen: false,
-		takesReplies: false,
+		busy: (): boolean => { return r.busy; },
+		foreground: (): string[] => { return r.foreground; },
+		ownsScreen: r.held,
+		takesReplies: r.held,
 	};
 }

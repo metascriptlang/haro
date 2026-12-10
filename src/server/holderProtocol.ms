@@ -128,7 +128,7 @@ export function encodeSpawn(pane: uint32, p: SpawnPayload): uint8[] {
 	return holderFrame(KIND_SPAWN, pane, JSON.stringify(p).asBytes());
 }
 
-export function encodeInput(pane: uint32, bytes: uint8[]): uint8[] {
+export function encodeInput(pane: uint32, bytes: Readonly<Span<uint8>>): uint8[] {
 	return holderFrame(KIND_INPUT, pane, bytes);
 }
 

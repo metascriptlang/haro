@@ -4,7 +4,7 @@ import { homeDir, tmpDir } from "std/os";
 import { ChildStream, argv, cwd, env, execPath, exit, spawn as spawnProcess } from "std/process";
 import { defaults, dividerCellsOf } from "../config/config";
 import { configPath, load } from "../config/source";
-import { Invocation, USAGE, Verb, keptWorkspacePath, paneIdOf, parseArgs, runArgs, stateDir, tailnetChoice } from "./cli";
+import { Invocation, USAGE, Verb, coreLockPath, keptWorkspacePath, paneIdOf, parseArgs, runArgs, stateDir, tailnetChoice } from "./cli";
 import { answeringPid, askAgent, askFocus, askStatus, askStop, nobody } from "./control";
 import { HookAction, hookRecord, recordRefusal } from "./agents";
 import { readBytes } from "std/io";
@@ -16,6 +16,9 @@ import { PROTOCOL_VERSION } from "./protocol";
 import { proxy } from "./proxy";
 import { HARO_BUILD } from "./buildVersion";
 import { serveOn } from "./serve";
+import { CoreLock, holderSocketRefusal, launchHolder, takeCoreLock } from "./core";
+import { HolderStart } from "./paneHost";
+import { HolderLink } from "./holderLink";
 import { GRACE_MS, Holder, start as startHolder } from "./holderServer";
 import { vtBuild } from "../vt/vt";
 import { socketPath } from "./transport";
@@ -77,6 +80,41 @@ async function run(inv: Invocation): Promise<int32> {
 	} else {
 		logged(`haro server: ${path} not used, defaults instead: ${loaded.error}`);
 	}
+	let holder: HolderStart | null = null;
+	when (!windows) {
+		const socket = socketPath();
+		const tooLong = holderSocketRefusal(socket);
+		if (tooLong !== null) {
+			logged(`haro server: ${tooLong}`);
+			return 1;
+		}
+		const dir = stateDirOf(inv);
+		if (!ensureDir(dir).ok) {
+			logged(`haro server: cannot create the state directory ${dir}`);
+			return 1;
+		}
+		if (!ensureDir(stateDir()).ok) {
+			logged(`haro server: cannot create the state directory ${stateDir()}`);
+			return 1;
+		}
+		const lockPath = coreLockPath(socket);
+		const lock = takeCoreLock(lockPath, socket);
+		if (lock == CoreLock.Failed) {
+			logged(`haro server: ${lockPath} could not be opened`);
+			return 1;
+		}
+		if (lock == CoreLock.Held) {
+			logged(`haro server: ${lockPath} is held by another server, which serves or is handing over; this one exits`);
+			return 0;
+		}
+		const running = await answeringPid(socket);
+		if (running !== null) {
+			logged(`haro server: another server already answers at ${socket} (pid ${running})`);
+			return 1;
+		}
+		const log = join(dir, LOG_NAME);
+		holder = (): Promise<Result<HolderLink, string>> => launchHolder(execPath, socket, log, logged);
+	}
 	let startIn = config.startDirectory(false, homeDir());
 	if (startIn !== null && !isDir(startIn)) {
 		logged(`haro server: workingDirectory ${startIn} does not exist, so shells start in ${cwd()}`);
@@ -88,7 +126,7 @@ async function run(inv: Invocation): Promise<int32> {
 		startIn: startIn,
 		dividerCells: dividerCellsOf(config),
 		kept: keptWorkspacePath(socketPath()),
-	}, tailnetChoice(inv, config), logged);
+	}, tailnetChoice(inv, config), logged, holder);
 }
 
 function rotated(log: string): void {
@@ -275,6 +313,7 @@ async function bridged(inv: Invocation): Promise<int32> {
 async function hold(inv: Invocation): Promise<int32> {
 	const socket = inv.socket;
 	if (socket === null) { throw new Error("hold parsed without a socket"); }
+	when (!windows) { const _session = setsid(); }
 	const held = Holder.startHolder({
 		socket: socket,
 		build: HARO_BUILD,

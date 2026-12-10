@@ -1,6 +1,6 @@
 import { argv, env, exit } from "std/process";
 import { ChildProcess, ChildStream, spawn } from "std/process/child";
-import { mkdirExclusive, removeAll } from "std/fs";
+import { mkdirExclusive, readFile, removeAll } from "std/fs";
 import { tmpDir } from "std/os";
 import { sleepAsync } from "std/core/promise";
 import { Message, MessageKind, PROTOCOL_VERSION, Role, encode } from "./protocol";
@@ -88,6 +88,11 @@ function children(pid: string): string {
 	return ran("pgrep", ["-P", pid]).out.trim();
 }
 
+function holderOf(socket: string): string {
+	const base = socket.endsWith(".sock") ? socket.slice(0, socket.length - 5) : socket;
+	return ran("pgrep", ["-f", `hold --socket ${base}.holder.`]).out.trim().split("\n")[0];
+}
+
 function proxies(bin: string): string {
 	return ran("pgrep", ["-f", `${bin} proxy`]).out.trim();
 }
@@ -98,9 +103,11 @@ async function main(): Promise<int32> {
 		return 2;
 	}
 	const bin = argv[1];
-	const work = `${tmpDir()}/haro-server-check-${Date.now()}`;
+	const work = `/tmp/haro-check-${Date.now()}`;
 	if (!mkdirExclusive(work).ok) { console.error(`cannot make ${work}`); return 2; }
-	env.set("HARO_SOCKET", `${work}/run/haro.sock`);
+	const socket = `${work}/run/haro.sock`;
+	env.set("HARO_SOCKET", socket);
+	env.set("XDG_STATE_HOME", `${work}/xdg`);
 	const c = new Check(bin, `${work}/state`);
 
 	const version = c.server(["version"]);
@@ -122,7 +129,8 @@ async function main(): Promise<int32> {
 	await sleepAsync(1000);
 	c.check("the server outlives a hung-up, killed proxy", c.pidOf() == first);
 	c.check("the killed proxy's client is gone", c.clientsOf() == "0");
-	c.check("the server's shell outlives the proxy", children(first) != "");
+	const holder = holderOf(socket);
+	c.check("the server's shell runs in its holder and outlives the proxy", holder != "" && children(holder) != "");
 
 	const ending = c.proxy();
 	await sleepAsync(1000);
@@ -138,20 +146,37 @@ async function main(): Promise<int32> {
 	for (let waited = 0; waited < 50 && proxies(bin) != ""; waited++) { await sleepAsync(100); }
 	c.check("a proxy ends when its server stops", proxies(bin) == "");
 	c.check("no server answers after stop", c.server(["status"]).code != 0);
-	c.check("the stopped server's shells are gone", children(first) == "" && ran("kill", ["-0", first]).code != 0);
+	for (let waited = 0; waited < 50 && holderOf(socket) != ""; waited++) { await sleepAsync(100); }
+	c.check("the stopped server's holder and shells are gone",
+		holderOf(socket) == "" && children(holder) == "" && ran("kill", ["-0", first]).code != 0);
 	const _lingering = lingering.kill();
 
 	const starting = c.proxy();
-	await sleepAsync(1000);
+	const startingOut = starting.readBytes(ChildStream.Stdout, 10000);
 	starting.closeStdin();
-	const startingOut = starting.readBytes(ChildStream.Stdout, 5000);
 	const _started = starting.wait(5000);
 	const second = c.pidOf();
 	c.check("a proxy starts a server when none answers",
 		second != "" && second != first && startingOut.ok && startingOut.value.data.length > 0);
 	c.check("logs prints the detached log", c.server(["logs", "--state-dir", c.state]).out.includes("serving"));
-	const _stopped = c.server(["stop"]);
-	const _gone = removeAll(work);
+	const keeper = holderOf(socket);
+	const shells = keeper == "" ? "" : children(keeper);
+	const _killed9 = ran("kill", ["-9", second]);
+	await sleepAsync(300);
+	c.check("a server killed with -9 leaves its holder and shells running",
+		shells != "" && ran("kill", ["-0", keeper]).code == 0 && children(keeper) == shells);
+	for (const pid of shells.split("\n")) { const _k = ran("kill", ["-9", pid]); }
+	if (keeper != "") { const _k = ran("kill", ["-9", keeper]); }
+	if (c.fails > 0) {
+		for (const path of [`${c.state}/server.log`, `${work}/xdg/haro/server.log`]) {
+			const log = readFile(path);
+			console.log(`${path} ends:\n${log.ok ? log.value.split("\n").slice(-30).join("\n") : "(unreadable)"}`);
+		}
+		console.log(ran("/bin/sh", ["-c", `lsof ${work}/xdg/haro/*.lock; ps -axo pid,ppid,command | grep -e 'haro-server' -e hold | grep -v grep`]).out);
+		console.log(`server check: kept ${work}`);
+	} else {
+		const _gone = removeAll(work);
+	}
 	console.log(`server check: ${c.fails} failed`);
 	return c.fails == 0 ? 0 : 1;
 }

@@ -28,7 +28,7 @@ import { deflateRaw } from "std/compress/deflate";
 import { HARO_BUILD, HARO_BUILT_AT } from "./buildVersion";
 import { CompressFormat, InflateStream, createInflate, inflateFeed, inflateFinish } from "std/compress/inflate";
 
-export const PROTOCOL_VERSION: uint32 = 13;
+export const PROTOCOL_VERSION: uint32 = 14;
 export const OLDEST_PROTOCOL: uint32 = 4;
 const SPLIT_SIDE_PROTOCOL: uint32 = 5;
 const SEEN_TURNS_PROTOCOL: uint32 = 6;
@@ -80,6 +80,8 @@ export enum MessageKind {
 	Agent,
 	Sync,
 	Restart,
+	Pause,
+	Paused,
 }
 
 const SCREEN_FIELDS_BYTES: int32 = 17;
@@ -134,6 +136,8 @@ export struct Message = match (kind: MessageKind) {
 	MessageKind.Agent => { pane: PaneId, agent: string, session: string, args: string },
 	MessageKind.Sync => { pane: PaneId },
 	MessageKind.Restart => {},
+	MessageKind.Pause => {},
+	MessageKind.Paused => {},
 };
 
 export enum ProtocolError {
@@ -186,6 +190,8 @@ export const MESSAGE_KINDS: MessageKind[] = [
 	MessageKind.Agent,
 	MessageKind.Sync,
 	MessageKind.Restart,
+	MessageKind.Pause,
+	MessageKind.Paused,
 ];
 export const ROLES: Role[] = [Role.Window, Role.Cli];
 export const SCREEN_FORMATS: ScreenFormat[] = [
@@ -258,6 +264,10 @@ export function tellsBuiltAt(version: uint32): boolean { return version >= 12; }
 
 // A planned restart: the server hands its programs over to the next one instead of ending them.
 export function handsOver(version: uint32): boolean { return version >= 13; }
+
+// Before a planned restart the server pauses a window's typing: the window answers behind every keystroke
+// it already sent and holds what it types next until it is attached to the next server.
+export function pausesInput(version: uint32): boolean { return version >= 14; }
 
 export function focusesFrom(version: uint32): boolean {
 	return version >= FOCUS_FROM_PROTOCOL;
@@ -619,6 +629,8 @@ function payload(this w: Writer, m: Message): void {
 		w.pane(m.pane);
 	} else if (m.kind == MessageKind.Restart) {
 		if (!handsOver(w.version)) { w.newerThanPeer = true; }
+	} else if (m.kind == MessageKind.Pause || m.kind == MessageKind.Paused) {
+		if (!pausesInput(w.version)) { w.newerThanPeer = true; }
 	}
 }
 
@@ -1300,6 +1312,18 @@ function message(
 				return Result.err(ProtocolError.UnknownMessageType);
 			}
 			Result.ok({ kind: MessageKind.Restart })
+		},
+		MessageKind.Pause => {
+			if (!pausesInput(r.version)) {
+				return Result.err(ProtocolError.UnknownMessageType);
+			}
+			Result.ok({ kind: MessageKind.Pause })
+		},
+		MessageKind.Paused => {
+			if (!pausesInput(r.version)) {
+				return Result.err(ProtocolError.UnknownMessageType);
+			}
+			Result.ok({ kind: MessageKind.Paused })
 		},
 	};
 }

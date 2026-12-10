@@ -351,6 +351,8 @@ function messages(): Message[] {
 		{ kind: MessageKind.Agent, pane: pane(4), agent: "claude", session: "a1-b2", args: "--model opus \u{e9}" },
 		{ kind: MessageKind.Sync, pane: pane(4) },
 		{ kind: MessageKind.Restart },
+		{ kind: MessageKind.Pause },
+		{ kind: MessageKind.Paused },
 	];
 }
 
@@ -366,7 +368,7 @@ test "each decode table lists its enum in ordinal order" {
 	for (let i: int32 = 0; i < MESSAGE_KINDS.length; i++) {
 		assert MESSAGE_KINDS[i] as int32 == i;
 	}
-	assert MESSAGE_KINDS.length == (MessageKind.Restart as int32) + 1;
+	assert MESSAGE_KINDS.length == (MessageKind.Paused as int32) + 1;
 	for (let i: int32 = 0; i < COMMAND_KINDS.length; i++) {
 		assert COMMAND_KINDS[i] as int32 == i;
 	}
@@ -746,7 +748,7 @@ test "a focus move from a named pane reaches a current server, and a window cann
 test "commands retain their wire format except at their negotiated version boundaries" {
 	for (const m of messages()) {
 		if (m.kind == MessageKind.Looked || m.kind == MessageKind.Agent || m.kind == MessageKind.Sync ||
-			m.kind == MessageKind.Restart) { continue; }
+			m.kind == MessageKind.Restart || m.kind == MessageKind.Pause || m.kind == MessageKind.Paused) { continue; }
 		const older = encode(m, OLDEST_PROTOCOL);
 		const newer = encode(m, PROTOCOL_VERSION);
 		assert older.ok && newer.ok;
@@ -945,6 +947,21 @@ test "a sync is refused toward a server older than protocol 10" {
 		d.version = 9;
 		const back = d.push(newer.value);
 		assert !back.ok && back.error == ProtocolError.UnknownMessageType;
+	}
+}
+
+test "a pause and its answer are refused toward a peer older than protocol 14" {
+	for (const m of [{ kind: MessageKind.Pause } as Message, { kind: MessageKind.Paused } as Message]) {
+		const older = encode(m, 13);
+		assert !older.ok && older.error == ProtocolError.NewerThanPeer, m.kind.toString();
+		const newer = encode(m, PROTOCOL_VERSION);
+		assert newer.ok;
+		if (newer.ok) {
+			const d = Decoder.create();
+			d.version = 13;
+			const back = d.push(newer.value);
+			assert !back.ok && back.error == ProtocolError.UnknownMessageType, m.kind.toString();
+		}
 	}
 }
 

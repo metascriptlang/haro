@@ -39,6 +39,7 @@ when (!windows) {
 		printed: Map<int32, string> = new Map();
 		exits: string = "";
 		fatal: string = "";
+		replaced: string = "";
 	}
 
 	let made: int32 = 0;
@@ -62,6 +63,7 @@ when (!windows) {
 			failed: (pane: PaneId, failure: string): void => { seen.fatal += `${pane as int32}: ${failure}\n`; },
 			room: (pane: PaneId): boolean => true,
 			changed: (): void => {},
+			replaced: (pane: PaneId): void => { seen.replaced += `${pane as int32} `; },
 		};
 	}
 
@@ -93,7 +95,7 @@ when (!windows) {
 		if (!held.ok) { throw new Error(`no holder: ${held.error}`); }
 		const conn = await connectToUnix(socket, 2000);
 		if (!conn.ok) { throw new Error(`no connection to ${socket}`); }
-		const link = await HolderLink.openLink(conn.value, (line: string): void => {});
+		const link = await HolderLink.openLink(conn.value, (line: string): void => {}, socket);
 		if (!link.ok) { throw new Error(`no link: ${link.error}`); }
 		const ws = Workspace.create({ cols: 1, rows: 1 });
 		if (!ws.ok) { throw new Error("no workspace"); }
@@ -193,6 +195,7 @@ when (!windows) {
 			await ran(gone, { kind: CommandKind.NewTab });
 			kept = pidOf(gone, 1);
 			assert kept > 0, gone.seen.fatal;
+			gone.link.relink = null;
 			gone.link.conn.close();
 			await sleepAsync(200);
 			assert gone.holder.panes.length == 1 && kill(kept, 0) == 0, "the program ended with its server";
@@ -262,7 +265,7 @@ when (!windows) {
 	async function linked(socket: string): Promise<HolderLink> {
 		const conn = await connectToUnix(socket, 2000);
 		if (!conn.ok) { throw new Error(`no connection to ${socket}`); }
-		const link = await HolderLink.openLink(conn.value, (line: string): void => {});
+		const link = await HolderLink.openLink(conn.value, (line: string): void => {}, socket);
 		if (!link.ok) { throw new Error(`no link: ${link.error}`); }
 		return link.value;
 	}
@@ -333,6 +336,7 @@ when (!windows) {
 			await ran(r, { kind: CommandKind.NewTab });
 			assert typed(r, 1, "MARK=crash-$((6 * 6)); echo seen-$((4 + 4))\r");
 			assert await until((): boolean => printed(r, 1).includes("seen-8"));
+			r.link.relink = null;
 			r.link.conn.close();
 			await sleepAsync(100);
 			const n = await nextServer(r, "");
@@ -351,6 +355,64 @@ when (!windows) {
 		} finally {
 			if (next !== null) { await next.endHeld(); await next.closeAll(); }
 			r.holder.stop();
+			cleanUp(r.socket);
+		}
+	}
+
+	test "a link this server broke is taken back: the shell runs on with the same pid, its screen comes back from the tail, and typing reaches it" {
+		const r = await rig();
+		try {
+			await ran(r, { kind: CommandKind.NewTab });
+			assert typed(r, 1, "MARK=relinked-$((7 * 7)); echo before-$((1 + 1))\r");
+			assert await until((): boolean => printed(r, 1).includes("before-2")), printed(r, 1);
+			const pid = pidOf(r, 1);
+			r.link.conn.close();
+			assert await until((): boolean => r.seen.replaced == "1 "), r.seen.fatal;
+			assert pidOf(r, 1) == pid && r.seen.exits == "", `pid ${pidOf(r, 1)} was ${pid}, exits ${r.seen.exits}`;
+			assert (await screenOf(r.host)).includes("before-2"), "the tail did not rebuild the screen";
+			r.seen.printed.set(1, "");
+			assert typed(r, 1, "echo got-$MARK\r");
+			assert await until((): boolean => printed(r, 1).includes("got-relinked-49")), printed(r, 1);
+		} finally {
+			await r.host.endHeld();
+			await r.host.closeAll();
+			r.holder.stop();
+			cleanUp(r.socket);
+		}
+	}
+
+	test "a link lost again within the gap is left alone: its program runs on for the next server, and a stop still ends it" {
+		const r = await rig();
+		try {
+			await ran(r, { kind: CommandKind.NewTab });
+			const pid = pidOf(r, 1);
+			assert pid > 0, r.seen.fatal;
+			r.link.conn.close();
+			assert await until((): boolean => r.seen.replaced == "1 "), r.seen.fatal;
+			r.host.paneOf(1 as PaneId)?.link?.conn.close();
+			await sleepAsync(200);
+			assert r.seen.replaced == "1 " && r.seen.exits == "" && kill(pid, 0) == 0, `replaced ${r.seen.replaced}, exits ${r.seen.exits}`;
+			assert r.host.disconnected.size == 1;
+			await r.host.endHeld();
+			assert await until((): boolean => kill(pid, 0) != 0), "the stop did not reach the holder left alone";
+			assert (await r.holder.finished) == 0;
+		} finally {
+			await r.host.closeAll();
+			r.holder.stop();
+			cleanUp(r.socket);
+		}
+	}
+
+	test "a holder that exits takes its programs with it: the pane ends as killed" {
+		const r = await rig();
+		try {
+			await ran(r, { kind: CommandKind.NewTab });
+			assert pidOf(r, 1) > 0, r.seen.fatal;
+			r.holder.stop();
+			assert await until((): boolean => r.seen.exits == "1:137 "), r.seen.exits;
+			assert r.seen.replaced == "";
+		} finally {
+			await r.host.closeAll();
 			cleanUp(r.socket);
 		}
 	}

@@ -32,6 +32,7 @@ export enum Verb {
 	Version,
 	Help,
 	Install,
+	Hold,
 }
 
 export struct Invocation {
@@ -49,6 +50,7 @@ export struct Invocation {
 	session: string;
 	agentArgs: string;
 	hook: boolean;
+	socket: string | null;
 }
 
 export const USAGE: string = `usage: haro-server <command> [options]
@@ -68,6 +70,7 @@ commands:
            "$HARO_SERVER_BIN" agent claude --hook) and does nothing outside a Haro pane
   version  this binary's version, protocol version and libghostty-vt build
   install  install the server from <carried-directory> into <haro-directory>; prints the canonical executable path
+  hold     keep the server's terminals running while it restarts: hold --socket PATH, the holder's own socket
 
 options:
   --listen-tailnet[=PORT]      also listen on this machine's tailnet addresses (port 7681 unless given)
@@ -76,7 +79,7 @@ options:
 
 HARO_SOCKET names the unix socket; the config file is read as the window reads it.`;
 
-const VERBS: string[] = ["run", "start", "status", "stop", "logs", "proxy", "focus", "agent", "version", "help", "install"];
+const VERBS: string[] = ["run", "start", "status", "stop", "logs", "proxy", "focus", "agent", "version", "help", "install", "hold"];
 const LISTEN_TAILNET = "--listen-tailnet";
 const ALLOW_IDENTIFIED = "--tailnet-allow-identified";
 const STATE_DIR = "--state-dir";
@@ -84,6 +87,7 @@ const PANE = "--pane";
 const ARGS = "--args";
 const HOOK = "--hook";
 const DETACH = "--detach";
+const SOCKET = "--socket";
 const MAX_PORT: int32 = 65535;
 
 function verbOf(word: string): Verb | null {
@@ -102,6 +106,7 @@ function verbOf(word: string): Verb | null {
 		"--help" => Verb.Help,
 		"-h" => Verb.Help,
 		"install" => Verb.Install,
+		"hold" => Verb.Hold,
 		_ => null,
 	};
 }
@@ -155,6 +160,7 @@ export function parseArgs(args: string[]): Result<Invocation, string> {
 		session: "",
 		agentArgs: "",
 		hook: false,
+		socket: null,
 	};
 	let i = 1;
 	while (i < args.length) {
@@ -189,6 +195,11 @@ export function parseArgs(args: string[]): Result<Invocation, string> {
 			if (i >= args.length) { return Result.err(`${PANE} needs a pane id`); }
 			got.pane = try paneIdOf(args[i]);
 			i += 1;
+		} else if (arg == SOCKET) {
+			if (verb != Verb.Hold) { return Result.err(`${SOCKET} belongs to hold, not ${args[0]}`); }
+			if (i >= args.length || args[i] == "") { return Result.err(`${SOCKET} needs a path`); }
+			got.socket = args[i];
+			i += 1;
 		} else if (arg == DETACH && verb == Verb.Run) {
 			got.detach = true;
 		} else if (arg == STATE_DIR || arg.startsWith(`${STATE_DIR}=`)) {
@@ -218,6 +229,9 @@ export function parseArgs(args: string[]): Result<Invocation, string> {
 	}
 	if (verb == Verb.Agent && got.agent === null) {
 		return Result.err("agent needs the agent's name, or clear");
+	}
+	if (verb == Verb.Hold && got.socket === null) {
+		return Result.err(`hold needs ${SOCKET} PATH`);
 	}
 	return Result.ok(got);
 }
@@ -274,8 +288,8 @@ test "a serving option on a command that does not serve is refused naming both" 
 }
 
 test "no command, an unknown command and an unknown option are refused" {
-	assert refusal([]) == "no command: one of run, start, status, stop, logs, proxy, focus, agent, version, help, install";
-	assert refusal(["serve"]) == "unknown command serve: one of run, start, status, stop, logs, proxy, focus, agent, version, help, install";
+	assert refusal([]) == "no command: one of run, start, status, stop, logs, proxy, focus, agent, version, help, install, hold";
+	assert refusal(["serve"]) == "unknown command serve: one of run, start, status, stop, logs, proxy, focus, agent, version, help, install, hold";
 	assert refusal(["proxy", "--listen-tailnet"]) == "--listen-tailnet belongs to run or start, not proxy";
 	assert refusal(["run", "--listen"]) == "unknown option --listen for run";
 }
@@ -358,4 +372,12 @@ test "install requires both arguments" {
 
 test "install does not accept options" {
 	assert refusal(["install", "/tmp/carried", "/tmp/haro", "--extra"]) == "unknown option --extra for install";
+}
+
+test "hold takes the holder's socket, and the socket belongs to hold alone" {
+	const got = parseArgs(["hold", "--socket", "/tmp/h.sock"]);
+	assert got.ok && got.value.verb == Verb.Hold && got.value.socket == "/tmp/h.sock", got.ok ? "" : got.error;
+	assert refusal(["hold"]) == "hold needs --socket PATH";
+	assert refusal(["hold", "--socket"]) == "--socket needs a path";
+	assert refusal(["run", "--socket", "/tmp/h.sock"]) == "--socket belongs to hold, not run";
 }

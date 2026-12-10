@@ -16,6 +16,7 @@ import { PROTOCOL_VERSION } from "./protocol";
 import { proxy } from "./proxy";
 import { HARO_BUILD } from "./buildVersion";
 import { serveOn } from "./serve";
+import { GRACE_MS, Holder, start as startHolder } from "./holderServer";
 import { vtBuild } from "../vt/vt";
 import { socketPath } from "./transport";
 import { installMacosBundle, installPlainServer } from "../client/serverInstall";
@@ -271,6 +272,23 @@ async function bridged(inv: Invocation): Promise<int32> {
 	return 0;
 }
 
+async function hold(inv: Invocation): Promise<int32> {
+	const socket = inv.socket;
+	if (socket === null) { throw new Error("hold parsed without a socket"); }
+	const held = Holder.startHolder({
+		socket: socket,
+		build: HARO_BUILD,
+		graceMs: GRACE_MS,
+		launchCore: (): void => { const _starting = start(inv, logged); },
+		log: logged,
+	});
+	if (!held.ok) {
+		logged(`haro-server hold: ${held.error}`);
+		return 1;
+	}
+	return await held.value.finished;
+}
+
 function version(): int32 {
 	say(`haro-server ${HARO_BUILD} protocol ${PROTOCOL_VERSION} vt ${vtBuild()}`);
 	return 0;
@@ -298,6 +316,7 @@ async function main(args: string[]): Promise<int32> {
 		Verb.Stop => await stop(),
 		Verb.Logs => logs(inv),
 		Verb.Install => await install(inv),
+		Verb.Hold => await hold(inv),
 		Verb.Help => {
 			say(USAGE);
 			0

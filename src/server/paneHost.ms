@@ -4,9 +4,10 @@ import { Seed } from "../pty/remote";
 import { Shell, closed, localCwd, opened, paneEnv } from "../controller/shell";
 import { HeldExit } from "./holderProtocol";
 import {
-	HeldTerm, HolderLink, SIGHUP_NUMBER, SIGKILL_NUMBER, SIGTERM_NUMBER, adoptTerm, askForeground, current, drain, goodbye, input,
-	releaseHeld, resizeHeld, signal as signalHeld, spawn,
+	HOLDER_DIAL_MS, HeldTerm, HolderLink, SIGHUP_NUMBER, SIGKILL_NUMBER, SIGTERM_NUMBER, adoptTerm, askForeground, current, drain,
+	goodbye, input, open as openLink, releaseHeld, resizeHeld, shutDownAt, signal as signalHeld, spawn,
 } from "./holderLink";
+import { connectToUnix } from "./transport";
 import { GoodbyeMode } from "./holderProtocol";
 import { Drained, Where, label } from "../controller/io";
 import { TermError } from "../controller/term";
@@ -32,6 +33,7 @@ export interface PaneSink {
 	failed: (pane: PaneId, failure: string) => void;
 	room: (pane: PaneId) => boolean;
 	changed: () => void;
+	replaced: (pane: PaneId) => void;
 }
 
 export enum PaneHostError {
@@ -62,6 +64,8 @@ export interface HostedPane {
 export type HolderStart = () => Promise<Result<HolderLink, string>>;
 
 const STOP_LADDER: int32[] = [SIGHUP_NUMBER, 500, SIGTERM_NUMBER, 500, SIGKILL_NUMBER, 2000];
+export const RELINK_GAP_MS: float64 = 5000;
+export const RELINK_WAIT_MS: int32 = 5000;
 
 export interface PaneHost {
 	launch: HostLaunch;
@@ -75,6 +79,9 @@ export interface PaneHost {
 	starting: PaneId[];
 	cancelled: PaneId[];
 	screens: string;
+	relinkedAt: Map<string, float64>;
+	disconnected: Map<string, string>;
+	stopping: boolean;
 }
 
 // With `startHolder` every program runs in a holder, started before the first one needs it.
@@ -89,6 +96,7 @@ export function open(
 	return {
 		launch: launch, sink: sink, focused: null, panes: [],
 		startHolder: startHolder, link: null, links: [], linking: null, starting: [], cancelled: [], screens: screens,
+		relinkedAt: new Map(), disconnected: new Map(), stopping: false,
 	};
 }
 
@@ -121,9 +129,76 @@ async function holder(this h: PaneHost, start: HolderStart): Promise<Result<Hold
 	h.linking = null;
 	if (got.ok) {
 		h.link = got.value;
-		h.links.push(got.value);
+		h.own(got.value);
 	}
 	return got;
+}
+
+function own(this h: PaneHost, link: HolderLink): void {
+	h.links.push(link);
+	link.relink = (why: string): void => { const _relinking = h.relink(link, why); };
+}
+
+// Only this server's side of the link failed: a holder still there is taken over again, at most once in
+// RELINK_GAP_MS, and each pane's screen is rebuilt from its tail. Past that, its programs run on for the
+// next server to adopt; a holder that no longer answers took them with it.
+async function relink(this h: PaneHost, lost: HolderLink, why: string): Promise<void> {
+	const instance = lost.welcome?.instance ?? "";
+	const theirs = h.panes.filter((p: HostedPane): boolean => p.link === lost && !p.ended);
+	h.links = h.links.filter((l: HolderLink): boolean => l !== lost);
+	const now = performance.now();
+	const last = h.relinkedAt.get(instance) ?? -RELINK_GAP_MS;
+	h.relinkedAt.set(instance, now);
+	const relinking = h.relinkTo(lost, now - last >= RELINK_GAP_MS);
+	if (h.link === lost) {
+		h.link = null;
+		h.linking = relinking;
+	}
+	const got = await relinking;
+	if (h.linking === relinking) { h.linking = null; }
+	if (got.ok) {
+		const link = got.value;
+		lost.log(`haro server: ${why}; linked to holder ${instance} again`);
+		if (h.link === null && link.current()) { h.link = link; }
+		h.own(link);
+		for (const pane of theirs) {
+			if (h.paneOf(pane.id) !== pane) { continue; }
+			h.panes = h.panes.filter((p: HostedPane): boolean => p !== pane);
+			await closed(pane.shell);
+			const waiting = link.waiting.get(pane.id as uint32) ?? null;
+			const refused = waiting === null ? TermError.PtyOpenFailed :
+				await h.adoptHeld(link, pane.id, { x: 0, y: 0, cols: waiting.cols, rows: waiting.rows });
+			if (refused !== null) { h.sink.exit(pane.id, 128 + SIGKILL_NUMBER); }
+			h.sink.replaced(pane.id);
+		}
+		for (const id of [...link.waiting.keys()]) {
+			link.waiting.delete(id);
+			link.signalHeld(id, SIGKILL_NUMBER);
+			link.releaseHeld(id);
+		}
+		return;
+	}
+	if (got.error == "") {
+		lost.log(`haro server: ${why}; holder ${instance} is gone, and its programs with it`);
+		for (const pane of theirs) {
+			if (h.paneOf(pane.id) === pane) { h.heldTerm(pane).exited({ code: 128 + SIGKILL_NUMBER, signal: SIGKILL_NUMBER }); }
+		}
+		return;
+	}
+	lost.log(`haro server: ${why}; holder ${instance} was not linked again (${got.error}): its terminals wait for the next server`);
+	h.disconnected.set(instance, lost.path);
+}
+
+// Err "" when no holder answers at the path any more.
+async function relinkTo(this h: PaneHost, lost: HolderLink, allowed: boolean): Promise<Result<HolderLink, string>> {
+	if (h.stopping) { return Result.err("the server is stopping"); }
+	const dialed = await connectToUnix(lost.path, HOLDER_DIAL_MS);
+	if (!dialed.ok) { return Result.err(""); }
+	if (!allowed || h.stopping) {
+		dialed.value.close();
+		return Result.err(allowed ? "the server is stopping" : `it was lost again within ${RELINK_GAP_MS} ms`);
+	}
+	return await HolderLink.openLink(dialed.value, lost.log, lost.path, RELINK_WAIT_MS);
 }
 
 // Holders that outlived the last server: their terminals wait for the panes of the kept workspace to
@@ -131,7 +206,7 @@ async function holder(this h: PaneHost, start: HolderStart): Promise<Result<Hold
 // so they keep what they run and exit once it ends.
 export function adopt(this h: PaneHost, links: HolderLink[]): void {
 	for (const link of links) {
-		h.links.push(link);
+		h.own(link);
 		if (h.link === null && link.current()) {
 			h.link = link;
 		} else {
@@ -559,18 +634,23 @@ export async function snapshot(
 
 // Server stop: hang up every held program, then terminate and kill what is left, and let the holder exit.
 export async function endHeld(this h: PaneHost): Promise<void> {
-	const live = (): HostedPane[] => h.panes.filter((p: HostedPane): boolean => p.link !== null && !p.ended);
+	h.stopping = true;
+	const live = (): HostedPane[] => h.panes.filter((p: HostedPane): boolean => p.link !== null && !p.link.closed && !p.ended);
 	for (let step = 0; step < STOP_LADDER.length && live().length > 0; step += 2) {
 		for (const pane of live()) { pane.link?.signalHeld(pane.id as uint32, STOP_LADDER[step]); }
 		const deadline = performance.now() + (STOP_LADDER[step + 1] as float64);
 		while (live().length > 0 && performance.now() < deadline) { await sleepAsync(10); }
 	}
 	for (const link of h.links) { await link.goodbye(GoodbyeMode.Shutdown); }
+	const disconnected = [...h.disconnected.values()];
+	h.disconnected.clear();
+	for (const path of disconnected) { await shutDownAt(path); }
 }
 
 // Planned restart: every held program keeps running, and each screen is saved exactly for the next
 // server, which adopts the holders.
 export async function handover(this h: PaneHost): Promise<void> {
+	h.stopping = true;
 	for (const pane of h.panes) {
 		if (pane.link === null || pane.ended) { continue; }
 		const shot = await pane.shell.snapshot(true);

@@ -33,12 +33,13 @@ import {
 	parseWelcomePayload,
 	push,
 } from "./holderProtocol";
-import { CloseReason, Connection } from "./transport";
+import { CloseReason, Connection, connectToUnix } from "./transport";
 import { append } from "../pty/bytes";
 import { HARO_BUILD } from "./buildVersion";
 
 export const WELCOME_MS: int32 = 10000;
 export const BYE_MS: int32 = 6000;
+export const HOLDER_DIAL_MS: int32 = 500;
 export const SIGHUP_NUMBER: int32 = 1;
 export const SIGKILL_NUMBER: int32 = 9;
 export const SIGTERM_NUMBER: int32 = 15;
@@ -52,7 +53,6 @@ export interface HeldTerm {
 function ignoreFailure(failure: string | null): void {}
 function ignoreAnswer(answer: ForegroundIsPayload | null): void {}
 function ignoreEnd(ended: boolean): void {}
-function ignoreLost(why: string): void {}
 
 class Spawning {
 	readonly pane: uint32;
@@ -92,6 +92,7 @@ class Asking {
 export class HolderLink {
 	readonly conn: Connection;
 	readonly log: (line: string) => void;
+	readonly path: string;
 	decoder: HolderDecoder = HolderDecoder.create();
 	welcome: WelcomePayload | null = null;
 	terms: Map<uint32, HeldTerm> = new Map();
@@ -102,11 +103,12 @@ export class HolderLink {
 	closed: boolean = false;
 	welcomed: (failure: string | null) => void = ignoreFailure;
 	ended: (ended: boolean) => void = ignoreEnd;
-	lost: (why: string) => void = ignoreLost;
+	relink: ((why: string) => void) | null = null;
 
-	constructor(conn: Connection, log: (line: string) => void) {
+	constructor(conn: Connection, log: (line: string) => void, path: string) {
 		this.conn = conn;
 		this.log = log;
+		this.path = path;
 	}
 }
 
@@ -114,8 +116,10 @@ export async function open(
 	this typeof HolderLink,
 	conn: Connection,
 	log: (line: string) => void,
+	path: string,
+	welcomeMs: int32 = WELCOME_MS,
 ): Promise<Result<HolderLink, string>> {
-	const link = new HolderLink(conn, log);
+	const link = new HolderLink(conn, log, path);
 	const answered = new Promise<string | null>((resolve: (failure: string | null) => void): void => {
 		link.welcomed = resolve;
 	});
@@ -128,8 +132,8 @@ export async function open(
 		return Result.err("the hello to the holder was not sent");
 	}
 	const timer = setTimeout((): void => {
-		link.answer(`the holder sent no welcome within ${WELCOME_MS} ms`);
-	}, WELCOME_MS);
+		link.answer(`the holder sent no welcome within ${welcomeMs} ms`);
+	}, welcomeMs);
 	const failed = await answered;
 	clearTimeout(timer);
 	if (failed !== null) {
@@ -263,6 +267,9 @@ function spawned(this link: HolderLink, pane: uint32, failure: string | null): v
 	s.resolve(failure);
 }
 
+// The holder closing its end means it is gone, and every program it ran with it. Any other end is this
+// server's own failure (a broken frame, a backlog, a failed write): a holder still there is linked again,
+// its programs untouched.
 function closedBy(this link: HolderLink, why: CloseReason): void {
 	if (link.closed) { return; }
 	link.closed = true;
@@ -276,13 +283,16 @@ function closedBy(this link: HolderLink, why: CloseReason): void {
 	const terms = [...link.terms.values()];
 	link.terms.clear();
 	const leaving = link.leaving;
-	if (!leaving) {
+	const relink = link.relink;
+	link.relink = null;
+	if (!leaving && link.welcome !== null && why != CloseReason.PeerClosed && relink !== null) {
+		relink(`the link to the holder closed: ${why.toString()}`);
+	} else if (!leaving) {
 		for (const term of terms) { term.exited({ code: 128 + SIGKILL_NUMBER, signal: SIGKILL_NUMBER }); }
 	}
 	const ended = link.ended;
 	link.ended = ignoreEnd;
 	ended(true);
-	if (!leaving && link.welcome !== null) { link.lost(`the link to the holder closed: ${why.toString()}`); }
 }
 
 export async function spawn(this link: HolderLink, pane: uint32, spec: SpawnPayload, term: HeldTerm): Promise<string | null> {
@@ -343,6 +353,24 @@ export async function goodbye(this link: HolderLink, mode: GoodbyeMode): Promise
 		link.log(`haro server: the holder did not let go within ${BYE_MS} ms of the goodbye`);
 		link.conn.close();
 	}, BYE_MS);
+	const _ended = await ended;
+	clearTimeout(timer);
+}
+
+// A holder this server lost and could not link back to still ends its programs on a shutdown: the
+// goodbye needs no inventory, so its welcome is never read.
+export async function shutDownAt(path: string): Promise<void> {
+	const dialed = await connectToUnix(path, HOLDER_DIAL_MS);
+	if (!dialed.ok) { return; }
+	const conn = dialed.value;
+	const ended = new Promise<boolean>((resolve: (ended: boolean) => void): void => {
+		conn.start((chunk: uint8[]): void => {}, (why: CloseReason): void => { resolve(true); });
+	});
+	if (!conn.send(encodeHello({ version: HOLDER_VERSION })) || !conn.send(encodeGoodbye({ mode: GoodbyeMode.Shutdown }))) {
+		conn.close();
+		return;
+	}
+	const timer = setTimeout((): void => { conn.close(); }, BYE_MS);
 	const _ended = await ended;
 	clearTimeout(timer);
 }

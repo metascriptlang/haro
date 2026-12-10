@@ -68,6 +68,7 @@ when (!windows) {
 			},
 			room: (pane: PaneId): boolean => room.open,
 			changed: (): void => {},
+			replaced: (pane: PaneId): void => {},
 		};
 	}
 

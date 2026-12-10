@@ -2,12 +2,11 @@ import { randomOctets } from "std/crypto/pure/random";
 import { readDir, remove } from "std/fs";
 import { dirname, join } from "std/fs/path";
 import { spawn as spawnProcess } from "std/process";
-import { HolderLink, open } from "./holderLink";
+import { HOLDER_DIAL_MS, HolderLink, open } from "./holderLink";
 import { connectToUnix } from "./transport";
 
 export const HOLDER_START_MS: int32 = 10000;
 const HOLDER_POLL_MS: int32 = 50;
-const HOLDER_DIAL_MS: int32 = 500;
 
 export enum CoreLock { Taken, Held, Failed }
 
@@ -41,7 +40,7 @@ export async function linkHolders(socket: string, say: (line: string) => void): 
 			const _gone = remove(path);
 			continue;
 		}
-		const link = await HolderLink.open(conn.value, say);
+		const link = await HolderLink.open(conn.value, say, path);
 		if (link.ok) {
 			links.push(link.value);
 		} else {
@@ -126,7 +125,7 @@ export async function launchHolder(
 	const deadline = Date.now() + HOLDER_START_MS;
 	while (Date.now() < deadline) {
 		const conn = await connectToUnix(holder, HOLDER_DIAL_MS);
-		if (conn.ok) { return await HolderLink.open(conn.value, say); }
+		if (conn.ok) { return await HolderLink.open(conn.value, say, holder); }
 		await sleepAsync(HOLDER_POLL_MS);
 	}
 	return Result.err(`the holder did not listen at ${holder} within ${HOLDER_START_MS / 1000} s; ${log} says why`);

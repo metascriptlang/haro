@@ -742,12 +742,16 @@ async function reopenPane(this s: Server, pane: PaneId, cwd: string): Promise<Te
 	const rect = s.rectOf(pane);
 	if (rect === null) { throw new Error(`internal: pane ${pane as int32} reopens outside every tab`); }
 	const refused = await s.hostOf().reopen(pane, rect, cwd);
+	s.screenReplaced(pane);
+	return refused;
+}
+
+function screenReplaced(this s: Server, pane: PaneId): void {
 	for (const c of s.clients) {
 		if (!c.attached) { continue; }
 		c.viewFor(pane).sight = Sight.Skipped;
 		s.resyncWhenIdle(c);
 	}
-	return refused;
 }
 
 function resumeSoon(this s: Server, records: AgentRecord[]): void {
@@ -1187,6 +1191,7 @@ export async function start(
 		},
 		room: (pane: PaneId): boolean => s.room(pane),
 		changed: (): void => { s.broadcastLayouts(); },
+		replaced: (pane: PaneId): void => { s.screenReplaced(pane); },
 	}, holder, setup.kept == "" ? "" : `${setup.kept}.screens`);
 	s.hostOf().adopt(adopted);
 	if (holder === null && !s.openWake()) {

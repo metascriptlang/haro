@@ -164,6 +164,7 @@ const DIM_FALLBACK = "#7a7a7a";
 const ATTACH_TIMEOUT_MS: int32 = 5000;
 const FIRST_RETRY_MS: int32 = 1000;
 const LAST_RETRY_MS: int32 = 30000;
+export const MAX_HELD_INPUT_BYTES: int64 = 1048576;
 const LOCAL_LABEL = "local";
 
 export interface WindowHost {
@@ -233,6 +234,14 @@ export interface LinkedHost {
 	lostWhy: string | null;
 	rttMs: float64 | null;
 	predicting: boolean;
+	paused: boolean;
+	held: HeldInput[];
+	heldBytes: int64;
+}
+
+struct HeldInput {
+	pane: PaneId;
+	bytes: Vec<uint8>;
 }
 
 struct HostCommand {
@@ -559,6 +568,9 @@ function made(
 		lostWhy: null,
 		rttMs: null,
 		predicting: false,
+		paused: false,
+		held: [],
+		heldBytes: 0,
 	};
 }
 
@@ -2026,7 +2038,13 @@ export async function attachHost(
 	h.failures = 0;
 	h.panes.remote = {
 		screens: attached.screens,
-		input: (pane: PaneId, bytes: Vec<uint8>): void => { link.input(pane, bytes); },
+		input: (pane: PaneId, bytes: Vec<uint8>): void => {
+			if (h.paused) {
+				v.holdInput(h, pane, bytes);
+			} else {
+				link.input(pane, bytes);
+			}
+		},
 	};
 	adopt(h, attached.layout);
 	await v.applyEvents(h, v.opening(h));
@@ -2042,6 +2060,37 @@ export async function attachHost(
 		(ms: Message[]): void => { v.received(h, link, ms); },
 		(why: string): void => { v.lost(h, link, why); },
 	);
+	v.resumeInput(h, link);
+}
+
+// Typing while the server restarts waits here, in order, for the next server.
+function holdInput(this v: WorkspaceView, h: LinkedHost, pane: PaneId, bytes: Vec<uint8>): void {
+	if (h.heldBytes + (bytes.length as int64) > MAX_HELD_INPUT_BYTES) {
+		if (h.heldBytes <= MAX_HELD_INPUT_BYTES) {
+			v.host.report.note(`${v.labelOf(h)}: more than ${MAX_HELD_INPUT_BYTES} bytes typed while the server restarts; the rest is dropped`);
+		}
+		h.heldBytes = MAX_HELD_INPUT_BYTES + 1;
+		return;
+	}
+	h.held.push({ pane: pane, bytes: [...bytes] });
+	h.heldBytes += bytes.length as int64;
+}
+
+function resumeInput(this v: WorkspaceView, h: LinkedHost, link: ServerLink): void {
+	const held = h.held;
+	h.held = [];
+	h.heldBytes = 0;
+	h.paused = false;
+	for (const typed of held) {
+		if (h.panes.paneOf(typed.pane) !== null) { link.input(typed.pane, typed.bytes); }
+	}
+}
+
+function dropHeldInput(this v: WorkspaceView, h: LinkedHost): void {
+	if (h.held.length > 0) { v.host.report.note(`${v.labelOf(h)}: what was typed while the server restarted is dropped: no server took it`); }
+	h.held = [];
+	h.heldBytes = 0;
+	h.paused = false;
 }
 
 export async function detachPanes(this v: WorkspaceView): Promise<void> {
@@ -2090,6 +2139,7 @@ async function failed(this v: WorkspaceView, h: LinkedHost, e: DialError): Promi
 	match (e.failure) {
 		Failure.Offline => { v.offline(h, e.why); },
 		Failure.Refused => {
+			v.dropHeldInput(h);
 			v.host.report.note(`${v.labelOf(h)}: refused: ${e.why}`);
 			h.state = LinkState.Refused;
 			h.reason = e.why;
@@ -2100,6 +2150,7 @@ async function failed(this v: WorkspaceView, h: LinkedHost, e: DialError): Promi
 }
 
 async function unkept(this v: WorkspaceView, h: LinkedHost, e: DialError): Promise<void> {
+	v.dropHeldInput(h);
 	v.host.report.note(`${v.labelOf(h)}: no session keeping: ${e.why}`);
 	await v.dropPanes(h);
 	h.inProcess = true;
@@ -2250,6 +2301,9 @@ async function receive(this v: WorkspaceView, h: LinkedHost, m: Message): Promis
 		v.lost(h, h.link, `the server refused: ${m.reason}`);
 	} else if (m.kind == MessageKind.Bye) {
 		v.lost(h, h.link, "the server said goodbye");
+	} else if (m.kind == MessageKind.Pause) {
+		h.paused = true;
+		h.link?.send({ kind: MessageKind.Paused });
 	} else {
 		v.host.report.note(`server: a window does not take ${m.kind.toString()}`);
 	}

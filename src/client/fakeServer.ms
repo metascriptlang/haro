@@ -51,6 +51,7 @@ export class FakeServer {
 	listener: Listener | null = null;
 	commands: int32 = 0;
 	byes: int32 = 0;
+	pausedAnswers: int32 = 0;
 	latest: Connection | null = null;
 	onlySpeaks: uint32 | null = null;
 	refusal: string = "";
@@ -215,6 +216,8 @@ export class FakeServer {
 		} else if (m.kind == MessageKind.Bye) {
 			this.byes += 1;
 			c.close();
+		} else if (m.kind == MessageKind.Paused) {
+			this.pausedAnswers += 1;
 		}
 	}
 

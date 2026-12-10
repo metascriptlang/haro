@@ -4,32 +4,19 @@ import { NeonNode } from "../../../../../../neon/src/render/node";
 import { NeonEvent } from "../../../../../../neon/src/render/event";
 import { View, ScrollView } from "../../../../../../neon/src/components/primitives";
 import {
-	AgentIcon, AgentStatus, AppCommandKind, CHROME_SMALL_ICON_SIZE,
-	ChromeAvatarLetter, ChromeCaption,
-	ChromeSmallIcon, ChromeText,
-	CHROME_BORDER, CHROME_BUSY, CHROME_IDLE, CHROME_LIVE, CHROME_SELECTED, CHROME_MUTED,
-	CHROME_STRONG, HaroSurface, HostId, ICON_MONITOR, ICON_PLUS, ICON_SERVER, PaneId, ProgramNeed, ProgramState,
-	SidebarAgent, SidebarHost, SidebarPane, SidebarSession, SidebarTab, SessionId, StatusDot,
-	draggedSidebarCols, machineName, sidebarPixels, sidebarRailed,
+	AgentIcon, AgentStatus, AppCommandKind, CHROME_BORDER, CHROME_SELECTED, HaroSurface, HostId, PaneId,
+	ProgramNeed, ProgramState, SidebarAgent, SidebarHost, SidebarPane, SidebarTab, SessionId,
+	draggedSidebarCols, sidebarPixels, sidebarRailed,
 } from "../../../../surface/surface";
 import {
-	AgentsSection, CAPTION_SIZE, FORGET_MS, INSET, IconColumn, MINUTE_MS, RowKind, RowRole,
-	SectionLabel, SidebarRow, TEXT_SIZE, agentRows, agentRowsOf, agesText, duration, readAges, trackAges,
+	AgentsSection, FORGET_MS, MINUTE_MS, RowKind, RowRole, RowOf, SidebarRow, agentRows, agentRowsOf, agesText,
+	duration, readAges, trackAges,
 } from "./agentsSection";
 export { RowKind, RowRole, SidebarRow, duration } from "./agentsSection";
+import { ROW_HEIGHT, SessionAvatar, SessionsSection, avatarInitial, sidebarRows } from "./sessionsSection";
+export { AVATAR_FONT_SIZE, AVATAR_SIZE, aheadText, avatarColor, avatarInitial, behindText, sessionOf, sidebarRows } from "./sessionsSection";
 
-const AVATAR_COLORS: string[] = [
-	"#3b82f6", "#f97316", "#22a06b", "#8b5cf6", "#ec4899", "#eab308",
-];
-export const AVATAR_SIZE: float64 = 13;
-const AVATAR_RADIUS: float64 = 2.5;
-export const AVATAR_FONT_SIZE: float32 = (AVATAR_SIZE * 11 / 18) as float32;
-const ROW_HEIGHT: float64 = 24;
 export const SIDEBAR_PADDING: float64 = 6;
-
-export function avatarColor(host: int32, session: int32): string {
-	return AVATAR_COLORS[(((host as int64) + (session as int64)) % 6) as int32];
-}
 
 export function lonePane(hosts: SidebarHost[]): boolean {
 	let panes = 0;
@@ -37,48 +24,6 @@ export function lonePane(hosts: SidebarHost[]): boolean {
 		for (const t of h.tabs) { panes += t.panes.length; }
 	}
 	return panes == 1;
-}
-
-export function avatarInitial(text: string): string {
-	if (text == "") { return "?"; }
-	const first = text.charCodeAt(0);
-	const second = text.length > 1 ? text.charCodeAt(1) : 0;
-	const pair = first >= 0xd800 && first <= 0xdbff &&
-		second >= 0xdc00 && second <= 0xdfff;
-	return text.slice(0, pair ? 2 : 1).toUpperCase();
-}
-
-export function sessionOf(hosts: SidebarHost[], row: SidebarRow): SidebarSession | null {
-	if (row.kind != RowKind.Session) { return null; }
-	const host = hosts.find((h: SidebarHost): boolean => h.id == row.host);
-	return host?.sessions.find((s: SidebarSession): boolean => s.id == row.id) ?? null;
-}
-
-export function aheadText(commits: int32): string { return `\u{2191}${commits}`; }
-
-export function behindText(commits: int32): string { return `\u{2193}${commits}`; }
-
-export function sidebarRows(hosts: SidebarHost[]): SidebarRow[] {
-	const rows: SidebarRow[] = [];
-	for (const h of hosts) {
-		rows.push({
-			key: `${h.id}:machine`, kind: RowKind.Machine, host: h.id, id: 0,
-			text: machineName(h), detail: h.live ? "" : h.state,
-			role: h.live ? RowRole.Normal : RowRole.Dim,
-			state: ProgramState.Idle, live: h.live, app: "", since: 0,
-		});
-		for (const session of h.sessions) {
-			rows.push({
-				key: `${h.id}:session:${session.id}`, kind: RowKind.Session,
-				host: h.id, id: session.id, text: session.name,
-				detail: h.live ? session.detail : "",
-				role: !h.live ? RowRole.Dim : h.shown && session.active
-					? RowRole.Selected : RowRole.Normal,
-				state: ProgramState.Idle, live: h.live, app: "", since: 0,
-			});
-		}
-	}
-	return rows;
 }
 
 const SIDEBAR_GRAB_PIXELS: float64 = 8;
@@ -140,94 +85,7 @@ export function Sidebar(props: {
 				pane: { host: host, pane: r.id as PaneId } });
 		}
 	};
-	const machineRow = (item: Accessor<SidebarRow>): NeonNode =>
-		<View style={{ flexDirection: "row", alignItems: "center",
-			height: ROW_HEIGHT, marginTop: 2, paddingLeft: INSET, paddingRight: 6, flexShrink: 0 }}>
-			<IconColumn><ChromeSmallIcon icon={item().host == 0 ? ICON_MONITOR : ICON_SERVER}
-				color={CHROME_MUTED} /></IconColumn>
-			<View style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
-				<ChromeCaption size={CAPTION_SIZE} color={CHROME_MUTED}
-					text={item().detail == "" ? item().text
-						: `${item().text} · ${item().detail}`} />
-			</View>
-			<Show when={item().live}>
-				<View style={{ width: CHROME_SMALL_ICON_SIZE, height: 20, alignItems: "center",
-					justifyContent: "center", flexShrink: 0 }}
-					onPointerDown={(e: NeonEvent): void => {
-						if (e.button == 1) {
-							h.run({ kind: AppCommandKind.NewSession,
-								host: item().host as HostId, name: null });
-						}
-					}}>
-					<ChromeSmallIcon icon={ICON_PLUS} color={CHROME_MUTED} />
-				</View>
-			</Show>
-			<View style={{ marginLeft: 6 }}>
-				<StatusDot fill={item().live ? CHROME_LIVE : null}
-					ring={item().live ? null : CHROME_IDLE} spinning={false} />
-			</View>
-		</View>;
-	const avatar = (item: Accessor<SidebarRow>): NeonNode =>
-		<View style={{ width: CHROME_SMALL_ICON_SIZE, height: CHROME_SMALL_ICON_SIZE,
-			flexShrink: 0, justifyContent: "center" }}>
-			<View style={{ width: AVATAR_SIZE, height: AVATAR_SIZE,
-				borderRadius: AVATAR_RADIUS, alignItems: "center", justifyContent: "center",
-				backgroundColor: item().role == RowRole.Dim
-					? CHROME_BORDER : avatarColor(item().host, item().id) }}>
-				<ChromeAvatarLetter text={avatarInitial(item().text)}
-					size={AVATAR_FONT_SIZE} box={AVATAR_SIZE} />
-			</View>
-		</View>;
-	const session = (item: Accessor<SidebarRow>): SidebarSession | null => sessionOf(h.hosts(), item());
-	const ahead = (item: Accessor<SidebarRow>): int32 => session(item)?.ahead ?? 0;
-	const behind = (item: Accessor<SidebarRow>): int32 => session(item)?.behind ?? 0;
-	const sessionRow = (item: Accessor<SidebarRow>): NeonNode =>
-		<View style={{
-			flexDirection: "row", height: ROW_HEIGHT + 2, marginBottom: 1,
-			alignItems: "center", flexShrink: 0,
-			paddingLeft: INSET, paddingRight: 8, borderRadius: 6,
-			backgroundColor: item().role == RowRole.Selected
-				? CHROME_SELECTED : well(),
-		}} onPointerDown={(e: NeonEvent): void => { pressed(item(), e); }}>
-			<IconColumn>{avatar(item)}</IconColumn>
-			<View style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
-				<ChromeText size={TEXT_SIZE} text={item().text}
-					color={item().role == RowRole.Dim ? CHROME_MUTED : CHROME_STRONG} />
-			</View>
-			<Show when={item().detail != ""}>
-				<View style={{ flexShrink: 1, minWidth: 0, marginLeft: 6,
-					maxWidth: h.sidebarCols() * m.cellWidth() * 0.45 }}>
-					<ChromeCaption size={CAPTION_SIZE} text={item().detail}
-						color={CHROME_MUTED} />
-				</View>
-			</Show>
-			<Show when={(session(item)?.upstream ?? "") != ""}>
-				<View style={{ flexDirection: "row", alignItems: "center", flexShrink: 0,
-					marginLeft: 6, height: ROW_HEIGHT }}
-					onPointerDown={(e: NeonEvent): void => {
-						if (e.button != 1) { return; }
-						e.stopPropagation();
-						h.run({ kind: AppCommandKind.SyncSession,
-							session: { host: item().host as HostId, session: item().id as SessionId } });
-					}}>
-					<Show when={session(item)?.syncing ?? false} fallback={
-						<View style={{ flexDirection: "row", alignItems: "center" }}>
-							<ChromeCaption size={CAPTION_SIZE} text={aheadText(ahead(item))}
-								color={ahead(item) > 0 ? CHROME_LIVE : CHROME_MUTED} />
-							<View style={{ marginLeft: 3 }}>
-								<ChromeCaption size={CAPTION_SIZE} text={behindText(behind(item))}
-									color={behind(item) > 0 ? CHROME_BUSY : CHROME_MUTED} />
-							</View>
-						</View>}>
-						<StatusDot fill={null} ring={CHROME_MUTED} spinning={true} />
-					</Show>
-				</View>
-			</Show>
-		</View>;
-	const sessionEntry = (item: Accessor<SidebarRow>, index: Accessor<number>): NeonNode =>
-		<Show when={item().kind == RowKind.Machine} fallback={sessionRow(item)}>
-			{machineRow(item)}
-		</Show>;
+	const avatar = (item: RowOf): NeonNode => <SessionAvatar row={item} />;
 	const railRow = (item: Accessor<SidebarRow>, index: Accessor<number>): NeonNode =>
 		<Show when={item().kind == RowKind.Session || item().kind == RowKind.Agent}>
 			<View style={{
@@ -243,16 +101,8 @@ export function Sidebar(props: {
 				</Show>
 			</View>
 		</Show>;
-	const sessionsSection = (): NeonNode => <View style={{ flexDirection: "column",
-		flexShrink: 1, maxHeight: props.section === null ? "45%" : "100%" }}>
-		<SectionLabel text="Sessions" />
-		<ScrollView style={{ flexShrink: 1 }}>
-			<ForKeyedBy each={sidebarRows(h.hosts())}
-				keyed={(r: SidebarRow): string => r.key} usesIndex={false}>
-				{sessionEntry}
-			</ForKeyedBy>
-		</ScrollView>
-	</View>;
+	const sessionsSection = (): NeonNode =>
+		<SessionsSection haro={h} maxHeight={props.section === null ? "45%" : "100%"} />;
 	if (props.section == "sessions") { return sessionsSection(); }
 	if (props.section == "agents") { return <AgentsSection haro={h} />; }
 	const rail = (): NeonNode =>

@@ -243,7 +243,8 @@ test "the shipped sidebar imports only the surface and Neon" {
 	for (const line of source.value.split("\n")) {
 		if (!line.includes(" from ")) { continue; }
 		assert line.includes('from "../../../../surface/surface"') ||
-			line.includes('from "../../../../../../neon/') || line.includes('from "./agentsSection"'), line;
+			line.includes('from "../../../../../../neon/') || line.includes('from "./agentsSection"') ||
+			line.includes('from "./sessionsSection"'), line;
 	}
 }
 

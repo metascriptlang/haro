@@ -115,7 +115,7 @@ async function main(): Promise<int32> {
 	c.check("version names protocol and vt", version.out.includes(" protocol ") && version.out.includes(" vt "));
 	c.check("start detaches a server", exitOf(bin, ["start", "--state-dir", c.state]) == 0);
 	c.check("a second start is refused", exitOf(bin, ["start", "--state-dir", c.state]) != 0);
-	const first = c.pidOf();
+	let first = c.pidOf();
 	c.check("status names a pid", first != "");
 
 	const held = c.proxy();
@@ -131,6 +131,13 @@ async function main(): Promise<int32> {
 	c.check("the killed proxy's client is gone", c.clientsOf() == "0");
 	const holder = holderOf(socket);
 	c.check("the server's shell runs in its holder and outlives the proxy", holder != "" && children(holder) != "");
+	const handed = holder == "" ? "" : children(holder);
+	const restarted = c.server(["restart", "--state-dir", c.state]);
+	const after = c.pidOf();
+	c.check("a restart hands the shells over: the next server runs them, still in the same holder",
+		restarted.code == 0 && after != "" && after != first && ran("kill", ["-0", first]).code != 0 &&
+		holderOf(socket) == holder && handed != "" && children(holder) == handed);
+	first = after;
 
 	const ending = c.proxy();
 	await sleepAsync(1000);

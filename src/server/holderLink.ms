@@ -18,6 +18,7 @@ import {
 	WelcomePayload,
 	checkWelcomeVersion,
 	create,
+	encodeDrain,
 	encodeForeground,
 	encodeGoodbye,
 	encodeHello,
@@ -33,6 +34,8 @@ import {
 	push,
 } from "./holderProtocol";
 import { CloseReason, Connection } from "./transport";
+import { append } from "../pty/bytes";
+import { HARO_BUILD } from "./buildVersion";
 
 export const WELCOME_MS: int32 = 10000;
 export const BYE_MS: int32 = 6000;
@@ -62,6 +65,22 @@ class Spawning {
 	}
 }
 
+// A terminal the holder ran before this server linked to it: its tail and any output since wait here
+// until the server adopts it, or kills it when no pane of the kept workspace claims it.
+export class Waiting {
+	readonly cols: int32;
+	readonly rows: int32;
+	bytes: uint8[] = [];
+	exit: HeldExit | null;
+	tailed: boolean = false;
+
+	constructor(cols: int32, rows: int32, exit: HeldExit | null) {
+		this.cols = cols;
+		this.rows = rows;
+		this.exit = exit;
+	}
+}
+
 class Asking {
 	readonly pane: uint32;
 	resolve: (answer: ForegroundIsPayload | null) => void = ignoreAnswer;
@@ -76,6 +95,7 @@ export class HolderLink {
 	decoder: HolderDecoder = HolderDecoder.create();
 	welcome: WelcomePayload | null = null;
 	terms: Map<uint32, HeldTerm> = new Map();
+	waiting: Map<uint32, Waiting> = new Map();
 	spawning: Spawning[] = [];
 	asking: Asking[] = [];
 	leaving: boolean = false;
@@ -157,11 +177,19 @@ function frame(this link: HolderLink, f: HolderFrame): void {
 			return;
 		}
 		link.welcome = w.value;
-		link.answer(null);
+		for (const held of w.value.panes) { link.waiting.set(held.id, new Waiting(held.cols, held.rows, held.exit)); }
+		if (w.value.panes.length == 0) { link.answer(null); }
 		return;
 	}
 	match (f.kind) {
-		KIND_OUTPUT => { link.terms.get(pane)?.output(f.payload); },
+		KIND_OUTPUT => {
+			const term = link.terms.get(pane) ?? null;
+			if (term !== null) {
+				term.output(f.payload);
+			} else {
+				link.waiting.get(pane)?.bytes.append(f.payload);
+			}
+		},
 		KIND_SPAWNED => { link.spawned(pane, null); },
 		KIND_SPAWN_FAILED => {
 			const failed = parseSpawnFailedPayload(f.payload);
@@ -169,7 +197,12 @@ function frame(this link: HolderLink, f: HolderFrame): void {
 		},
 		KIND_EXITED => {
 			const term = link.terms.get(pane) ?? null;
-			if (term === null) { return; }
+			if (term === null) {
+				const waiting = link.waiting.get(pane) ?? null;
+				const exited = parseExitedPayload(f.payload);
+				if (waiting !== null) { waiting.exit = exited.ok ? exited.value.exit : { code: null, signal: null }; }
+				return;
+			}
 			link.terms.delete(pane);
 			const _released = link.conn.send(encodeRelease(pane));
 			const exited = parseExitedPayload(f.payload);
@@ -183,10 +216,40 @@ function frame(this link: HolderLink, f: HolderFrame): void {
 			const got = parseForegroundIsPayload(f.payload);
 			asked.resolve(got.ok ? got.value : null);
 		},
-		KIND_TAIL => {},
+		KIND_TAIL => {
+			const waiting = link.waiting.get(pane) ?? null;
+			if (waiting === null || waiting.tailed) { return; }
+			waiting.bytes.append(f.payload);
+			waiting.tailed = true;
+			if ([...link.waiting.values()].every((w: Waiting): boolean => w.tailed)) { link.answer(null); }
+		},
 		KIND_BYE => {},
 		_ => { link.log(`haro server: the holder sent frame ${f.kind}, which a server never takes`); },
 	}
+}
+
+// Whether new terminals go to this holder: one of this build that is not draining.
+export function current(this link: HolderLink): boolean {
+	const w = link.welcome;
+	return w !== null && w.build == HARO_BUILD && !w.draining;
+}
+
+export function drain(this link: HolderLink): void {
+	const _sent = link.conn.send(encodeDrain());
+}
+
+// The pane takes over a terminal the holder already ran: what it printed since the holder's cutoff,
+// and its exit if it ended meanwhile. Null when the holder runs no such terminal.
+export function adoptTerm(this link: HolderLink, pane: uint32, term: HeldTerm): Waiting | null {
+	const waiting = link.waiting.get(pane) ?? null;
+	if (waiting === null) { return null; }
+	link.waiting.delete(pane);
+	if (waiting.exit === null) {
+		link.terms.set(pane, term);
+	} else {
+		const _released = link.conn.send(encodeRelease(pane));
+	}
+	return waiting;
 }
 
 // Output for a pane id belongs to the program the last SPAWNED named: bytes still in flight from one

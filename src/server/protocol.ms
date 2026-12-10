@@ -28,7 +28,7 @@ import { deflateRaw } from "std/compress/deflate";
 import { HARO_BUILD, HARO_BUILT_AT } from "./buildVersion";
 import { CompressFormat, InflateStream, createInflate, inflateFeed, inflateFinish } from "std/compress/inflate";
 
-export const PROTOCOL_VERSION: uint32 = 12;
+export const PROTOCOL_VERSION: uint32 = 13;
 export const OLDEST_PROTOCOL: uint32 = 4;
 const SPLIT_SIDE_PROTOCOL: uint32 = 5;
 const SEEN_TURNS_PROTOCOL: uint32 = 6;
@@ -79,6 +79,7 @@ export enum MessageKind {
 	Looked,
 	Agent,
 	Sync,
+	Restart,
 }
 
 const SCREEN_FIELDS_BYTES: int32 = 17;
@@ -132,6 +133,7 @@ export struct Message = match (kind: MessageKind) {
 	MessageKind.Looked => { pane: PaneId, turns: uint64 },
 	MessageKind.Agent => { pane: PaneId, agent: string, session: string, args: string },
 	MessageKind.Sync => { pane: PaneId },
+	MessageKind.Restart => {},
 };
 
 export enum ProtocolError {
@@ -183,6 +185,7 @@ export const MESSAGE_KINDS: MessageKind[] = [
 	MessageKind.Looked,
 	MessageKind.Agent,
 	MessageKind.Sync,
+	MessageKind.Restart,
 ];
 export const ROLES: Role[] = [Role.Window, Role.Cli];
 export const SCREEN_FORMATS: ScreenFormat[] = [
@@ -252,6 +255,9 @@ export function tellsBuild(version: uint32): boolean { return version >= 11; }
 
 // And when that build was made, so a window replaces only an older server.
 export function tellsBuiltAt(version: uint32): boolean { return version >= 12; }
+
+// A planned restart: the server hands its programs over to the next one instead of ending them.
+export function handsOver(version: uint32): boolean { return version >= 13; }
 
 export function focusesFrom(version: uint32): boolean {
 	return version >= FOCUS_FROM_PROTOCOL;
@@ -611,6 +617,8 @@ function payload(this w: Writer, m: Message): void {
 	} else if (m.kind == MessageKind.Sync) {
 		if (!tracksUpstream(w.version)) { w.newerThanPeer = true; }
 		w.pane(m.pane);
+	} else if (m.kind == MessageKind.Restart) {
+		if (!handsOver(w.version)) { w.newerThanPeer = true; }
 	}
 }
 
@@ -1286,6 +1294,12 @@ function message(
 			}
 			const id = try r.pane();
 			Result.ok({ kind: MessageKind.Sync, pane: id })
+		},
+		MessageKind.Restart => {
+			if (!handsOver(r.version)) {
+				return Result.err(ProtocolError.UnknownMessageType);
+			}
+			Result.ok({ kind: MessageKind.Restart })
 		},
 	};
 }

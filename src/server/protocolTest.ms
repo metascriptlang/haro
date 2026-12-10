@@ -350,6 +350,7 @@ function messages(): Message[] {
 		{ kind: MessageKind.Looked, pane: pane(3), turns: 18446744073709551615 },
 		{ kind: MessageKind.Agent, pane: pane(4), agent: "claude", session: "a1-b2", args: "--model opus \u{e9}" },
 		{ kind: MessageKind.Sync, pane: pane(4) },
+		{ kind: MessageKind.Restart },
 	];
 }
 
@@ -365,7 +366,7 @@ test "each decode table lists its enum in ordinal order" {
 	for (let i: int32 = 0; i < MESSAGE_KINDS.length; i++) {
 		assert MESSAGE_KINDS[i] as int32 == i;
 	}
-	assert MESSAGE_KINDS.length == (MessageKind.Sync as int32) + 1;
+	assert MESSAGE_KINDS.length == (MessageKind.Restart as int32) + 1;
 	for (let i: int32 = 0; i < COMMAND_KINDS.length; i++) {
 		assert COMMAND_KINDS[i] as int32 == i;
 	}
@@ -744,7 +745,8 @@ test "a focus move from a named pane reaches a current server, and a window cann
 
 test "commands retain their wire format except at their negotiated version boundaries" {
 	for (const m of messages()) {
-		if (m.kind == MessageKind.Looked || m.kind == MessageKind.Agent || m.kind == MessageKind.Sync) { continue; }
+		if (m.kind == MessageKind.Looked || m.kind == MessageKind.Agent || m.kind == MessageKind.Sync ||
+			m.kind == MessageKind.Restart) { continue; }
 		const older = encode(m, OLDEST_PROTOCOL);
 		const newer = encode(m, PROTOCOL_VERSION);
 		assert older.ok && newer.ok;

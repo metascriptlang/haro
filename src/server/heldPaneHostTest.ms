@@ -5,7 +5,11 @@ when (!windows) {
 	import { PaneId } from "../workspace/tree";
 	import { TermError } from "../controller/term";
 	import { CommandKind, Workspace, WorkspaceCommand, apply, create } from "../workspace/workspace";
-	import { PaneHost, PaneSink, apply as applyEvent, busy, closeAll, endHeld, open, paneOf, write } from "./paneHost";
+	import {
+		PaneHost, PaneSink, adopt, apply as applyEvent, busy, closeAll, dropUnclaimed, endHeld, handover, open, paneOf, snapshot, write,
+	} from "./paneHost";
+	import { MAX_SCREEN_BYTES, ScreenFormat } from "./protocol";
+	import { screenText } from "./screenRig";
 	import { GoodbyeMode } from "./holderProtocol";
 	import { Holder, start, stop } from "./holderServer";
 	import { HolderLink, askForeground, goodbye, open as openLink } from "./holderLink";
@@ -250,6 +254,102 @@ when (!windows) {
 		} finally {
 			await r.link.goodbye(GoodbyeMode.Shutdown);
 			await r.host.closeAll();
+			r.holder.stop();
+			cleanUp(r.socket);
+		}
+	}
+
+	async function linked(socket: string): Promise<HolderLink> {
+		const conn = await connectToUnix(socket, 2000);
+		if (!conn.ok) { throw new Error(`no connection to ${socket}`); }
+		const link = await HolderLink.openLink(conn.value, (line: string): void => {});
+		if (!link.ok) { throw new Error(`no link: ${link.error}`); }
+		return link.value;
+	}
+
+	// The next server: a fresh host that adopts what the holder kept, on a workspace naming the same panes.
+	async function nextServer(r: Rig, screens: string): Promise<PaneHost> {
+		const link = await linked(r.socket);
+		const host = PaneHost.open(
+			{ command: "exec sh -m", shellScripts: null, startIn: tmpDir(), originCwd: false },
+			sinkOf(r.seen), async (): Promise<Result<HolderLink, string>> => Result.err("no new holder in this test"), screens);
+		host.adopt([link]);
+		const ws = Workspace.create({ cols: 1, rows: 1 });
+		if (!ws.ok) { throw new Error("no workspace"); }
+		const events = ws.value.apply({ kind: CommandKind.NewTab }, COLS, ROWS);
+		if (events.ok) {
+			for (const e of events.value) {
+				const refused = await host.applyEvent(e);
+				if (refused !== null) { r.seen.fatal += `adopt: ${refused.toString()}\n`; }
+			}
+		}
+		return host;
+	}
+
+	async function screenOf(h: PaneHost): Promise<string> {
+		const shot = await h.snapshot(1 as PaneId, ScreenFormat.VtBytes, MAX_SCREEN_BYTES);
+		return shot.ok ? screenText(shot.value.format, shot.value.bytes, COLS, ROWS) : "";
+	}
+
+	test "a planned restart hands the running shell over: the next server adopts it with its exact screen, and ends a terminal no pane claims" {
+		const r = await rig();
+		const screens = `${r.socket.slice(0, r.socket.lastIndexOf("/"))}/screens`;
+		let next: PaneHost | null = null;
+		try {
+			const first = PaneHost.open(
+				{ command: "exec sh -m", shellScripts: null, startIn: tmpDir(), originCwd: false },
+				sinkOf(r.seen), async (): Promise<Result<HolderLink, string>> => Result.ok(r.link), screens);
+			const events = r.ws.apply({ kind: CommandKind.NewTab }, COLS, ROWS);
+			assert events.ok;
+			if (events.ok) { for (const e of events.value) { const _o = await first.applyEvent(e); } }
+			const split = r.ws.apply({ kind: CommandKind.NewTab }, COLS, ROWS);
+			if (split.ok) { for (const e of split.value) { const _o = await first.applyEvent(e); } }
+			assert r.holder.panes.length == 2, r.seen.fatal;
+			assert first.write(1 as PaneId, [..."MARK=kept-$((3 * 4)); echo before-$((5 + 2))\r".asBytes()]);
+			assert await until((): boolean => (r.seen.printed.get(1) ?? "").includes("before-7"));
+			const orphan = pidOf(r, 2);
+			await first.handover();
+			await first.closeAll();
+			const n = await nextServer(r, screens);
+			next = n;
+			assert n.paneOf(1 as PaneId) !== null, r.seen.fatal;
+			assert (await screenOf(n)).includes("before-7"), "the saved screen did not come back";
+			assert n.dropUnclaimed() == 1;
+			assert await until((): boolean => kill(orphan, 0) != 0), "an unclaimed program still runs";
+			r.seen.printed.set(1, "");
+			assert n.write(1 as PaneId, [..."echo got-$MARK\r".asBytes()]);
+			assert await until((): boolean => (r.seen.printed.get(1) ?? "").includes("got-kept-12")), r.seen.printed.get(1) ?? "";
+		} finally {
+			if (next !== null) { await next.endHeld(); await next.closeAll(); }
+			r.holder.stop();
+			cleanUp(r.socket);
+		}
+	}
+
+	test "a server that vanished is taken over too: the next server adopts the shell and rebuilds its screen from the holder's tail" {
+		const r = await rig();
+		let next: PaneHost | null = null;
+		try {
+			await ran(r, { kind: CommandKind.NewTab });
+			assert typed(r, 1, "MARK=crash-$((6 * 6)); echo seen-$((4 + 4))\r");
+			assert await until((): boolean => printed(r, 1).includes("seen-8"));
+			r.link.conn.close();
+			await sleepAsync(100);
+			const n = await nextServer(r, "");
+			next = n;
+			assert n.paneOf(1 as PaneId) !== null, r.seen.fatal;
+			const deadline = performance.now() + WAIT_MS;
+			let screen = "";
+			while (!screen.includes("seen-8") && performance.now() < deadline) {
+				screen = await screenOf(n);
+				await sleepAsync(20);
+			}
+			assert screen.includes("seen-8"), `the tail did not rebuild the screen: ${screen}`;
+			r.seen.printed.set(1, "");
+			assert n.write(1 as PaneId, [..."echo got-$MARK\r".asBytes()]);
+			assert await until((): boolean => printed(r, 1).includes("got-crash-36")), printed(r, 1);
+		} finally {
+			if (next !== null) { await next.endHeld(); await next.closeAll(); }
 			r.holder.stop();
 			cleanUp(r.socket);
 		}

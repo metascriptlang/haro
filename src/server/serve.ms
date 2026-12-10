@@ -41,6 +41,9 @@ import {
 	write,
 	HolderStart,
 	endHeld,
+	adopt,
+	dropUnclaimed,
+	handover,
 } from "./paneHost";
 import {
 	Decoder,
@@ -80,6 +83,8 @@ import {
 import { Trace, follow, handed, jumped, received as traceReceived, save, sentUpTo, tracing, wrote } from "./trace";
 import { serverWake, serverWakeClose, serverWakeOpen } from "./wake.h";
 import { TermError } from "../controller/term";
+import { HolderLink } from "./holderLink";
+import { releaseCoreLock } from "./core";
 
 when (windows) {
 	@include("windows.h");
@@ -278,6 +283,7 @@ export class Server {
 	exits: PaneExit[] = [];
 	lost: LostPane[] = [];
 	stopping: boolean = false;
+	restarting: boolean = false;
 	resolve: (code: int32) => void = settle;
 	readonly trace: Trace | null = tracing();
 	readonly finished: Promise<int32>;
@@ -944,6 +950,10 @@ function received(this s: Server, c: Client, m: Message): void {
 	} else if (m.kind == MessageKind.Stop) {
 		s.log(`stop asked by ${c.identity}`);
 		s.stop(0);
+	} else if (m.kind == MessageKind.Restart) {
+		s.log(`restart asked by ${c.identity}: the programs are handed over to the next server`);
+		s.restarting = true;
+		s.stop(0);
 	} else if (m.kind == MessageKind.Ping) {
 		c.rttMs = (m.rttMicros as float64) / 1000;
 		s.sendTo(c, { kind: MessageKind.Pong, nonce: m.nonce });
@@ -1093,9 +1103,14 @@ async function shutdown(this s: Server, code: int32): Promise<void> {
 	}
 	const host = s.host;
 	if (host !== null) {
-		await host.endHeld();
+		if (s.restarting) {
+			await host.handover();
+		} else {
+			await host.endHeld();
+		}
 		await host.closeAll();
 	}
+	when (!windows) { releaseCoreLock(); }
 	for (const c of s.clients) { c.conn.finish(); }
 	const deadline = Date.now() + FLUSH_ON_EXIT_MS;
 	while (s.clients.length > 0 && Date.now() < deadline) { await sleepAsync(5); }
@@ -1149,6 +1164,7 @@ export async function start(
 	this typeof Server,
 	setup: ServerSetup,
 	holder: HolderStart | null = null,
+	adopted: HolderLink[] = [],
 ): Promise<Result<Server, string>> {
 	const workspace = Workspace.create(setup.dividerCells);
 	if (!workspace.ok) { return Result.err(`no workspace: ${workspace.error.toString()}`); }
@@ -1171,13 +1187,16 @@ export async function start(
 		},
 		room: (pane: PaneId): boolean => s.room(pane),
 		changed: (): void => { s.broadcastLayouts(); },
-	}, holder);
+	}, holder, setup.kept == "" ? "" : `${setup.kept}.screens`);
+	s.hostOf().adopt(adopted);
 	if (holder === null && !s.openWake()) {
 		s.stop(1);
 		await s.finished;
 		return Result.err("the pty wake did not open");
 	}
 	await s.reopenKept();
+	const dropped = s.hostOf().dropUnclaimed();
+	if (dropped > 0) { s.log(`${dropped} held program(s) no pane of the kept workspace claimed were ended`); }
 	const tailnet = setup.tailnet;
 	if (tailnet !== null) { s.listenTailnet(tailnet); }
 	s.log(`serving ${setup.socket}`);
@@ -1208,6 +1227,7 @@ export async function serveOn(
 	tailnet: TailnetChoice | null,
 	log: (line: string) => void,
 	holder: HolderStart | null = null,
+	adopted: HolderLink[] = [],
 ): Promise<int32> {
 	const config = options.config;
 	const started = await Server.start({
@@ -1226,7 +1246,7 @@ export async function serveOn(
 		resumeAgents: config.agentResume,
 		resumeAfterMs: RESUME_AFTER_MS,
 		restartAfterMs: RESTART_AFTER_MS,
-	}, holder);
+	}, holder, adopted);
 	if (!started.ok) {
 		log(`haro server: ${started.error}`);
 		return 1;

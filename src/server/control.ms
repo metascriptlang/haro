@@ -7,6 +7,7 @@ import {
 	Role,
 	create as decoder,
 	encode,
+	handsOver,
 	push,
 	refusesVersion,
 } from "./protocol";
@@ -128,6 +129,7 @@ export async function answeringPid(socket: string): Promise<int32 | null> {
 export struct ServerBuild {
 	build: string;
 	builtAt: int64;
+	version: uint32;
 }
 
 // The build of the server answering at `socket`: build "" for one older than protocol 11 and builtAt 0
@@ -138,7 +140,8 @@ export async function answeringBuild(socket: string): Promise<ServerBuild | null
 	a.value.say({ kind: MessageKind.Bye });
 	a.value.conn.finish();
 	const welcome = a.value.got[0];
-	return welcome.kind == MessageKind.Welcome ? { build: welcome.build, builtAt: welcome.builtAt } : null;
+	return welcome.kind == MessageKind.Welcome
+		? { build: welcome.build, builtAt: welcome.builtAt, version: welcome.version } : null;
 }
 
 export async function askStatus(socket: string): Promise<Result<StatusReport, string>> {
@@ -160,6 +163,23 @@ export async function askStop(socket: string): Promise<Result<int32, string>> {
 	if (!(await a.waitFor((): boolean => a.closed, STOP_MS))) {
 		a.conn.close();
 		return Result.err(`the server ${pid} at ${socket} was asked to stop and still runs after ${STOP_MS / 1000} s`);
+	}
+	return Result.ok(pid);
+}
+
+// A planned restart: the server hands every program over to the next one and exits; this returns once
+// it has gone, so the next server finds its holders free to take over.
+export async function askRestart(socket: string): Promise<Result<int32, string>> {
+	const a = try await greeted(socket);
+	const pid = pidOf(a);
+	if (!handsOver(a.version)) {
+		a.conn.close();
+		return Result.err(`the server ${pid} at ${socket} speaks protocol ${a.version}, too old to hand its programs over`);
+	}
+	a.say({ kind: MessageKind.Restart });
+	if (!(await a.waitFor((): boolean => a.closed, STOP_MS))) {
+		a.conn.close();
+		return Result.err(`the server ${pid} at ${socket} was asked to restart and still runs after ${STOP_MS / 1000} s`);
 	}
 	return Result.ok(pid);
 }

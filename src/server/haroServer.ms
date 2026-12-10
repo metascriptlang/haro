@@ -5,7 +5,7 @@ import { ChildStream, argv, cwd, env, execPath, exit, spawn as spawnProcess } fr
 import { defaults, dividerCellsOf } from "../config/config";
 import { configPath, load } from "../config/source";
 import { Invocation, USAGE, Verb, coreLockPath, keptWorkspacePath, paneIdOf, parseArgs, runArgs, stateDir, tailnetChoice } from "./cli";
-import { answeringPid, askAgent, askFocus, askStatus, askStop, nobody } from "./control";
+import { answeringPid, askAgent, askFocus, askRestart, askStatus, askStop, nobody } from "./control";
 import { HookAction, hookRecord, recordRefusal } from "./agents";
 import { readBytes } from "std/io";
 
@@ -16,7 +16,7 @@ import { PROTOCOL_VERSION } from "./protocol";
 import { proxy } from "./proxy";
 import { HARO_BUILD } from "./buildVersion";
 import { serveOn } from "./serve";
-import { CoreLock, holderSocketRefusal, launchHolder, takeCoreLock } from "./core";
+import { CoreLock, holderSocketRefusal, launchHolder, linkHolders, takeCoreLock } from "./core";
 import { HolderStart } from "./paneHost";
 import { HolderLink } from "./holderLink";
 import { GRACE_MS, Holder, start as startHolder } from "./holderServer";
@@ -81,6 +81,7 @@ async function run(inv: Invocation): Promise<int32> {
 		logged(`haro server: ${path} not used, defaults instead: ${loaded.error}`);
 	}
 	let holder: HolderStart | null = null;
+	let adopted: HolderLink[] = [];
 	when (!windows) {
 		const socket = socketPath();
 		const tooLong = holderSocketRefusal(socket);
@@ -114,6 +115,7 @@ async function run(inv: Invocation): Promise<int32> {
 		}
 		const log = join(dir, LOG_NAME);
 		holder = (): Promise<Result<HolderLink, string>> => launchHolder(execPath, socket, log, logged);
+		adopted = await linkHolders(socket, logged);
 	}
 	let startIn = config.startDirectory(false, homeDir());
 	if (startIn !== null && !isDir(startIn)) {
@@ -126,7 +128,7 @@ async function run(inv: Invocation): Promise<int32> {
 		startIn: startIn,
 		dividerCells: dividerCellsOf(config),
 		kept: keptWorkspacePath(socketPath()),
-	}, tailnetChoice(inv, config), logged, holder);
+	}, tailnetChoice(inv, config), logged, holder, adopted);
 }
 
 function rotated(log: string): void {
@@ -252,6 +254,19 @@ async function status(): Promise<int32> {
 	return 0;
 }
 
+// A planned restart: the running server hands its programs to its holders and exits, and this binary
+// starts the next server, which takes them over.
+async function restart(inv: Invocation): Promise<int32> {
+	const socket = socketPath();
+	const got = await askRestart(socket);
+	if (!got.ok) {
+		say(got.error);
+		return 1;
+	}
+	say(`haro server ${got.value} handed its programs over`);
+	return await start(inv, say);
+}
+
 async function stop(): Promise<int32> {
 	const socket = socketPath();
 	const got = await askStop(socket);
@@ -353,6 +368,7 @@ async function main(args: string[]): Promise<int32> {
 		Verb.Version => version(),
 		Verb.Status => await status(),
 		Verb.Stop => await stop(),
+		Verb.Restart => await restart(inv),
 		Verb.Logs => logs(inv),
 		Verb.Install => await install(inv),
 		Verb.Hold => await hold(inv),

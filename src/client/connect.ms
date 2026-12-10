@@ -1,6 +1,7 @@
 import { exists } from "std/fs";
 import { Connection, connectToUnix } from "../server/transport";
-import { ServerBuild, answeringBuild, askStop } from "../server/control";
+import { ServerBuild, answeringBuild, askRestart, askStop } from "../server/control";
+import { handsOver } from "../server/protocol";
 import { HARO_BUILD, HARO_BUILT_AT } from "../server/buildVersion";
 import { Dial, DialError, offline } from "./link";
 import { localServer, run } from "./ssh";
@@ -36,7 +37,7 @@ async function replaced(path: string, first: Connection): Promise<boolean> {
 		return false;
 	}
 	first.close();
-	const stopped = await askStop(path);
+	const stopped = handsOver(running.version) ? await askRestart(path) : await askStop(path);
 	if (!stopped.ok) {
 		console.error(`Haro could not replace the server of build ${running.build == "" ? "before protocol 11" : running.build}: ${stopped.error}`);
 	}
@@ -44,12 +45,12 @@ async function replaced(path: string, first: Connection): Promise<boolean> {
 }
 
 test "a window replaces only a server built before it" {
-	assert replaces({ build: "", builtAt: 0 }, "b2", 200), "a server before protocol 11 is older";
-	assert replaces({ build: "b1", builtAt: 0 }, "b2", 200), "a server before protocol 12 is older";
-	assert replaces({ build: "b1", builtAt: 100 }, "b2", 200);
-	assert !replaces({ build: "b3", builtAt: 300 }, "b2", 200), "a newer server stays";
-	assert !replaces({ build: "b2", builtAt: 200 }, "b2", 200), "the same build stays";
-	assert !replaces({ build: "b1", builtAt: 100 }, "b2", 0), "a window without a build time replaces nothing";
+	assert replaces({ build: "", builtAt: 0, version: 10 }, "b2", 200), "a server before protocol 11 is older";
+	assert replaces({ build: "b1", builtAt: 0, version: 11 }, "b2", 200), "a server before protocol 12 is older";
+	assert replaces({ build: "b1", builtAt: 100, version: 12 }, "b2", 200);
+	assert !replaces({ build: "b3", builtAt: 300, version: 13 }, "b2", 200), "a newer server stays";
+	assert !replaces({ build: "b2", builtAt: 200, version: 13 }, "b2", 200), "the same build stays";
+	assert !replaces({ build: "b1", builtAt: 100, version: 13 }, "b2", 0), "a window without a build time replaces nothing";
 }
 
 export async function connectLocal(path: string, replace: boolean = false): Promise<Result<Connection, string>> {

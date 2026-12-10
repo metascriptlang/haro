@@ -1,8 +1,11 @@
-import { isDir } from "std/fs";
+import { ensureDir, isDir, readFileBytes, remove, writeFileBytes } from "std/fs";
+import { PreviousMode } from "./holderProtocol";
+import { Seed } from "../pty/remote";
 import { Shell, closed, localCwd, opened, paneEnv } from "../controller/shell";
 import { HeldExit } from "./holderProtocol";
 import {
-	HolderLink, SIGHUP_NUMBER, SIGKILL_NUMBER, SIGTERM_NUMBER, askForeground, goodbye, input, releaseHeld, resizeHeld, signal as signalHeld, spawn,
+	HeldTerm, HolderLink, SIGHUP_NUMBER, SIGKILL_NUMBER, SIGTERM_NUMBER, adoptTerm, askForeground, current, drain, goodbye, input,
+	releaseHeld, resizeHeld, signal as signalHeld, spawn,
 } from "./holderLink";
 import { GoodbyeMode } from "./holderProtocol";
 import { Drained, Where, label } from "../controller/io";
@@ -53,6 +56,7 @@ export interface HostedPane {
 	context: ContextWatch;
 	fed: uint64;
 	ended: boolean;
+	link: HolderLink | null;
 }
 
 export type HolderStart = () => Promise<Result<HolderLink, string>>;
@@ -66,17 +70,44 @@ export interface PaneHost {
 	panes: HostedPane[];
 	startHolder: HolderStart | null;
 	link: HolderLink | null;
+	links: HolderLink[];
 	linking: Promise<Result<HolderLink, string>> | null;
 	starting: PaneId[];
 	cancelled: PaneId[];
+	screens: string;
 }
 
 // With `startHolder` every program runs in a holder, started before the first one needs it.
-export function open(this typeof PaneHost, launch: HostLaunch, sink: PaneSink, startHolder: HolderStart | null = null): PaneHost {
+// `screens` is where a handover leaves each pane's exact screen for the next server.
+export function open(
+	this typeof PaneHost,
+	launch: HostLaunch,
+	sink: PaneSink,
+	startHolder: HolderStart | null = null,
+	screens: string = "",
+): PaneHost {
 	return {
 		launch: launch, sink: sink, focused: null, panes: [],
-		startHolder: startHolder, link: null, linking: null, starting: [], cancelled: [],
+		startHolder: startHolder, link: null, links: [], linking: null, starting: [], cancelled: [], screens: screens,
 	};
+}
+
+function screenPath(this h: PaneHost, id: PaneId): string { return `${h.screens}/${id as int32}.bin`; }
+
+function saveScreen(this h: PaneHost, id: PaneId, bytes: Vec<uint8>): void {
+	if (h.screens == "" || !ensureDir(h.screens).ok) { return; }
+	const wrote = writeFileBytes(h.screenPath(id), bytes);
+	if (!wrote.ok) { h.sink.failed(id, `its screen was not saved for the next server: ${wrote.error.toString()}`); }
+}
+
+// Read once: a screen saved before a crash is older than what the holder ran since.
+function savedScreen(this h: PaneHost, id: PaneId, handover: boolean, rect: CellRect): Seed | null {
+	if (h.screens == "") { return null; }
+	const path = h.screenPath(id);
+	const read = readFileBytes(path);
+	const _removed = remove(path);
+	if (!handover || !read.ok) { return null; }
+	return { native: true, cols: rect.cols, rows: rect.rows, bytes: [...read.value] };
 }
 
 async function holder(this h: PaneHost, start: HolderStart): Promise<Result<HolderLink, string>> {
@@ -88,8 +119,46 @@ async function holder(this h: PaneHost, start: HolderStart): Promise<Result<Hold
 	h.linking = linking;
 	const got = await linking;
 	h.linking = null;
-	if (got.ok) { h.link = got.value; }
+	if (got.ok) {
+		h.link = got.value;
+		h.links.push(got.value);
+	}
 	return got;
+}
+
+// Holders that outlived the last server: their terminals wait for the panes of the kept workspace to
+// claim them. New terminals go to one of this build that is not draining; the others are told to drain,
+// so they keep what they run and exit once it ends.
+export function adopt(this h: PaneHost, links: HolderLink[]): void {
+	for (const link of links) {
+		h.links.push(link);
+		if (h.link === null && link.current()) {
+			h.link = link;
+		} else {
+			link.drain();
+		}
+	}
+}
+
+function claimable(this h: PaneHost, id: PaneId): HolderLink | null {
+	for (const link of h.links) {
+		if (link.waiting.has(id as uint32)) { return link; }
+	}
+	return null;
+}
+
+// Every terminal no pane claimed: nobody can reach it, so it must not live.
+export function dropUnclaimed(this h: PaneHost): int32 {
+	let dropped: int32 = 0;
+	for (const link of h.links) {
+		for (const id of [...link.waiting.keys()]) {
+			link.waiting.delete(id);
+			link.signalHeld(id, SIGKILL_NUMBER);
+			link.releaseHeld(id);
+			dropped += 1;
+		}
+	}
+	return dropped;
 }
 
 export function paneOf(this h: PaneHost, id: PaneId): HostedPane | null {
@@ -128,6 +197,8 @@ async function start(
 	rect: CellRect,
 	kept: string = "",
 ): Promise<TermError | null> {
+	const claimed = h.claimable(id);
+	if (claimed !== null) { return await h.adoptHeld(claimed, id, rect); }
 	const start = h.startHolder;
 	if (start !== null) {
 		h.starting.push(id);
@@ -164,6 +235,7 @@ async function start(
 		context: ContextWatch.create(id),
 		fed: 0,
 		ended: false,
+		link: null,
 	};
 	h.panes.push(pane);
 	await h.contextChanged(pane);
@@ -200,25 +272,12 @@ async function startHeld(this h: PaneHost, link: HolderLink, id: PaneId, rect: C
 	shell.fit(rect.cols, rect.rows, 0, 0);
 	const pane: HostedPane = {
 		id: id, shell: shell, native: null, draining: false, again: false, held: false,
-		context: ContextWatch.create(id), fed: 0, ended: false,
+		context: ContextWatch.create(id), fed: 0, ended: false, link: link,
 	};
 	const failed = await link.spawn(id as uint32, {
 		commandLine: h.launch.command, cols: rect.cols, rows: rect.rows, cwd: cwd,
 		cellWidth: 0, cellHeight: 0, shellScripts: h.launch.shellScripts, env: paneEnv(id as int32),
-	}, {
-		output: (bytes: uint8[]): void => {
-			const first = pane.fed + 1;
-			pane.fed += bytes.length as uint64;
-			pane.shell.feed(first, pane.fed, [...bytes]);
-			if (h.paneOf(id) === pane) { h.drain(pane); }
-		},
-		exited: (exit: HeldExit): void => {
-			pane.ended = true;
-			const signal = exit.signal ?? 0;
-			pane.shell.exited(exit.code ?? 128 + signal, signal);
-			if (h.paneOf(id) === pane) { h.drain(pane); }
-		},
-	});
+	}, h.heldTerm(pane));
 	if (failed !== null) {
 		await closed(shell);
 		h.sink.failed(id, `the holder did not start the program: ${failed}`);
@@ -235,8 +294,59 @@ async function startHeld(this h: PaneHost, link: HolderLink, id: PaneId, rect: C
 	return null;
 }
 
+// A terminal the holder kept across the last server: its screen comes back from the snapshot the last
+// server saved on a handover (exact), or else from the holder's tail; full-screen programs repaint after
+// a tail.
+async function adoptHeld(this h: PaneHost, link: HolderLink, id: PaneId, rect: CellRect): Promise<TermError | null> {
+	const saved = h.savedScreen(id, link.welcome?.previous == PreviousMode.Handover, rect);
+	const shell = new Shell({
+		command: h.launch.command, cwd: null, recording: null,
+		shellScripts: h.launch.shellScripts, paneId: id as int32,
+	}, true, saved, true);
+	const refused = await opened(shell);
+	if (refused !== null) { return refused; }
+	const pane: HostedPane = {
+		id: id, shell: shell, native: null, draining: false, again: false, held: false,
+		context: ContextWatch.create(id), fed: 0, ended: false, link: link,
+	};
+	const waiting = link.adoptTerm(id as uint32, h.heldTerm(pane));
+	if (waiting === null) {
+		await closed(shell);
+		return TermError.PtyOpenFailed;
+	}
+	shell.fit(waiting.cols, waiting.rows, 0, 0);
+	h.panes.push(pane);
+	if (waiting.bytes.length > 0) { h.heldTerm(pane).output(waiting.bytes); }
+	const exit = waiting.exit;
+	if (exit !== null) { h.heldTerm(pane).exited(exit); }
+	h.resize(id, rect.cols, rect.rows);
+	if (saved === null && exit === null && rect.rows > 1) {
+		link.resizeHeld(id as uint32, { cols: rect.cols, rows: rect.rows - 1, cellWidth: 0, cellHeight: 0 });
+		link.resizeHeld(id as uint32, { cols: rect.cols, rows: rect.rows, cellWidth: 0, cellHeight: 0 });
+	}
+	await h.contextChanged(pane);
+	return null;
+}
+
+function heldTerm(this h: PaneHost, pane: HostedPane): HeldTerm {
+	return {
+		output: (bytes: uint8[]): void => {
+			const first = pane.fed + 1;
+			pane.fed += bytes.length as uint64;
+			pane.shell.feed(first, pane.fed, [...bytes]);
+			if (h.paneOf(pane.id) === pane) { h.drain(pane); }
+		},
+		exited: (exit: HeldExit): void => {
+			pane.ended = true;
+			const signal = exit.signal ?? 0;
+			pane.shell.exited(exit.code ?? 128 + signal, signal);
+			if (h.paneOf(pane.id) === pane) { h.drain(pane); }
+		},
+	};
+}
+
 async function heldForeground(this h: PaneHost, pane: HostedPane): Promise<void> {
-	const link = h.link;
+	const link = pane.link;
 	if (link === null) { return; }
 	const got = await link.askForeground(pane.id as uint32);
 	if (got === null) { return; }
@@ -244,7 +354,7 @@ async function heldForeground(this h: PaneHost, pane: HostedPane): Promise<void>
 }
 
 async function replied(this h: PaneHost, pane: HostedPane): Promise<void> {
-	const link = h.link;
+	const link = pane.link;
 	if (link === null) { return; }
 	const replies = await pane.shell.replies();
 	if (replies.length > 0) { const _sent = link.input(pane.id as uint32, replies); }
@@ -257,7 +367,7 @@ async function stop(this h: PaneHost, id: PaneId): Promise<void> {
 		return;
 	}
 	h.panes = h.panes.filter((p: HostedPane): boolean => !(p.id == id));
-	const link = h.link;
+	const link = pane.link;
 	if (link !== null) {
 		link.signalHeld(id as uint32, SIGKILL_NUMBER);
 		link.releaseHeld(id as uint32);
@@ -270,7 +380,7 @@ export function resize(this h: PaneHost, id: PaneId, cols: int32, rows: int32): 
 	if (pane === null) { return; }
 	pane.shell.fit(cols, rows, 0, 0);
 	pane.shell.settleSize();
-	h.link?.resizeHeld(id as uint32, { cols: cols, rows: rows, cellWidth: 0, cellHeight: 0 });
+	pane.link?.resizeHeld(id as uint32, { cols: cols, rows: rows, cellWidth: 0, cellHeight: 0 });
 }
 
 export async function reopen(this h: PaneHost, id: PaneId, rect: CellRect, kept: string): Promise<TermError | null> {
@@ -385,7 +495,7 @@ export function release(this h: PaneHost): void {
 export function write(this h: PaneHost, id: PaneId, bytes: Vec<uint8>): boolean {
 	const pane = h.paneOf(id);
 	if (pane === null) { return false; }
-	const link = h.link;
+	const link = pane.link;
 	if (link !== null) {
 		if (!link.input(id as uint32, bytes)) { h.sink.failed(id, `${Where.Text.label()}: ${TermError.WriteFailed}`); }
 		return true;
@@ -449,15 +559,24 @@ export async function snapshot(
 
 // Server stop: hang up every held program, then terminate and kill what is left, and let the holder exit.
 export async function endHeld(this h: PaneHost): Promise<void> {
-	const link = h.link;
-	if (link === null) { return; }
-	const live = (): HostedPane[] => h.panes.filter((p: HostedPane): boolean => !p.ended);
+	const live = (): HostedPane[] => h.panes.filter((p: HostedPane): boolean => p.link !== null && !p.ended);
 	for (let step = 0; step < STOP_LADDER.length && live().length > 0; step += 2) {
-		for (const pane of live()) { link.signalHeld(pane.id as uint32, STOP_LADDER[step]); }
+		for (const pane of live()) { pane.link?.signalHeld(pane.id as uint32, STOP_LADDER[step]); }
 		const deadline = performance.now() + (STOP_LADDER[step + 1] as float64);
 		while (live().length > 0 && performance.now() < deadline) { await sleepAsync(10); }
 	}
-	await link.goodbye(GoodbyeMode.Shutdown);
+	for (const link of h.links) { await link.goodbye(GoodbyeMode.Shutdown); }
+}
+
+// Planned restart: every held program keeps running, and each screen is saved exactly for the next
+// server, which adopts the holders.
+export async function handover(this h: PaneHost): Promise<void> {
+	for (const pane of h.panes) {
+		if (pane.link === null || pane.ended) { continue; }
+		const shot = await pane.shell.snapshot(true);
+		if (shot !== null) { h.saveScreen(pane.id, shot.bytes); }
+	}
+	for (const link of h.links) { await link.goodbye(GoodbyeMode.Handover); }
 }
 
 export async function closeAll(this h: PaneHost): Promise<void> {

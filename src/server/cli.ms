@@ -60,6 +60,7 @@ export enum Verb {
 	Help,
 	Install,
 	Hold,
+	Restart,
 }
 
 export struct Invocation {
@@ -87,6 +88,7 @@ commands:
   start    serve in the background, logging to the state directory; refused while a server answers
   status   the server's pid, listeners and attached clients
   stop     ask the server to close its shells and exit
+  restart  ask the server to hand its programs over and exit, then start this one, which takes them over
   logs     print the log of a server started with start
   proxy    bridge stdin and stdout to the server, starting it when none answers (the window runs this over ssh)
   focus    focus the pane left, right, up or down of a pane: focus <direction> [--pane ID], the pane given by HARO_PANE_ID,
@@ -106,7 +108,9 @@ options:
 
 HARO_SOCKET names the unix socket; the config file is read as the window reads it.`;
 
-const VERBS: string[] = ["run", "start", "status", "stop", "logs", "proxy", "focus", "agent", "version", "help", "install", "hold"];
+const VERBS: string[] = [
+	"run", "start", "status", "stop", "logs", "proxy", "focus", "agent", "version", "help", "install", "hold", "restart",
+];
 const LISTEN_TAILNET = "--listen-tailnet";
 const ALLOW_IDENTIFIED = "--tailnet-allow-identified";
 const STATE_DIR = "--state-dir";
@@ -123,6 +127,7 @@ function verbOf(word: string): Verb | null {
 		"start" => Verb.Start,
 		"status" => Verb.Status,
 		"stop" => Verb.Stop,
+		"restart" => Verb.Restart,
 		"logs" => Verb.Logs,
 		"proxy" => Verb.Proxy,
 		"focus" => Verb.Focus,
@@ -230,8 +235,8 @@ export function parseArgs(args: string[]): Result<Invocation, string> {
 		} else if (arg == DETACH && verb == Verb.Run) {
 			got.detach = true;
 		} else if (arg == STATE_DIR || arg.startsWith(`${STATE_DIR}=`)) {
-			if (verb != Verb.Start && verb != Verb.Logs && verb != Verb.Proxy) {
-				return Result.err(`${STATE_DIR} belongs to start, logs or proxy, not ${args[0]}`);
+			if (verb != Verb.Start && verb != Verb.Logs && verb != Verb.Proxy && verb != Verb.Restart) {
+				return Result.err(`${STATE_DIR} belongs to start, logs, proxy or restart, not ${args[0]}`);
 			}
 			let dir = arg.slice(STATE_DIR.length + 1);
 			if (arg == STATE_DIR) {
@@ -310,13 +315,13 @@ test "the tailnet listener is off by default, takes the configured port bare, an
 test "a serving option on a command that does not serve is refused naming both" {
 	assert refusal(["status", "--listen-tailnet"]) == "--listen-tailnet belongs to run or start, not status";
 	assert refusal(["stop", "--tailnet-allow-identified"]) == "--tailnet-allow-identified belongs to run or start, not stop";
-	assert refusal(["run", "--state-dir", "/tmp/x"]) == "--state-dir belongs to start, logs or proxy, not run";
+	assert refusal(["run", "--state-dir", "/tmp/x"]) == "--state-dir belongs to start, logs, proxy or restart, not run";
 	assert refusal(["start", "--detach"]) == "unknown option --detach for start";
 }
 
 test "no command, an unknown command and an unknown option are refused" {
-	assert refusal([]) == "no command: one of run, start, status, stop, logs, proxy, focus, agent, version, help, install, hold";
-	assert refusal(["serve"]) == "unknown command serve: one of run, start, status, stop, logs, proxy, focus, agent, version, help, install, hold";
+	assert refusal([]) == "no command: one of run, start, status, stop, logs, proxy, focus, agent, version, help, install, hold, restart";
+	assert refusal(["serve"]) == "unknown command serve: one of run, start, status, stop, logs, proxy, focus, agent, version, help, install, hold, restart";
 	assert refusal(["proxy", "--listen-tailnet"]) == "--listen-tailnet belongs to run or start, not proxy";
 	assert refusal(["run", "--listen"]) == "unknown option --listen for run";
 }

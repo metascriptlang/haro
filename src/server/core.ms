@@ -1,4 +1,6 @@
 import { randomOctets } from "std/crypto/pure/random";
+import { readDir, remove } from "std/fs";
+import { dirname, join } from "std/fs/path";
 import { spawn as spawnProcess } from "std/process";
 import { HolderLink, open } from "./holderLink";
 import { connectToUnix } from "./transport";
@@ -19,6 +21,36 @@ export function holderSocketRefusal(socket: string): string | null {
 	return `the holder's socket ${longest} is longer than the ${MAX_SOCKET_PATH} bytes a socket path may have; choose a shorter HARO_SOCKET`;
 }
 
+function holderPrefix(socket: string): string {
+	const base = socket.endsWith(".sock") ? socket.slice(0, socket.length - 5) : socket;
+	return `${base}.holder.`;
+}
+
+// Every holder still running beside the socket, linked before the server serves, so the kept panes
+// take their programs back; a socket whose holder is gone is removed.
+export async function linkHolders(socket: string, say: (line: string) => void): Promise<HolderLink[]> {
+	const prefix = holderPrefix(socket);
+	const dir = dirname(socket);
+	const sockets = readDir(dir).map((name: string): string => join(dir, name))
+		.filter((path: string): boolean => path.startsWith(prefix) && path.endsWith(".sock"));
+	sockets.sort();
+	const links: HolderLink[] = [];
+	for (const path of sockets) {
+		const conn = await connectToUnix(path, HOLDER_DIAL_MS);
+		if (!conn.ok) {
+			const _gone = remove(path);
+			continue;
+		}
+		const link = await HolderLink.open(conn.value, say);
+		if (link.ok) {
+			links.push(link.value);
+		} else {
+			say(`haro server: the holder at ${path} was not taken over: ${link.error}`);
+		}
+	}
+	return links;
+}
+
 // Holders listen beside the server's socket, `haro.sock` -> `haro.holder.<8 hex>.sock`.
 export function holderSocketPath(socket: string): string {
 	const digits = "0123456789abcdef";
@@ -27,8 +59,7 @@ export function holderSocketPath(socket: string): string {
 		tag += digits[(b >> 4) as int32];
 		tag += digits[(b & 0xf) as int32];
 	}
-	const base = socket.endsWith(".sock") ? socket.slice(0, socket.length - 5) : socket;
-	return `${base}.holder.${tag}.sock`;
+	return `${holderPrefix(socket)}${tag}.sock`;
 }
 
 when (!windows) {

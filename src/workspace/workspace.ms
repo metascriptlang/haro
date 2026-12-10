@@ -529,6 +529,39 @@ function neighbour(
 	return best;
 }
 
+// Past the edge a move wraps, as tmux does: to the farthest pane on the other side that shares the row
+// (left, right) or column (up, down). A pane alone along that axis has nowhere to go, so the key stays
+// with its program.
+function wrapTarget(placed: Placed[], id: PaneId, d: Direction): Pane | null {
+	let from: CellRect | null = null;
+	for (const p of placed) {
+		if (p.pane.id == id) { from = p.rect; }
+	}
+	if (from === null) { return null; }
+	const far = (r: CellRect): int32 => match (d) {
+		Direction.Left => r.x,
+		Direction.Right => -r.x,
+		Direction.Up => r.y,
+		Direction.Down => -r.y,
+	};
+	let best: Placed | null = null;
+	for (const p of placed) {
+		if (p.pane.id == id || overlap(from, p.rect, d) <= 0) { continue; }
+		const b = best;
+		if (b === null || far(p.rect) > far(b.rect) ||
+			(far(p.rect) == far(b.rect) && overlap(from, p.rect, d) > overlap(from, b.rect, d)) ||
+			(far(p.rect) == far(b.rect) && overlap(from, p.rect, d) == overlap(from, b.rect, d) &&
+				p.pane.focusedAt > b.pane.focusedAt)) {
+			best = p;
+		}
+	}
+	return best?.pane ?? null;
+}
+
+function toward(placed: Placed[], id: PaneId, d: Direction, gap: DividerCells): Pane | null {
+	return neighbour(placed, id, d, gap) ?? wrapTarget(placed, id, d);
+}
+
 function focusDirection(
 	this w: Workspace,
 	tab: Tab,
@@ -537,7 +570,7 @@ function focusDirection(
 	rows: int32,
 ): void {
 	const placed = tab.root.place(cellRect(0, 0, cols, rows), w.dividerCells);
-	const target = neighbour(placed, tab.focused, d, w.dividerCells);
+	const target = toward(placed, tab.focused, d, w.dividerCells);
 	if (target === null) { return; }
 	tab.zoomed = null;
 	w.focusIn(tab, target.id);
@@ -550,7 +583,7 @@ function focusFrom(this w: Workspace, from: PaneId, d: Direction): Result<void, 
 	if (session === null) { throw new Error("tab has no session"); }
 	w.active = tab.id;
 	const placed = tab.root.place(cellRect(0, 0, session.cols, session.rows), w.dividerCells);
-	const target = neighbour(placed, from, d, w.dividerCells);
+	const target = toward(placed, from, d, w.dividerCells);
 	if (target === null) { return Result.ok(null); }
 	tab.zoomed = null;
 	w.focusIn(tab, target.id);
@@ -567,7 +600,7 @@ export function openSides(
 	const placed = tab.root.place(cellRect(0, 0, cols, rows), w.dividerCells);
 	let open = 0 as BitSet<Direction>;
 	for (const d of [Direction.Left, Direction.Right, Direction.Up, Direction.Down]) {
-		if (neighbour(placed, pane, d, w.dividerCells) !== null) { open = open.incl(d); }
+		if (toward(placed, pane, d, w.dividerCells) !== null) { open = open.incl(d); }
 	}
 	return open;
 }

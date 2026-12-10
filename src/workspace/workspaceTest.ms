@@ -236,14 +236,31 @@ test "focus by direction in an L-shaped layout picks the touching pane, ties by 
 	assert focused(w) == 1;
 	toward(w, Direction.Right);
 	assert focused(w) == 3;
-	assert toward(w, Direction.Right).length == 0;
 	focus(w, 1);
 	assert toward(w, Direction.Up).length == 0;
+}
+
+test "a focus move past the edge wraps to the farthest pane sharing the row or column, and a pane alone on that axis keeps the key" {
+	const w = opened();
+	split(w, 1, Axis.SideBySide);
+	split(w, 2, Axis.Stacked);
+	focus(w, 3);
+	toward(w, Direction.Right);
+	assert focused(w) == 1, "right of the right edge is the leftmost pane of the row";
+	toward(w, Direction.Left);
+	assert focused(w) == 3, "left of the left edge is the rightmost pane of the row, the most recent of a tie";
+	toward(w, Direction.Down);
+	assert focused(w) == 2, "below the bottom is the top of the column";
+	toward(w, Direction.Up);
+	assert focused(w) == 3;
+	focus(w, 1);
+	assert toward(w, Direction.Up).length == 0 && toward(w, Direction.Down).length == 0;
 	const tab = w.tabs[0];
 	const sides = (n: int32): BitSet<Direction> => w.openSides(tab, pane(n), COLS, ROWS);
-	assert sides(1) == ((0 as BitSet<Direction>) | Direction.Right);
-	assert sides(2) == (Direction.Left | Direction.Down);
-	assert sides(3) == (Direction.Left | Direction.Up);
+	assert sides(1) == (Direction.Left | Direction.Right);
+	assert sides(2) == (Direction.Left | Direction.Right | Direction.Up | Direction.Down);
+	const alone = opened();
+	assert alone.openSides(alone.tabs[0], pane(1), COLS, ROWS) == (0 as BitSet<Direction>);
 }
 
 test "a focus move from a named pane moves within that pane's tab, even when another tab is active" {
@@ -254,8 +271,8 @@ test "a focus move from a named pane moves within that pane's tab, even when ano
 	const moved = must(w, { kind: CommandKind.FocusDirection, direction: Direction.Left, from: pane(2) });
 	assert focused(w) == 1;
 	assert moved.some((e: WorkspaceEvent): boolean => e.kind == EventKind.FocusChanged);
-	assert must(w, { kind: CommandKind.FocusDirection, direction: Direction.Left, from: pane(1) }).length == 0;
-	assert focused(w) == 1;
+	must(w, { kind: CommandKind.FocusDirection, direction: Direction.Left, from: pane(1) });
+	assert focused(w) == 2, "a named pane's move wraps too";
 	assert refusal(w, { kind: CommandKind.FocusDirection, direction: Direction.Left, from: pane(9) }) ==
 		WorkspaceError.UnknownPane;
 }

@@ -523,7 +523,7 @@ test "typing in quick succession reaches the server in the order it was typed" {
 }
 
 function paneNavigationConfig(): Config {
-	const config = parse(`{"keybinds":[{"keys":"ctrl+h","action":"focus_pane_left"},{"keys":"ctrl+l","action":"focus_pane_right"}]}`);
+	const config = parse(`{"keybinds":[{"keys":"ctrl+h","action":"focus_pane_left"},{"keys":"ctrl+l","action":"focus_pane_right"},{"keys":"ctrl+j","action":"focus_pane_down"}]}`);
 	if (!config.ok) { throw new Error(config.error); }
 	return config.value;
 }
@@ -535,7 +535,7 @@ function ctrlKey(code: string): NeonEvent {
 	return e;
 }
 
-test "ctrl h and l move between side-by-side panes, and at the window's edge reach the program" {
+test "ctrl h and l move between side-by-side panes and wrap at the window's edge, and ctrl j with no pane below reaches the program" {
 	const path = freshPath();
 	const fake = fakeWithTwoPanes(path);
 	const notes = new Notes();
@@ -552,20 +552,21 @@ test "ctrl h and l move between side-by-side panes, and at the window's edge rea
 	if (two === null) { return; }
 	two.keyed(ctrlKey("KeyL"));
 	assert await settled(notes);
+	assert await until((): boolean => focusedIs(v, 1)), "ctrl l at the right edge did not wrap to the left pane";
+	assert seqOf(fake, 2) == 0;
+	const one = v.primary().panes.paneOf(1 as PaneId)?.model ?? null;
+	assert one !== null;
+	if (one === null) { return; }
+	one.keyed(ctrlKey("KeyH"));
+	assert await settled(notes);
+	assert await until((): boolean => focusedIs(v, 2)), "ctrl h at the left edge did not wrap to the right pane";
+	assert seqOf(fake, 1) == 0;
+	two.keyed(ctrlKey("KeyJ"));
 	assert await until((): boolean => seqOf(fake, 2) == 1), `${seqOf(fake, 2)} inputs`;
 	assert focusedIs(v, 2);
 	two.keyed(ctrlKey("KeyH"));
 	assert await settled(notes);
 	assert await until((): boolean => focusedIs(v, 1));
-	assert seqOf(fake, 2) == 1;
-	const one = v.primary().panes.paneOf(1 as PaneId)?.model ?? null;
-	assert one !== null;
-	if (one === null) { return; }
-	one.keyed(ctrlKey("KeyH"));
-	assert await until((): boolean => seqOf(fake, 1) == 1), `${seqOf(fake, 1)} inputs`;
-	one.keyed(ctrlKey("KeyL"));
-	assert await settled(notes);
-	assert await until((): boolean => focusedIs(v, 2));
 	assert notes.fatal == "";
 	await v.detachPanes();
 	fake.close();

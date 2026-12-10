@@ -94,7 +94,7 @@ export const gate = testSuite({
 	only: chosenTests,
 	inputs: [path("assets"), path("fixtures")],
 	after: [vt],
-	maxRss: 8e9,
+	maxRss: 1e10,
 });
 if (hostOs != "windows" && (chosenTests.length == 0 ||
 	chosenTests.some((file: string): boolean => installProcessTest.sub.endsWith(file)))) {

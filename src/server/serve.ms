@@ -57,6 +57,7 @@ import {
 	encodeOutput,
 	greet,
 	packed,
+	pausesInput,
 	push,
 	screenFormat,
 } from "./protocol";
@@ -107,6 +108,7 @@ const JUMP_BYTES: int64 = 8 * 1024 * 1024;
 const FLOW_BYTES: int64 = 256 * 1024;
 const STALL_MS: float64 = 250;
 const FLUSH_ON_EXIT_MS: int32 = 2000;
+export const PAUSE_MS: float64 = 2000;
 const KEEP_AFTER_MS: int32 = 500;
 const RESUME_AFTER_MS: int32 = 4000;
 const RESTART_AFTER_MS: int32 = 1500;
@@ -210,6 +212,7 @@ class Client {
 	remote: boolean = false;
 	paced: Vec<PacedOutput> = [];
 	pacing: number | null = null;
+	pausing: boolean = false;
 
 	constructor(conn: Connection, identity: string) {
 		this.conn = conn;
@@ -956,8 +959,13 @@ function received(this s: Server, c: Client, m: Message): void {
 		s.stop(0);
 	} else if (m.kind == MessageKind.Restart) {
 		s.log(`restart asked by ${c.identity}: the programs are handed over to the next server`);
-		s.restarting = true;
-		s.stop(0);
+		s.enqueue(async (): Promise<void> => {
+			await s.pauseInput();
+			s.restarting = true;
+			s.stop(0);
+		});
+	} else if (m.kind == MessageKind.Paused) {
+		c.pausing = false;
 	} else if (m.kind == MessageKind.Ping) {
 		c.rttMs = (m.rttMicros as float64) / 1000;
 		s.sendTo(c, { kind: MessageKind.Pong, nonce: m.nonce });
@@ -1031,6 +1039,21 @@ function attachedIdentities(this s: Server): string[] {
 		if (c.attached) { out.push(c.identity); }
 	}
 	return out;
+}
+
+// Each window that can pause answers behind every keystroke it sent before, and those keystrokes reach
+// their programs before the holders are told to hand over; what it types next waits in the window for the
+// next server. A window that does not answer within PAUSE_MS is not waited for.
+async function pauseInput(this s: Server): Promise<void> {
+	const pausing = s.clients.filter((c: Client): boolean => c.attached && pausesInput(c.version) && c.conn.isOpen());
+	for (const c of pausing) {
+		c.pausing = true;
+		s.sendTo(c, { kind: MessageKind.Pause });
+	}
+	const deadline = performance.now() + PAUSE_MS;
+	const waiting = (): boolean => pausing.some((c: Client): boolean => c.pausing && c.conn.isOpen());
+	while (waiting() && performance.now() < deadline) { await sleepAsync(5); }
+	if (waiting()) { s.log(`a window did not answer the pause within ${PAUSE_MS} ms; what it typed since may be lost`); }
 }
 
 function welcome(this s: Server, conn: Connection, identity: string): void {

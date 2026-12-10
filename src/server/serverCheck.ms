@@ -1,4 +1,4 @@
-import { argv, env, exit } from "std/process";
+import { argv, env, exit, pid } from "std/process";
 import { ChildProcess, ChildStream, spawn } from "std/process/child";
 import { mkdirExclusive, readFile, removeAll } from "std/fs";
 import { tmpDir } from "std/os";
@@ -84,6 +84,29 @@ function proxy(this c: Check): ChildProcess {
 	return started.value;
 }
 
+when (macos) {
+	@include("libproc.h");
+	@include("dlfcn.h");
+
+	extern function proc_pidinfo(pid: int32, flavor: int32, arg: uint64, buffer: Ptr<uint64>, size: int32): int32;
+	extern function dlsym(handle: Ptr<void> | null, name: cstring): Ptr<void> | null;
+	extern const RTLD_DEFAULT: Ptr<void> | null from "RTLD_DEFAULT";
+
+	const PROC_PIDCOALITIONINFO: int32 = 20;
+
+	function coalition(pid: string): uint64 {
+		const info: uint64[] = [0, 0, 0, 0, 0];
+		const read = proc_pidinfo(Number(pid) as int32, PROC_PIDCOALITIONINFO, 0, info as Span<uint64> as Ptr<uint64>, 40);
+		return read == 40 ? info[0] : 0;
+	}
+
+	function responsible(pid: string): int32 {
+		const symbol = dlsym(RTLD_DEFAULT, "responsibility_get_pid_responsible_for_pid");
+		if (symbol === null) { return -1; }
+		return (symbol as CFunction<(pid: int32) => int32>)(Number(pid) as int32);
+	}
+}
+
 function children(pid: string): string {
 	return ran("pgrep", ["-P", pid]).out.trim();
 }
@@ -124,6 +147,9 @@ async function main(): Promise<int32> {
 		c.check("the one-shot launchd job is gone once the server serves",
 			!ran("/bin/launchctl", ["list"]).out.includes("dev.haro.server."));
 		c.check("the server is no child of the launcher", ran("ps", ["-o", "ppid=", "-p", first]).out.trim() == "1");
+		c.check("the server left the launcher's coalition",
+			coalition(first) != 0 && coalition(first) != coalition(`${pid}`));
+		c.check("the detached server is responsible for itself", responsible(first) == Number(first) as int32);
 	}
 
 	const held = c.proxy();
@@ -140,6 +166,13 @@ async function main(): Promise<int32> {
 	const holder = holderOf(socket);
 	c.check("the server's shell runs in its holder and outlives the proxy", holder != "" && children(holder) != "");
 	const handed = holder == "" ? "" : children(holder);
+	when (macos) {
+		const program = handed.split("\n")[0];
+		c.check("holder and its programs share the server's coalition",
+			coalition(holder) == coalition(first) && coalition(program) == coalition(first));
+		c.check("the holder owns its responsibility", responsible(holder) == Number(holder) as int32);
+		c.check("terminal programs do not disclaim: the holder answers for them", responsible(program) == Number(holder) as int32);
+	}
 	const restarted = c.server(["restart", "--state-dir", c.state]);
 	const after = c.pidOf();
 	c.check("a restart hands the shells over: the next server runs them, still in the same holder",

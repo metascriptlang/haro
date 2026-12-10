@@ -25,10 +25,10 @@ import {
 	MAX_PROGRAM_REPORTS, ProgramNeed, ProgramReport, ProgramState,
 } from "../vt/programStatus";
 import { deflateRaw } from "std/compress/deflate";
-import { HARO_BUILD } from "./buildVersion";
+import { HARO_BUILD, HARO_BUILT_AT } from "./buildVersion";
 import { CompressFormat, InflateStream, createInflate, inflateFeed, inflateFinish } from "std/compress/inflate";
 
-export const PROTOCOL_VERSION: uint32 = 11;
+export const PROTOCOL_VERSION: uint32 = 12;
 export const OLDEST_PROTOCOL: uint32 = 4;
 const SPLIT_SIDE_PROTOCOL: uint32 = 5;
 const SEEN_TURNS_PROTOCOL: uint32 = 6;
@@ -97,6 +97,7 @@ export struct Message = match (kind: MessageKind) {
 		serverPid: int32,
 		vtBuild: string,
 		build: string,
+		builtAt: int64,
 	},
 	MessageKind.Attach => {},
 	MessageKind.Layout => {
@@ -249,6 +250,9 @@ export function tracksUpstream(version: uint32): boolean { return version >= 10;
 // A server names its build in Welcome, so a window of another build replaces it.
 export function tellsBuild(version: uint32): boolean { return version >= 11; }
 
+// And when that build was made, so a window replaces only an older server.
+export function tellsBuiltAt(version: uint32): boolean { return version >= 12; }
+
 export function focusesFrom(version: uint32): boolean {
 	return version >= FOCUS_FROM_PROTOCOL;
 }
@@ -269,6 +273,7 @@ export function greet(
 	serverPid: int32,
 	vtBuild: string,
 	build: string = HARO_BUILD,
+	builtAt: int64 = HARO_BUILT_AT,
 ): Message {
 	if (!spoken(version)) {
 		return {
@@ -285,6 +290,7 @@ export function greet(
 		serverPid: serverPid,
 		vtBuild: vtBuild,
 		build: build,
+		builtAt: builtAt,
 	};
 }
 
@@ -498,6 +504,7 @@ function payload(this w: Writer, m: Message): void {
 		w.i32(m.serverPid);
 		w.text(m.vtBuild);
 		if (tellsBuild(m.version)) { w.text(m.build); }
+		if (tellsBuiltAt(m.version)) { w.i64(m.builtAt); }
 	} else if (m.kind == MessageKind.Layout) {
 		w.u32(m.sessions.length as uint32);
 		for (const s of m.sessions) {
@@ -1172,12 +1179,14 @@ function message(
 			const pid = try r.i32();
 			const vtBuild = try r.text();
 			const build = tellsBuild(version) ? try r.text() : "";
+			const builtAt = tellsBuiltAt(version) ? try r.i64() : 0;
 			Result.ok({
 				kind: MessageKind.Welcome,
 				version: version,
 				serverPid: pid,
 				vtBuild: vtBuild,
 				build: build,
+				builtAt: builtAt,
 			})
 		},
 		MessageKind.Attach => Result.ok({ kind: MessageKind.Attach }),

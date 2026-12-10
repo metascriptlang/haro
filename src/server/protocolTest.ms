@@ -315,6 +315,7 @@ function messages(): Message[] {
 			serverPid: 4242,
 			vtBuild: "",
 			build: "4f64f0a1b2c3",
+			builtAt: 1765380000,
 		},
 		{ kind: MessageKind.Attach },
 		layout(),
@@ -945,15 +946,25 @@ test "a sync is refused toward a server older than protocol 10" {
 	}
 }
 
-test "a Welcome names the server's build from protocol 11, and an older one reads as no build" {
-	const current = encode(greet(PROTOCOL_VERSION, 7, "vt", "4f64f0a1b2c3"), PROTOCOL_VERSION);
+test "a Welcome names the server's build from protocol 11 and its build time from 12, and an older one reads as neither" {
+	const current = encode(greet(PROTOCOL_VERSION, 7, "vt", "4f64f0a1b2c3", 1765380000), PROTOCOL_VERSION);
 	assert current.ok;
 	if (current.ok) {
 		const got = Decoder.create().push(current.value);
 		assert got.ok && got.value.length == 1;
 		if (got.ok) {
 			const w = got.value[0];
-			assert w.kind == MessageKind.Welcome && w.build == "4f64f0a1b2c3";
+			assert w.kind == MessageKind.Welcome && w.build == "4f64f0a1b2c3" && w.builtAt == 1765380000;
+		}
+	}
+	const eleven = encode(greet(11, 7, "vt", "4f64f0a1b2c3", 1765380000), 11);
+	assert eleven.ok;
+	if (eleven.ok) {
+		const got = Decoder.create().push(eleven.value);
+		assert got.ok && got.value.length == 1;
+		if (got.ok) {
+			const w = got.value[0];
+			assert w.kind == MessageKind.Welcome && w.build == "4f64f0a1b2c3" && w.builtAt == 0;
 		}
 	}
 	const before = encode(greet(10, 7, "vt", "4f64f0a1b2c3"), 10);

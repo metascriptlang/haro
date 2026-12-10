@@ -322,6 +322,10 @@ when (!windows) {
 					m.contexts.some((c: PaneContext): boolean => c.pane == second))),
 					`protocol ${v}: ${kinds(a)} ${logged.text}`;
 				assert a.broken == "", `protocol ${v}: ${a.broken}`;
+				say(a, { kind: MessageKind.Command, command: { kind: CommandKind.ClosePane, pane: second } });
+				assert await until((): boolean => a.got.some((m: Message): boolean =>
+					m.kind == MessageKind.Event && m.event.kind == EventKind.PaneClosed && m.event.pane == second)),
+					`protocol ${v}: pane ${second as int32} did not close: ${kinds(a)}`;
 				a.conn.close();
 			}
 		} finally {

@@ -27,6 +27,7 @@ import {
 	ICON_CHEVRON_RIGHT,
 	ICON_MONITOR,
 	ICON_SERVER,
+	ICON_SYNC,
 	PaneId,
 	SidebarAgent,
 	SidebarHost,
@@ -583,34 +584,76 @@ test "a session avatar sits smaller than the agent icon, with tight corners, in 
 	} finally { r.dispose(); }
 }
 
-function tracked(syncing: boolean): SidebarHost {
+function tracked(ahead: int32, behind: int32, syncing: boolean): SidebarHost {
 	const machine = host(7, "first");
 	return { ...machine, sessions: [{ ...machine.sessions[0], detail: "main",
-		upstream: "origin/main", ahead: 2, behind: 1, syncing: syncing }] };
+		upstream: "origin/main", ahead: ahead, behind: behind, syncing: syncing }] };
 }
 
-test "a tracked session shows its branch with its commit counts, pressing the counts syncs it, and a sync shows instead" {
+function hoverables(root: MockNode): MockNode[] {
+	const out: MockNode[] = [];
+	for (const event of root.events) {
+		if (event.name == "onPointerEnter") { out.push(root); }
+	}
+	for (const child of root.children) {
+		for (const found of hoverables(child)) { out.push(found); }
+	}
+	return out;
+}
+
+function hover(root: MockNode, inside: boolean): void {
+	const row = hoverables(root).find((n: MockNode): boolean => mockToString(n).includes("Session 1"));
+	if (row === undefined) { throw new Error(`no hoverable session row in ${mockToString(root)}`); }
+	fireEventWith(row, inside ? "onPointerEnter" : "onPointerLeave", neonEvent(inside ? "pointerenter" : "pointerleave"));
+	flush();
+}
+
+test "a tracked session shows its branch and only the counts that are not zero, and its sync button only under the pointer" {
 	const r = rig();
 	try {
-		r.setHosts([tracked(false)]);
+		r.setHosts([tracked(2, 0, false)]);
 		flush();
-		const counts = rows(r.root).filter((n: MockNode): boolean =>
-			mockToString(n).includes("\u{2191}2") && !mockToString(n).includes("Session 1"));
-		assert counts.length == 1, mockToString(r.root);
-		assert mockToString(counts[0]).includes("\u{2193}1");
-		assert mockToString(r.root).includes(">main<");
-		press(counts[0], 1);
+		const text = mockToString(r.root);
+		assert text.includes(">main<") && text.includes("\u{2191}2"), text;
+		assert !text.includes("\u{2193}"), text;
+		assert glyphNodes(r.root, ICON_SYNC).length == 0;
+		hover(r.root, true);
+		assert glyphNodes(r.root, ICON_SYNC).length == 1;
+		hover(r.root, false);
+		assert glyphNodes(r.root, ICON_SYNC).length == 0;
+		r.setHosts([tracked(0, 0, false)]);
+		flush();
+		assert !mockToString(r.root).includes("\u{2191}") && !mockToString(r.root).includes("\u{2193}");
+		r.setHosts([host(7, "first")]);
+		flush();
+		hover(r.root, true);
+		assert glyphNodes(r.root, ICON_SYNC).length == 0, "an untracked session offers no sync";
+	} finally { r.dispose(); }
+}
+
+test "pressing the sync button syncs the session, and a sync spins in its place while the counts stay" {
+	const r = rig();
+	try {
+		r.setHosts([tracked(2, 1, false)]);
+		flush();
+		hover(r.root, true);
+		assert markOf(r.root, CHROME_BUSY) === null;
+		const button = rows(r.root).filter((n: MockNode): boolean =>
+			glyphNodes(n, ICON_SYNC).length == 1 && !mockToString(n).includes("Session 1"));
+		assert button.length == 1, mockToString(r.root);
+		press(button[0], 1);
 		assert r.commands.length == 1;
 		const sync = r.commands[0];
 		assert sync.kind == AppCommandKind.SyncSession;
 		if (sync.kind == AppCommandKind.SyncSession) {
 			assert sync.session.host == (7 as HostId) && sync.session.session == (1 as SessionId);
 		}
-		r.setHosts([tracked(true)]);
+		r.setHosts([tracked(2, 1, true)]);
 		flush();
-		assert !mockToString(r.root).includes("\u{2191}2"), mockToString(r.root);
-		r.setHosts([host(7, "first")]);
-		flush();
-		assert !mockToString(r.root).includes("\u{2191}");
+		hover(r.root, false);
+		assert glyphNodes(r.root, ICON_SYNC).length == 0;
+		assert markOf(r.root, CHROME_BUSY) !== null, "no spinner while syncing";
+		const text = mockToString(r.root);
+		assert text.includes("\u{2191}2") && text.includes("\u{2193}1"), text;
 	} finally { r.dispose(); }
 }

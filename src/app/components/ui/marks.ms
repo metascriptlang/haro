@@ -30,6 +30,7 @@ export const ICON_SPLIT_RIGHT = "\ue098";
 export const ICON_SPLIT_DOWN = "\ue439";
 export const ICON_ZOOM = "\ue113";
 export const ICON_UNZOOM = "\ue11b";
+export const ICON_SYNC = "\ue046";
 
 struct AgentMark {
 	icon: string;

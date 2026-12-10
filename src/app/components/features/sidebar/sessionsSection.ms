@@ -1,12 +1,12 @@
-import { Accessor } from "../../../../../../neon/src/core/signal";
+import { Accessor, createSignal } from "../../../../../../neon/src/core/signal";
 import { ForKeyedBy, Show } from "../../../../../../neon/src/macros/ui/flow";
 import { NeonNode } from "../../../../../../neon/src/render/node";
 import { NeonEvent } from "../../../../../../neon/src/render/event";
-import { View, ScrollView } from "../../../../../../neon/src/components/primitives";
+import { Pressable, View, ScrollView } from "../../../../../../neon/src/components/primitives";
 import {
 	AppCommandKind, CHROME_SMALL_ICON_SIZE, ChromeAvatarLetter, ChromeCaption, ChromeSmallIcon, ChromeText,
 	CHROME_BORDER, CHROME_BUSY, CHROME_IDLE, CHROME_LIVE, CHROME_SELECTED, CHROME_MUTED, CHROME_STRONG,
-	HaroSurface, HostId, ICON_MONITOR, ICON_PLUS, ICON_SERVER, ProgramState, SidebarHost, SidebarSession, SessionId,
+	HaroSurface, HostId, ICON_MONITOR, ICON_PLUS, ICON_SERVER, ICON_SYNC, ProgramState, SidebarHost, SidebarSession, SessionId,
 	StatusDot, machineName,
 } from "../../../../surface/surface";
 import { CAPTION_SIZE, INSET, IconColumn, RowKind, RowOf, RowRole, SectionLabel, SidebarRow, TEXT_SIZE } from "./agentsSection";
@@ -121,21 +121,29 @@ export function SessionAvatar(props: { row: RowOf }): NeonNode {
 	</View>;
 }
 
-export function SessionRowFrame(props: { haro: HaroSurface; row: RowOf; children: NeonNode }): NeonNode {
+export function SessionRowFrame(props: {
+	haro: HaroSurface;
+	row: RowOf;
+	hover?: ((inside: boolean) => void) | null;
+	children: NeonNode;
+}): NeonNode {
+	const hover = props.hover ?? null;
 	const pressed = (e: NeonEvent): void => {
 		const r = props.row();
 		if (e.button != 1 || r.kind != RowKind.Session) { return; }
 		props.haro.run({ kind: AppCommandKind.SelectSession,
 			session: { host: r.host as HostId, session: r.id as SessionId } });
 	};
-	return <View style={{
+	return <Pressable style={{ flexShrink: 0 }}
+		onHoverIn={(e: NeonEvent): void => { if (hover !== null) { hover(true); } }}
+		onHoverOut={(e: NeonEvent): void => { if (hover !== null) { hover(false); } }}><View style={{
 		flexDirection: "row", height: ROW_HEIGHT + 2, marginBottom: 1,
 		alignItems: "center", flexShrink: 0,
 		paddingLeft: INSET, paddingRight: 8, borderRadius: 6,
 		backgroundColor: props.row().role == RowRole.Selected ? CHROME_SELECTED : props.haro.theme().background,
 	}} onPointerDown={pressed}>
 		{props.children}
-	</View>;
+	</View></Pressable>;
 }
 
 export function SessionName(props: { row: RowOf; size?: float64 }): NeonNode {
@@ -155,42 +163,59 @@ export function SessionDetail(props: { haro: HaroSurface; row: RowOf; size?: flo
 	</Show>;
 }
 
-export function SessionSync(props: { haro: HaroSurface; row: RowOf; size?: float64 }): NeonNode {
+export function SessionSync(props: {
+	haro: HaroSurface;
+	row: RowOf;
+	size?: float64;
+	hovered?: Accessor<boolean> | null;
+}): NeonNode {
 	const h = props.haro;
+	const hovered = props.hovered ?? null;
 	const session = (): SidebarSession | null => sessionOf(h.hosts(), props.row());
 	const ahead = (): int32 => session()?.ahead ?? 0;
 	const behind = (): int32 => session()?.behind ?? 0;
+	const tracked = (): boolean => (session()?.upstream ?? "") != "";
+	const syncing = (): boolean => session()?.syncing ?? false;
+	const offered = (): boolean => tracked() && (hovered === null || hovered());
 	const size = props.size ?? CAPTION_SIZE;
-	return <Show when={(session()?.upstream ?? "") != ""}>
-		<View style={{ flexDirection: "row", alignItems: "center", flexShrink: 0,
-			marginLeft: 6, height: ROW_HEIGHT }}
-			onPointerDown={(e: NeonEvent): void => {
-				if (e.button != 1) { return; }
-				e.stopPropagation();
-				h.run({ kind: AppCommandKind.SyncSession,
-					session: { host: props.row().host as HostId, session: props.row().id as SessionId } });
-			}}>
-			<Show when={session()?.syncing ?? false} fallback={
-				<View style={{ flexDirection: "row", alignItems: "center" }}>
-					<ChromeCaption size={size} text={aheadText(ahead())}
-						color={ahead() > 0 ? CHROME_LIVE : CHROME_MUTED} />
-					<View style={{ marginLeft: 3 }}>
-						<ChromeCaption size={size} text={behindText(behind())}
-							color={behind() > 0 ? CHROME_BUSY : CHROME_MUTED} />
-					</View>
-				</View>}>
+	return <View style={{ flexDirection: "row", alignItems: "center", flexShrink: 0, height: ROW_HEIGHT }}>
+		<Show when={ahead() > 0}>
+			<View style={{ marginLeft: 4 }}>
+				<ChromeCaption size={size} text={aheadText(ahead())} color={CHROME_LIVE} />
+			</View>
+		</Show>
+		<Show when={behind() > 0}>
+			<View style={{ marginLeft: 4 }}>
+				<ChromeCaption size={size} text={behindText(behind())} color={CHROME_BUSY} />
+			</View>
+		</Show>
+		<Show when={syncing()} fallback={
+			<Show when={offered()}>
+				<View style={{ width: CHROME_SMALL_ICON_SIZE, height: ROW_HEIGHT, marginLeft: 4,
+					alignItems: "center", justifyContent: "center" }}
+					onPointerDown={(e: NeonEvent): void => {
+						if (e.button != 1) { return; }
+						e.stopPropagation();
+						h.run({ kind: AppCommandKind.SyncSession,
+							session: { host: props.row().host as HostId, session: props.row().id as SessionId } });
+					}}>
+					<ChromeSmallIcon icon={ICON_SYNC} color={CHROME_MUTED} />
+				</View>
+			</Show>}>
+			<View style={{ marginLeft: 4 }}>
 				<StatusDot fill={null} ring={CHROME_MUTED} spinning={true} />
-			</Show>
-		</View>
-	</Show>;
+			</View>
+		</Show>
+	</View>;
 }
 
 export function SessionRow(props: { haro: HaroSurface; row: RowOf }): NeonNode {
-	return <SessionRowFrame haro={props.haro} row={props.row}>
+	const [hovered, setHovered] = createSignal<boolean>(false);
+	return <SessionRowFrame haro={props.haro} row={props.row} hover={(inside: boolean): void => { setHovered(inside); }}>
 		<IconColumn><SessionAvatar row={props.row} /></IconColumn>
 		<SessionName row={props.row} />
 		<SessionDetail haro={props.haro} row={props.row} />
-		<SessionSync haro={props.haro} row={props.row} />
+		<SessionSync haro={props.haro} row={props.row} hovered={hovered} />
 	</SessionRowFrame>;
 }
 

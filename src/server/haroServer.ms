@@ -1,4 +1,4 @@
-import { chmod, ensureDir, exists, fileSize, isDir, readFile, realpath, removeAll, rename, writeFile } from "std/fs";
+import { appendFile, chmod, ensureDir, exists, fileSize, isDir, readFile, realpath, removeAll, rename, writeFile } from "std/fs";
 import { dirname, join, resolve } from "std/fs/path";
 import { homeDir, tmpDir } from "std/os";
 import { ChildStream, argv, cwd, env, execPath, exit, spawn as spawnProcess } from "std/process";
@@ -30,6 +30,9 @@ when (!windows) {
 	@include("unistd.h");
 
 	extern function setsid(): int32;
+}
+when (macos) {
+	import { DETACH_ENV, SENTINEL, detachFromJob, holderCheckIn, holderDisclaim, launchThroughLaunchd, launchdUsable, receiveFromLauncher } from "./macLaunchd";
 }
 
 const LOG_NAME = "server.log";
@@ -158,16 +161,30 @@ async function start(inv: Invocation, say: (line: string) => void): Promise<int3
 	}
 	const log = join(dir, LOG_NAME);
 	rotated(log);
-	const detach = 'log=$1; shift; "$@" </dev/null >>"$log" 2>&1 &';
-	const launched = spawnProcess("/bin/sh", ["-c", detach, "haro-server", log, execPath, ...runArgs(inv)]);
-	if (!launched.ok) {
-		say(`starting ${execPath} failed: ${launched.error.message}`);
-		return 1;
+	let launchd = false;
+	when (macos) {
+		if (launchdUsable()) {
+			const via = await launchThroughLaunchd(execPath, runArgs(inv), log, logged);
+			launchd = via.ok;
+			if (!via.ok) {
+				const reason = `haro server: launchd startup failed; starting directly (may end with the launching app): ${via.error}`;
+				logged(reason);
+				const _noted = appendFile(log, `${reason}\n`);
+			}
+		}
 	}
-	const shell = launched.value;
-	const _drained = shell.read(ChildStream.Stdout, SHELL_WAIT_MS);
-	const _waited = shell.wait(SHELL_WAIT_MS);
-	shell.close();
+	if (!launchd) {
+		const detach = 'log=$1; shift; "$@" </dev/null >>"$log" 2>&1 &';
+		const launched = spawnProcess("/bin/sh", ["-c", detach, "haro-server", log, execPath, ...runArgs(inv)]);
+		if (!launched.ok) {
+			say(`starting ${execPath} failed: ${launched.error.message}`);
+			return 1;
+		}
+		const shell = launched.value;
+		const _drained = shell.read(ChildStream.Stdout, SHELL_WAIT_MS);
+		const _waited = shell.wait(SHELL_WAIT_MS);
+		shell.close();
+	}
 	const deadline = Date.now() + START_WAIT_MS;
 	while (Date.now() < deadline) {
 		const pid = await answeringPid(socket);
@@ -328,6 +345,15 @@ async function bridged(inv: Invocation): Promise<int32> {
 async function hold(inv: Invocation): Promise<int32> {
 	const socket = inv.socket;
 	if (socket === null) { throw new Error("hold parsed without a socket"); }
+	when (macos) {
+		const refused = holderDisclaim(argv.slice(1));
+		if (refused !== null) {
+			logged(`haro holder: ${refused}`);
+			return 1;
+		}
+		const registered = await holderCheckIn();
+		if (!registered.ok) { logged(`haro holder: background app registration unavailable: ${registered.error}`); }
+	}
 	when (!windows) { const _session = setsid(); }
 	const held = Holder.startHolder({
 		socket: socket,
@@ -353,7 +379,27 @@ async function main(args: string[]): Promise<int32> {
 		say("haro-server does not run on Windows yet");
 		return 1;
 	}
-	const parsed = parseArgs(args);
+	let given = args;
+	when (macos) {
+		if (args.length > 0 && args[0] == SENTINEL) {
+			const socket = env.get(DETACH_ENV);
+			if (socket != "") {
+				logged(`haro server: ${detachFromJob(socket)}`);
+				return 1;
+			}
+			if (args.length != 2) {
+				logged(`haro server: ${SENTINEL} needs the launcher's socket`);
+				return 2;
+			}
+			const received = await receiveFromLauncher(args[1]);
+			if (!received.ok) {
+				logged(`haro server: launchd detach failed: ${received.error}`);
+				return 1;
+			}
+			given = received.value;
+		}
+	}
+	const parsed = parseArgs(given);
 	if (!parsed.ok) {
 		console.error(`haro-server: ${parsed.error}\n\n${USAGE}`);
 		return 2;

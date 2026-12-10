@@ -1,4 +1,4 @@
-import { BuildNode, LazyPath, addFileInput, describe, step, test } from "std/build";
+import { BuildNode, LazyPath, Optimize, addFileInput, describe, step, test } from "std/build";
 import { text } from "./git";
 
 export interface TestSuite {
@@ -8,6 +8,7 @@ export interface TestSuite {
 	inputs: LazyPath[];
 	after: BuildNode[];
 	maxRss: number;
+	optimize: Optimize;
 }
 
 function holdsTests(file: string): boolean {
@@ -21,7 +22,7 @@ function chosen(s: TestSuite, entry: LazyPath): boolean {
 
 export function testSuite(s: TestSuite): BuildNode {
 	const tests = s.files.filter((entry: LazyPath): boolean => chosen(s, entry)).map((entry: LazyPath): BuildNode => {
-		const t = test({ entry, testsInDir: true, maxRss: s.maxRss });
+		const t = test({ entry, testsInDir: true, maxRss: s.maxRss, optimize: s.optimize });
 		t.describe(`test ${entry.sub}`);
 		for (const input of s.inputs) { t.addFileInput(input); }
 		for (const node of s.after) { t.deps.push(node); }

@@ -13,7 +13,7 @@ import { testSuite } from "./tools/build/testSuite";
 import { zigLibrary } from "./tools/build/zigLibrary";
 
 const optimize = standardOptimizeOption();
-const shipped = option("optimize", "Debug, ReleaseSafe or ReleaseFast; the window and server default to ReleaseSafe") == null ? Optimize.ReleaseSafe : optimize;
+const shipped = option("optimize", "Debug, ReleaseSafe or ReleaseFast; the window, the server and the gate's tests default to ReleaseSafe") == null ? Optimize.ReleaseSafe : optimize;
 const version = option("version", "the build a window and its server share", headCommit(path(".").resolved()));
 const signIdentity = option("signIdentity", "codesign identity for Haro and Haro Server (macOS)", "-");
 const objdump = option("objdump", "the llvm-objdump that checks the wasm libghostty-vt", "llvm-objdump");
@@ -95,6 +95,7 @@ export const gate = testSuite({
 	inputs: [path("assets"), path("fixtures")],
 	after: [vt],
 	maxRss: 1e10,
+	optimize: shipped,
 });
 if (hostOs != "windows" && (chosenTests.length == 0 ||
 	chosenTests.some((file: string): boolean => installProcessTest.sub.endsWith(file)))) {

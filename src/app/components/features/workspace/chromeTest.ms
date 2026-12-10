@@ -19,7 +19,7 @@ import {
 import { CHROME_FONT_FAMILY, ICON_FONT_FAMILY } from "../../../theme";
 import { eventNodes, mockSurface, sharedMark } from "../../../surfaceTestSupport";
 import {
-	EDGE, ICON_GLYPH_RISE, PANE_MARGIN, paneRightMargin, StatusBar, TAB_HEIGHT, TAB_RADIUS,
+	EDGE, ICON_GLYPH_RISE, PANE_MARGIN, paneGutter, StatusBar, TAB_HEIGHT, TAB_RADIUS,
 	TabBar, TopBar, resumeText,
 } from "./chrome";
 import { VoidHost, VoidNode, createVoidHostWith } from "../../../../../../neon/src/platform/void/host";
@@ -515,7 +515,7 @@ test "the first tab starts at the snapped pane border and sits halfway from wind
 			bar={() => <TopBar haro={h} />}
 			body={() => <View style={{ flexGrow: 1, flexDirection: "row" }}>
 				<View style={{ width: 160 }} />
-				<View style={{ flexGrow: 1, marginRight: paneRightMargin(h) }}>
+				<View style={{ flexGrow: 1, marginRight: paneGutter(h) }}>
 					<View style={{ height: header() }} />
 					<PaneFrame haro={h} remainderAtLeft={() => true} pane={() => <View />} />
 				</View>

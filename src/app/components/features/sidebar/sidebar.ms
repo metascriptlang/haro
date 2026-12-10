@@ -35,14 +35,14 @@ export interface SidebarDrag {
 }
 
 function shownPixels(h: HaroSurface): float64 {
-	return sidebarPixels(h.sidebarCols(), h.metrics.cellWidth());
+	return sidebarPixels(h.sidebarCols(), h.metrics.cellWidth()) + h.frame().spare;
 }
 
 function grabbed(this d: SidebarDrag, h: HaroSurface, e: NeonEvent): void {
 	if (e.button != 1) { return; }
 	d.held = true;
 	d.from = e.x;
-	d.width = shownPixels(h);
+	d.width = sidebarPixels(h.sidebarCols(), h.metrics.cellWidth());
 }
 
 export function dragged(this d: SidebarDrag, h: HaroSurface, left: boolean, e: NeonEvent): void {
@@ -122,8 +122,8 @@ export function Sidebar(props: {
 		</ScrollView>;
 	return <View style={{
 		flexDirection: "column", flexGrow: 0, flexShrink: 0,
-		flexBasis: sidebarPixels(h.sidebarCols(), m.cellWidth()),
-		width: sidebarPixels(h.sidebarCols(), m.cellWidth()), minHeight: 0,
+		flexBasis: shownPixels(h),
+		width: shownPixels(h), minHeight: 0,
 		overflow: "hidden",
 		paddingLeft: h.sidebarLeft() ? SIDEBAR_PADDING : 0, paddingRight: h.sidebarLeft() ? 0 : SIDEBAR_PADDING,
 		paddingTop: 2, backgroundColor: well(),

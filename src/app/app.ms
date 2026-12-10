@@ -18,7 +18,7 @@ import { TerminalMenuProps } from "../surface/frame";
 import { ToastProps } from "../surface/dialog";
 import { PaneFrame, paneHeaderHeight } from "./components/features/workspace/paneFrame";
 import { paneHeaderAdapter } from "./components/features/workspace/paneHeaderSlot";
-import { Brand, PANE_MARGIN, StatusBar, TabBar, TopBar, paneRightMargin } from "./components/features/workspace/chrome";
+import { Brand, PANE_MARGIN, StatusBar, TabBar, TopBar, paneGutter } from "./components/features/workspace/chrome";
 import {
 	GuestPopupEntry, Overridable, PopupSlot, UserViews, dismissPopup, dismissToast, linkClickOf, notify, openLink,
 } from "./userViews";
@@ -166,7 +166,6 @@ export function App(v: WorkspaceView, views: UserViews | null = null): NeonNode 
 			box={{ flexDirection: "column" }} fallback={stock} />;
 	};
 	const drag: SidebarDrag = { held: false, from: 0, width: 0 };
-	const rightSidebar = (): boolean => v.sidebarShown() && !v.chrome().sidebarLeft;
 	const terminals = (): NeonNode => <View style={{ flexGrow: 1, flexShrink: 1,
 		flexBasis: 0, flexDirection: "column" }}>
 		<View style={{ flexShrink: 0, height: paneHeaderHeight(h.frame(), h.metrics) }} />
@@ -194,8 +193,8 @@ export function App(v: WorkspaceView, views: UserViews | null = null): NeonNode 
 				</Show>
 				<View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0,
 					flexDirection: "column",
-					marginLeft: v.sidebarShown() && v.chrome().sidebarLeft ? 0 : PANE_MARGIN,
-					marginRight: rightSidebar() ? 0 : paneRightMargin(h) }}>
+					marginLeft: v.sidebarShown() && v.chrome().sidebarLeft ? paneGutter(h) : PANE_MARGIN,
+					marginRight: paneGutter(h) }}>
 					{terminals()}
 				</View>
 				<Show when={v.sidebarShown() && !v.chrome().sidebarLeft}>
@@ -225,6 +224,7 @@ export function App(v: WorkspaceView, views: UserViews | null = null): NeonNode 
 	const block = (name: string, input: string): NeonNode => <Overridable views={views} name={name} input={input}
 		box={{ flexGrow: 1, flexDirection: "column" }} fallback={(): NeonNode => builtIn(name)} />;
 	v.layoutRoot = (): HaroLayout | null => views?.layout() ?? null;
+	v.sidebarTakesSpare = (): boolean => views === null || (views.layout() === null && !views.names().includes("sidebar"));
 	const roots = (): HaroLayout[] => {
 		const root = views?.layout();
 		return root === null ? [] : [tweakedLayout(root, v.layoutTweaks())];

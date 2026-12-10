@@ -83,6 +83,7 @@ export struct FrameView {
 	layout: FrameLayoutView;
 	look: FrameLook;
 	inset: float64;
+	spare: float64;
 }
 
 export function paneHeaderRows(frame: FrameView): int32 {

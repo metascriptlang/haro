@@ -271,6 +271,7 @@ export interface WorkspaceView {
 	setAgentFinder: Setter<AgentFinderView | null>;
 	guestPopupOpen: () => boolean;
 	layoutRoot: () => HaroLayout | null;
+	sidebarTakesSpare: () => boolean;
 	layoutTweaks: Accessor<LayoutTweak[]>;
 	setLayoutTweaks: Setter<LayoutTweak[]>;
 	notify: (title: string, body: string) => void;
@@ -292,6 +293,9 @@ export interface WorkspaceView {
 	setInset: Setter<number>;
 	areaWidth: number;
 	areaHeight: number;
+	spare: Accessor<number>;
+	setSpare: Setter<number>;
+	spareMeasured: number;
 	cols: int32;
 	rows: int32;
 	refitAll: boolean;
@@ -408,6 +412,7 @@ export function open(
 	const [look, setLook] = createSignal<FrameLook>(lookOf(started));
 	const [chrome, setChrome] = createSignal<Chrome>(chromeOf(started));
 	const [inset, setInset] = createSignal<number>(started.padding);
+	const [spare, setSpare] = createSignal<number>(0);
 	const [config, setConfig] = createSignal<Config>(started, { equals: false });
 	const [layoutTweaks, setLayoutTweaks] = createSignal<LayoutTweak[]>([]);
 	const v: WorkspaceView = {
@@ -438,6 +443,7 @@ export function open(
 		setAgentFinder: setAgentFinder,
 		guestPopupOpen: (): boolean => false,
 		layoutRoot: (): HaroLayout | null => null,
+		sidebarTakesSpare: (): boolean => false,
 		layoutTweaks: layoutTweaks, setLayoutTweaks: setLayoutTweaks,
 		notify: host.notify,
 		openLink: (uri: string, at: HostPane): void => { openChecked(host, uri); },
@@ -460,6 +466,9 @@ export function open(
 		setInset: setInset,
 		areaWidth: 0,
 		areaHeight: 0,
+		spare: spare,
+		setSpare: setSpare,
+		spareMeasured: 0,
 		cols: START_COLS,
 		rows: START_ROWS,
 		refitAll: false,
@@ -795,7 +804,12 @@ export function laidOut(this v: WorkspaceView, e: NeonEvent): void {
 	if (e.width == v.areaWidth && e.height == v.areaHeight) { return; }
 	v.areaWidth = e.width;
 	v.areaHeight = e.height;
+	v.spareMeasured = v.spareTaken() ? v.spare() : 0;
 	v.relayout();
+}
+
+function spareTaken(this v: WorkspaceView): boolean {
+	return v.sidebarShown() && v.sidebarTakesSpare();
 }
 
 export function relayout(this v: WorkspaceView): void {
@@ -808,7 +822,7 @@ export function relayout(this v: WorkspaceView): void {
 	}
 	if (v.areaWidth <= 0) { return; }
 	const inset = v.inset();
-	const across = Math.max(v.areaWidth - 2 * inset, 0) as float32;
+	const across = Math.max(v.areaWidth + v.spareMeasured - 2 * inset, 0) as float32;
 	const down = Math.max(v.areaHeight - 2 * inset, 0) as float32;
 	const size = gridSize(
 		PixelRatio.getPixelSizeForLayoutSize(across) as int32,
@@ -827,6 +841,7 @@ export function relayout(this v: WorkspaceView): void {
 	}
 	v.cols = size.value[0];
 	v.rows = size.value[1];
+	v.setSpare(v.spareTaken() ? Math.max((across as number) - (v.cols as number) * v.font.metrics.cellWidth(), 0) : 0);
 	v.fitAll();
 }
 
@@ -1871,6 +1886,7 @@ export function surface(this v: WorkspaceView): HaroSurface {
 		metrics: v.font.metrics,
 		frame: accessor((): FrameView => ({
 			host: v.shown(), layout: v.layout().frameLayoutView(), look: { ...v.look() }, inset: v.inset(),
+			spare: v.spare(),
 		})),
 		closePrompt: accessor((): ClosePrompt => v.confirm.closePrompt()),
 		hostDialog: accessor((): HostDialogView => v.hostDialog.hostDialogView()),

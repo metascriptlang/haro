@@ -179,7 +179,7 @@ export function stripPress(h: HaroSurface): StripPress {
 	};
 }
 
-export function paneRightMargin(h: HaroSurface): float64 {
+export function paneGutter(h: HaroSurface): float64 {
 	const f = h.frame();
 	const split = f.layout.divider.cols * h.metrics.cellWidth() + f.look.gapPixels;
 	return Math.max(0, split - f.inset);
@@ -316,7 +316,7 @@ export function TabBar(props: {
 		flexDirection: "row", alignItems: "center", height: TAB_HEIGHT,
 		flexGrow: basis() > 0 ? 0 : 1, flexShrink: 1, flexBasis: basis(), minWidth: 0,
 		paddingLeft: h.frame().inset,
-		paddingRight: h.frame().inset + (basis() > 0 || !h.sidebarShown() ? paneRightMargin(h) : PANE_MARGIN),
+		paddingRight: h.frame().inset + (basis() > 0 || !h.sidebarShown() ? paneGutter(h) : PANE_MARGIN),
 		backgroundColor: h.theme().background,
 	}}>
 		<TabList haro={h}>{(tab: TabOf): NeonNode => <Tab haro={h} tab={tab} />}</TabList>
@@ -361,7 +361,7 @@ export function TopBar(props: {
 		if (!h.sidebarShown() || !(props.leftSidebar?.() ?? true)) { return 0; }
 		const frame = h.frame();
 		if (frame.layout.cols <= 0) { return 0; }
-		return frame.layout.cols * h.metrics.cellWidth() + 2 * frame.inset + paneRightMargin(h);
+		return frame.layout.cols * h.metrics.cellWidth() + 2 * frame.inset + paneGutter(h);
 	};
 	const leadingWidth = (): float64 => {
 		const controls = lead() + TOGGLE_WIDTH + 8;

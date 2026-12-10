@@ -213,6 +213,18 @@ a hook draws inside a terminal, and a view may use it too.
   every variant holds plain scalars; a variant with a struct or a nullable field fails (C does
   not compile, Raiser answers a wrong error; measured with msc `d7cb5337a11f`, a compiler card
   holds it). The command type keeps its struct fields and the command line waits.
+- **A replacement is built from the shipped pieces, not from a slot per detail.** Decided by
+  the person on 2026-12-10: overriding stays at the level of a whole region (brand, tabs,
+  sessions, agents, status, a pane's header, the terminal menu), and every shipped region is
+  exported together with the pieces it is made of, as components that take props, the way a
+  React component library is used. A person who wants one detail different imports the
+  pieces and composes the region again; the shipped window is assembled from the same
+  components, so what a views.ms imports is what ships. The modules are the files under
+  `assets/haro`; `src/app/shippedPiecesTest.ms` rebuilds each region from them on Raiser.
+  Rejected: a slot for every small part of a row (`agentAge: …`), and size or colour tokens in
+  `config.ms`. Both add an API surface that grows with every detail, where composition already
+  covers each one; the timer two sizes smaller went from an 82-line views.ms that copied the Agents section
+  to a 23-line one.
 - **The bridge between Raiser and the native tree is Neon's**, not Haro's: a Neon `Host`
   whose operations cross as host routines, with event handlers kept in the interpreter and
   called back by number.

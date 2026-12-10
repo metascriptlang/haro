@@ -80,7 +80,10 @@ export enum ConnectError {
 
 export function socketPath(): string {
 	const chosen = env.get("HARO_SOCKET");
-	if (chosen != "") { return chosen; }
+	return chosen != "" ? chosen : defaultSocketPath();
+}
+
+export function defaultSocketPath(): string {
 	const runtime = env.get("XDG_RUNTIME_DIR");
 	if (runtime != "") { return join(join(runtime, "haro"), SOCKET_NAME); }
 	when (windows) {

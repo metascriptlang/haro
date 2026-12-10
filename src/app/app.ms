@@ -249,8 +249,7 @@ export function App(v: WorkspaceView, views: UserViews | null = null): NeonNode 
 				}}
 			</PopupStack>
 			<PaneMenu haro={h} menu={v.paneMenu} dismiss={(): void => { v.dismissPaneMenu(); }}
-				custom={views?.names().includes("terminalMenu") ? customMenu : null}
-				swap={(at, active): void => { v.swapPane(at, active); }} />
+				custom={views?.names().includes("terminalMenu") ? customMenu : null} />
 			<AgentFinder haro={v.surface()} />
 			<HostDialog haro={v.surface()} />
 			<ConfirmClose haro={v.surface()} />

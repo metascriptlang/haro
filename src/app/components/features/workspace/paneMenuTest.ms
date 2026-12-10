@@ -37,16 +37,13 @@ test "right click keeps focus, fits the menu, and dispatches to the clicked pane
 				{ id: 2 as PaneId, rect: { x: 30, y: 0, cols: 30, rows: 20 } },
 			] } })) };
 	const [menu, setMenu] = createSignal<PaneMenuTarget | null>(null);
-	let swaps = 0;
 	const vh = createVoidHostWith(Scene2D.create(rgba(0.0, 0.0, 0.0, 1.0)), DEFAULT_FONT);
 	const dispose = render(element(<View style={{ flexGrow: 1 }}>
 		<PaneFrame haro={h} pane={() => <View />} contextMenu={(at: HostPane, x: number, y: number): void => {
 			setMenu({ at: at, active: h.frame().layout.focused, x: x, y: y });
 		}} />
 		<PaneMenu haro={h} menu={menu}
-			dismiss={(): void => { setMenu(null); flush(); }} swap={(at: HostPane, active: PaneId): void => {
-				assert at.pane == (2 as PaneId) && active == (1 as PaneId); swaps++;
-			}} />
+			dismiss={(): void => { setMenu(null); flush(); }} />
 	</View>), vh.host, vh.root);
 	const layout = (): void => { flush(); vh.layout(600, 400); flush(); vh.layout(600, 400); };
 	const open = (x: float32): void => {
@@ -66,8 +63,9 @@ test "right click keeps focus, fits the menu, and dispatches to the clicked pane
 			vh.pointerDown(node.x + 2, node.y + 2, 1); vh.pointerUp(node.x + 2, node.y + 2, 1); layout();
 			assert menu() === null;
 		}
-		assert swaps == 1 && commands.length == 4;
-		const a = commands[0]; const b = commands[1]; const z = commands[2]; const c = commands[3];
+		assert commands.length == 5;
+		const a = commands[0]; const b = commands[1]; const z = commands[2]; const w = commands[3]; const c = commands[4];
+		assert w.kind == AppCommandKind.SwapPanes && w.pane!.pane == (2 as PaneId) && w.target! == (1 as PaneId);
 		assert a.kind == AppCommandKind.SplitPane && a.axis == Axis.SideBySide && a.pane!.pane == (2 as PaneId);
 		assert b.kind == AppCommandKind.SplitPane && b.axis == Axis.Stacked && b.pane!.pane == (2 as PaneId);
 		assert z.kind == AppCommandKind.ZoomPane && z.pane!.pane == (2 as PaneId);
@@ -75,6 +73,6 @@ test "right click keeps focus, fits the menu, and dispatches to the clicked pane
 		open(70);
 		assert label(vh.snapshot(), "Swap with active pane") === null;
 		const esc = neonEvent("keydown"); esc.code = "Escape"; vh.keyDown(esc); layout();
-		assert menu() === null && commands.length == 4;
+		assert menu() === null && commands.length == 5;
 	} finally { dispose(); }
 }

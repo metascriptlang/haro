@@ -522,6 +522,46 @@ test "typing in quick succession reaches the server in the order it was typed" {
 	cleanUp(path);
 }
 
+test "typing after the server pauses waits in the window, and reaches the next server in order once the window attaches to it" {
+	const path = freshPath();
+	const fake = fakeWithTwoPanes(path);
+	const notes = new Notes();
+	const link = await linked(path);
+	const got = await attach(link, vtBuild(), 80, 24, 5000);
+	assert got.ok;
+	if (!got.ok) { return; }
+	const v = WorkspaceView.open(hostOf(notes), defaults(), "", null, null, null, link, got.value);
+	v.connect();
+	await v.attachTo(link, got.value);
+	const typeInto = (text: string): void => { v.primary().panes.paneOf(1 as PaneId)?.model.io.text(text, 0); };
+	typeInto("a.");
+	assert await until((): boolean => seqOf(fake, 1) == 1), `${seqOf(fake, 1)} inputs`;
+	const first = fake.latest;
+	assert first !== null;
+	if (first === null) { return; }
+	fake.send(first, { kind: MessageKind.Pause });
+	assert await until((): boolean => fake.pausedAnswers == 1), "the window did not answer the pause";
+	typeInto("b.");
+	typeInto("c.");
+	await sleepAsync(50);
+	assert seqOf(fake, 1) == 1, "typing after the pause reached the pausing server";
+	first.close();
+	assert await until((): boolean => v.primary().link === null), "the window did not see its server go";
+	const next = await linked(path);
+	const again = await attach(next, vtBuild(), 80, 24, 5000);
+	assert again.ok;
+	if (!again.ok) { return; }
+	await v.attachTo(next, again.value);
+	assert await until((): boolean => seqOf(fake, 1) == 3), `${seqOf(fake, 1)} inputs after the reattach`;
+	assert await shows(v, 1, "a.b.c."), await screenOf(v, 1);
+	typeInto("d.");
+	assert await until((): boolean => seqOf(fake, 1) == 4), "typing after the reattach is held";
+	assert notes.fatal == "";
+	await v.detachPanes();
+	fake.close();
+	cleanUp(path);
+}
+
 function paneNavigationConfig(): Config {
 	const config = parse(`{"keybinds":[{"keys":"ctrl+h","action":"focus_pane_left"},{"keys":"ctrl+l","action":"focus_pane_right"},{"keys":"ctrl+j","action":"focus_pane_down"}]}`);
 	if (!config.ok) { throw new Error(config.error); }

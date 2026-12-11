@@ -181,6 +181,42 @@ strike-through, 16/256/truecolor and backgrounds draw right. A replay that ends 
 frame drew every row over row 0: the row height is a signal set in `onLayout`, and Neon requested
 no frame for a layout-only change until neon `2104058`.
 
+## Server, holders and upgrades
+
+- A holder link ends in two ways. The holder closing its end, or refusing a write, means it is gone with
+  its programs, so their panes end. A frame the server cut as broken, or a send backlog, is the server's
+  own failure and the holder may still be there: the server links to it again at most once per 5 s per
+  holder, with a 5 s handshake, and rebuilds each screen from the holder's tail. A failed relink leaves
+  that holder for the next server; a stop still sends it a goodbye, and a stop or handover waits for a
+  relink in flight first (`src/server/holderLink.ms` `closedBy`, `src/server/paneHost.ms` `relink`).
+- macOS ends a process coalition with its app. Measured 2026-12-11 with `proc_pidinfo`: window, server,
+  holder and pane programs all sat in the app's coalition, so quitting the app ended every PTY. `start`
+  therefore runs the server through a one-shot launchd job and holders disclaim responsibility
+  (`src/server/macLaunchd.ms`, `macDetach.c`); `msc build serverCheck` asserts each process's coalition
+  and responsible pid.
+- On macOS std's I/O engine sends without `MSG_NOSIGNAL` (only the uring engine and FreeBSD set it), so a
+  write to a peer that left raises SIGPIPE and ends the process unless the socket sets `SO_NOSIGPIPE`;
+  every `Connection` sets it (`src/server/transport.ms`).
+- A restart first pauses each window of protocol 14 or later (Pause, answered by Paused behind every
+  keystroke it already sent), outside the server's job queue, so a job stuck on a holder cannot hold the
+  restart back. The window holds later typing (up to 1 MiB) and resends it in order once attached to the
+  next server. A server older than protocol 14 sends no Pause, so the first upgrade onto it still drops
+  what is typed during it.
+- Agent status (OSC 7501 reports) lives in Haro, not in the native screen a handover saves. The kept
+  workspace saves each pane's context; after a handover the next server puts the reports, ended turns and
+  seen turns back into the adopted pane. It does so after the first fit, because the vt session is made
+  at the first fit with its seed and `vtOf()` is null before it. A shell prompt settles every unfinished
+  report (`src/vt/vtEffects.ms` `semanticPrompt`), which a foreground agent never meets. After a crash only
+  the holder's tail speaks for a pane's status.
+- `views.ms` reload, msc `181110e5e`, rtx, ReleaseSafe test build, one small component, tree
+  `5797bf4a42b777953cf47896ed4d2a3f4267ee00`: first load 5.8 s, warm save 1.2-1.5 s, RSS up 28-54 MB per
+  save. In a split run, `saveGuest` (the kept compiler session) took about 88% of a save and most of the
+  growth; the candidate guest that checks a new registry before the running views are touched took
+  170-220 ms. The candidate is what keeps a broken edit from replacing the last good view.
+- A full `msc build gate` took 40 min on rtx (2026-12-11) after a change to `src/server/protocol.ms` and
+  `src/server/transport.ms`, because nearly every test node rebuilds and each test binary embeds the
+  compiler.
+
 ## Measured
 
 Ryzen 9 9950X, Windows 11 10.0.26200, msc `3f6873ee`, tree

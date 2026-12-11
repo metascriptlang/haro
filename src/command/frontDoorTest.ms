@@ -45,6 +45,18 @@ test "running window tools preserve typed commands and an explicit process ID" {
 	}
 }
 
+test "a shot names one PATH and may choose its window" {
+	const shot = parsedTool(["shot", "--window", "7", "out/window.png"]);
+	assert shot.kind == ToolKind.Shot;
+	if (shot.kind == ToolKind.Shot) { assert shot.path == "out/window.png" && shot.window == 7; }
+	const any = parsedTool(["shot", "a.png"]);
+	assert any.kind == ToolKind.Shot && any.window === null;
+	for (const args of [["shot"], ["shot", "a.png", "b.png"], ["shot", "--window", "7"], ["shot", "-x"]]) {
+		assert !parseTool(args).ok, args.join(" ");
+	}
+	assert toolHelp().includes("haro shot [--window PID] PATH");
+}
+
 test "running window tools reject bad process selectors and extra arguments" {
 	for (const name of ["do", "status"]) {
 		for (const pid of ["", "0", "-1", "2147483648", "2.5", "x", "--help"]) {
@@ -180,7 +192,7 @@ test "parseTool does not route window flag values or later words as tools" {
 }
 
 test "parseTool rejects unknown bare first words and unimplemented tools" {
-	for (const name of ["shot", "unknown", "Check", ""]) {
+	for (const name of ["unknown", "Check", ""]) {
 		for (const args of [[name], [name, "--config", "config.ms"]]) {
 			const result = parseTool(args);
 			assert !result.ok;
@@ -206,7 +218,7 @@ test "toolHelp describes only implemented tools and current check scope" {
 	assert help.includes("omission uses the default");
 	assert help.includes("haro do [--window PID] COMMAND [ARGUMENTS]");
 	assert help.includes("haro status [--window PID]");
-	assert !help.includes("haro shot");
+	assert help.includes("haro shot [--window PID] PATH");
 }
 
 test "toolHelp reuses the complete existing window command catalog once" {

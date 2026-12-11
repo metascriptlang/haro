@@ -11,7 +11,7 @@ import {
 	WindowControl, WindowTarget, askWindow, findWindow, listenWindow,
 	windowPid, windowSocket,
 } from "./windowControl";
-import { WindowReplyKind, WindowRequestKind, WindowStatus } from "./windowWire";
+import { WindowReply, WindowReplyKind, WindowRequestKind, WindowStatus } from "./windowWire";
 
 function snapshot(): WindowStatus {
 	return {
@@ -37,6 +37,10 @@ function socketIn(name: string): string {
 	return join(join(tmpDir(), `hw-${windowPid()}-${Date.now()}-${name}`), "s");
 }
 
+function noShot(path: string, done: (reply: WindowReply) => void): void {
+	done({ kind: WindowReplyKind.Failed, message: "no frame in this test" });
+}
+
 function serving(path: string, target: WindowTarget): WindowControl {
 	const got = listenWindow(path, target);
 	if (!got.ok) { throw new Error(got.error); }
@@ -50,6 +54,7 @@ when (c) {
 		const s = serving(path, {
 			status: snapshot,
 			run: (c: AppCommand): void => { command = c; },
+			shot: noShot,
 		});
 		try {
 			const status = await askWindow(path, { kind: WindowRequestKind.Status });
@@ -88,6 +93,7 @@ when (c) {
 				const active = listener;
 				if (active !== null) { active.close(); }
 			},
+			shot: noShot,
 		});
 		listener = s;
 		try {
@@ -103,6 +109,30 @@ when (c) {
 		}
 	}
 
+	test "a shot is answered after the window draws, and a relative path is refused" {
+		const path = socketIn("shot");
+		const s = serving(path, {
+			status: snapshot,
+			run: (c: AppCommand): void => {},
+			shot: (to: string, done: (reply: WindowReply) => void): void => {
+				const _later = setTimeout((): void => { done({ kind: WindowReplyKind.Shot, path: to, width: 4, height: 2 }); }, 50);
+			},
+		});
+		try {
+			const got = await askWindow(path, { kind: WindowRequestKind.Shot, path: "/tmp/haro-shot.png" });
+			assert got.ok, got.ok ? "" : got.error;
+			if (got.ok) {
+				const r = got.value;
+				assert r.kind == WindowReplyKind.Shot && r.path == "/tmp/haro-shot.png" && r.width == 4;
+			}
+			const relative = await askWindow(path, { kind: WindowRequestKind.Shot, path: "shot.png" });
+			assert !relative.ok && relative.error.includes("absolute path"), relative.ok ? "accepted" : relative.error;
+		} finally {
+			s.close();
+			const _removed = removeAll(dirname(path));
+		}
+	}
+
 	test "window discovery refuses missing or ambiguous windows without starting one" {
 		const base = dirname(socketIn("discover"));
 		const saved = env.get("HARO_SOCKET");
@@ -112,7 +142,7 @@ when (c) {
 		try {
 			const missing = await findWindow(null);
 			assert !missing.ok && missing.error.includes("no running");
-			const target: WindowTarget = { status: snapshot, run: (c: AppCommand): void => {} };
+			const target: WindowTarget = { status: snapshot, run: (c: AppCommand): void => {}, shot: noShot };
 			first = serving(windowSocket(7), target);
 			const single = await findWindow(null);
 			assert single.ok && single.value == windowSocket(7);

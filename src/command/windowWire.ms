@@ -1,3 +1,4 @@
+import { isAbsolute } from "std/fs/path";
 import { AppCommand, AppCommandKind, paneCommandOf } from "./command";
 import { SidebarHost, ViewTheme } from "../surface/sidebar";
 import { FrameView } from "../surface/frame";
@@ -19,23 +20,27 @@ export struct WindowStatus {
 export enum WindowRequestKind {
 	Run,
 	Status,
+	Shot,
 }
 
 export struct WindowRequest = match (kind: WindowRequestKind) {
 	WindowRequestKind.Run => { command: AppCommand },
 	WindowRequestKind.Status => {},
+	WindowRequestKind.Shot => { path: string },
 };
 
 export enum WindowReplyKind {
 	Accepted,
 	Status,
 	Failed,
+	Shot,
 }
 
 export struct WindowReply = match (kind: WindowReplyKind) {
 	WindowReplyKind.Accepted => { pid: int32 },
 	WindowReplyKind.Status => { status: WindowStatus },
 	WindowReplyKind.Failed => { message: string },
+	WindowReplyKind.Shot => { path: string, width: int32, height: int32 },
 };
 
 export class WindowPacket {
@@ -121,7 +126,10 @@ function jsonLimits(text: string, integers: boolean): Result<void, string> {
 export function readWindowRequest(text: string): Result<WindowRequest, string> {
 	try jsonLimits(text, true);
 	const request = try JSON.parse<WindowRequest>(text);
-	if (request.kind != WindowRequestKind.Run) { return Result.ok(request); }
+	if (request.kind == WindowRequestKind.Shot && !isAbsolute(request.path)) {
+		return Result.err(`a shot needs an absolute path, not '${request.path}'`);
+	}
+	if (request.kind != WindowRequestKind.Run) { return Result.ok<WindowRequest, string>(request); }
 	const c = request.command;
 	match (c.kind) {
 		AppCommandKind.ClosePane | AppCommandKind.SplitPane | AppCommandKind.ZoomPane => {
@@ -224,6 +232,8 @@ export function readWindowReply(text: string): Result<WindowReply, string> {
 		if (reply.pid < 1) { return Result.err("invalid window process ID"); }
 	} else if (reply.kind == WindowReplyKind.Status) {
 		if (reply.status.pid < 1) { return Result.err("invalid window process ID"); }
+	} else if (reply.kind == WindowReplyKind.Shot) {
+		if (reply.width < 1 || reply.height < 1) { return Result.err("invalid shot size"); }
 	} else if (reply.message == "") {
 		return Result.err("empty failure from window");
 	}

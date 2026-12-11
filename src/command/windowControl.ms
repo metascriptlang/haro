@@ -35,6 +35,7 @@ export function windowSocket(pid: int32): string {
 export interface WindowTarget {
 	status: () => WindowStatus;
 	run: (command: AppCommand) => void;
+	shot: (path: string, done: (reply: WindowReply) => void) => void;
 }
 
 async function expire(c: Connection): Promise<void> {
@@ -110,6 +111,10 @@ export class WindowControl {
 				const status = this.target.status();
 				if (request.kind == WindowRequestKind.Status) {
 					this.reply(c, { kind: WindowReplyKind.Status, status }, null);
+				} else if (request.kind == WindowRequestKind.Shot) {
+					this.target.shot(request.path, (reply: WindowReply): void => {
+						if (c.isOpen()) { this.reply(c, reply, null); }
+					});
 				} else {
 					this.reply(c, { kind: WindowReplyKind.Accepted, pid: status.pid },
 						request.command);
@@ -181,6 +186,9 @@ export async function askWindow(
 	}
 	if (request.kind == WindowRequestKind.Run && got.kind != WindowReplyKind.Accepted) {
 		return Result.err("window did not accept the command");
+	}
+	if (request.kind == WindowRequestKind.Shot && got.kind != WindowReplyKind.Shot) {
+		return Result.err("window did not return a shot");
 	}
 	return Result.ok<WindowReply, string>(got);
 }

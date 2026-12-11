@@ -1,4 +1,5 @@
 import { PaneMenuTarget } from "./components/features/workspace/paneMenu";
+import { FrameShot, notDrawnYet } from "./shot";
 import { Accessor, Setter, accessor, createSignal } from "../../../neon/src/core/signal";
 import { HaroLayout, LayoutTweak, hideLayoutNode, resizeLayoutNode, selectLayoutChild } from "../surface/viewLayout";
 import { flush } from "../../../neon/src/core/runtime";
@@ -281,6 +282,7 @@ export interface WorkspaceView {
 	guestPopupOpen: () => boolean;
 	layoutRoot: () => HaroLayout | null;
 	sidebarTakesSpare: () => boolean;
+	shot: FrameShot;
 	layoutTweaks: Accessor<LayoutTweak[]>;
 	setLayoutTweaks: Setter<LayoutTweak[]>;
 	notify: (title: string, body: string) => void;
@@ -453,6 +455,7 @@ export function open(
 		guestPopupOpen: (): boolean => false,
 		layoutRoot: (): HaroLayout | null => null,
 		sidebarTakesSpare: (): boolean => false,
+		shot: notDrawnYet,
 		layoutTweaks: layoutTweaks, setLayoutTweaks: setLayoutTweaks,
 		notify: host.notify,
 		openLink: (uri: string, at: HostPane): void => { openChecked(host, uri); },

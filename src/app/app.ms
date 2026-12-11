@@ -1,4 +1,7 @@
 import { NeonNode } from "../../../neon/src/render/node";
+import { Host, HostNode } from "../../../neon/src/render/host";
+import { onCleanup } from "../../../neon/src/core/cleanup";
+import { captureWindow, notDrawnYet } from "./shot";
 import { NeonEvent } from "../../../neon/src/render/event";
 import { Style } from "../../../neon/src/render/style";
 import { For, ForUnkeyed, Show } from "../../../neon/src/macros/ui/flow";
@@ -229,10 +232,15 @@ export function App(v: WorkspaceView, views: UserViews | null = null): NeonNode 
 		const root = views?.layout();
 		return root === null ? [] : [tweakedLayout(root, v.layoutTweaks())];
 	};
+	const shotRoot: NeonNode = (host: Host, parent: HostNode, before: HostNode | null): void => {
+		v.shot = captureWindow(host, parent);
+		onCleanup((): void => { v.shot = notDrawnYet; });
+	};
 	return <Void style={{ backgroundColor: h.theme().background, flexDirection: "column" }}>
 		<View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, flexDirection: "column" }}
 			onPointerDown={(e: NeonEvent): void => { if (views !== null) { views.pointer = { x: e.x, y: e.y }; } }}
 			onPointerUp={(e: NeonEvent): void => { v.giveKeyboardToPane(); }}>
+			{shotRoot}
 			<ForUnkeyed each={roots()} fallback={defaults()}>
 				{(root: Accessor<HaroLayout>): NeonNode =>
 					<LayoutView node={root()} block={block} theme={h.theme} />}

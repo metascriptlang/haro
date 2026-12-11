@@ -7,6 +7,7 @@ export enum ToolKind {
 	Check,
 	Do,
 	Status,
+	Shot,
 }
 
 export struct ToolInvocation = match (kind: ToolKind) {
@@ -15,6 +16,7 @@ export struct ToolInvocation = match (kind: ToolKind) {
 	ToolKind.Check => { file: string | null },
 	ToolKind.Do => { command: AppCommand, window: int32 | null },
 	ToolKind.Status => { window: int32 | null },
+	ToolKind.Shot => { path: string, window: int32 | null },
 };
 
 function parseCheck(args: string[]): Result<ToolInvocation | null, string> {
@@ -70,6 +72,12 @@ function parseWindowTool(args: string[]): Result<ToolInvocation | null, string> 
 		}
 		return Result.ok({ kind: ToolKind.Status, window });
 	}
+	if (args[0] == "shot") {
+		if (args.length != at + 1 || args[at].length == 0 || args[at].startsWith("-")) {
+			return Result.err("expected shot [--window PID] PATH");
+		}
+		return Result.ok({ kind: ToolKind.Shot, path: args[at], window });
+	}
 	const command = try parseDo(args.slice(at));
 	return Result.ok({ kind: ToolKind.Do, command, window });
 }
@@ -93,11 +101,11 @@ export function parseTool(
 			return Result.ok({ kind: ToolKind.Commands });
 		},
 		"check" => { return parseCheck(args); },
-		"do" | "status" => { return parseWindowTool(args); },
+		"do" | "status" | "shot" => { return parseWindowTool(args); },
 		_ => {
 			if (name.startsWith("-")) { return Result.ok(null); }
 			return Result.err(`Unknown tool "${name}"; ` +
-				"expected help, commands, check, do, or status (see haro --help)");
+				"expected help, commands, check, do, status, or shot (see haro --help)");
 		},
 	}
 }
@@ -109,7 +117,8 @@ export function toolHelp(): string {
 		"       haro check [--config PATH]\n" +
 		"       haro check --help\n" +
 		"       haro do [--window PID] COMMAND [ARGUMENTS]\n" +
-		"       haro status [--window PID]\n\n" +
+		"       haro status [--window PID]\n" +
+		"       haro shot [--window PID] PATH\n\n" +
 		"help: Show this help and the window command catalog.\n" +
 		"commands: List the window command catalog, without applying it.\n" +
 		"check: Type-check and evaluate the current config without opening " +
@@ -120,6 +129,7 @@ export function toolHelp(): string {
 		"do: Queue a typed command in a running window, not a new one.\n" +
 		"Acceptance does not wait for shell/server effects to settle.\n" +
 		"status: Print the running window's read-only state as JSON.\n" +
+		"shot: Write the running window's next drawn frame to PATH as a PNG.\n" +
 		"Omit --window only when exactly one window answers.\n\n" +
 		commandHelp();
 }

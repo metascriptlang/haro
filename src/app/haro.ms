@@ -38,9 +38,9 @@ import {
 } from "../../../ion/src/index";
 import { useDesktop, viewHoldsBadge, viewHoldsTitle } from "./viewApi";
 import { ionWakeLoop } from "../../../ion/src/platform/bridge.h";
-import { argv, exit } from "std/process";
+import { argv, cwd, exit } from "std/process";
 import { appendFile, ensureDir, exists, fileSize, readDir, readFile, realpath, removeAll, rename, writeFile } from "std/fs";
-import { dirname } from "std/fs/path";
+import { dirname, resolve } from "std/fs/path";
 import { homeDir } from "std/os";
 import { App } from "./app";
 import { UserViews, deliver, reload, reloadSettled, viewFiles } from "./userViews";
@@ -58,8 +58,10 @@ import {
 	WindowControl, askWindow, findWindow, listenWindow, windowPid, windowSocket,
 } from "../command/windowControl";
 import {
-	WindowReplyKind, WindowRequest, WindowRequestKind, WindowStatus,
+	WindowReply, WindowReplyKind, WindowRequest, WindowRequestKind, WindowStatus,
 } from "../command/windowWire";
+import { ScopeFrame } from "../../../neon/src/devtools/scope";
+import { shotReply } from "./shot";
 import {
 	HookPane,
 	Hooks,
@@ -534,6 +536,9 @@ async function openWindow(
 			hostDialog: publicView.hostDialog(),
 		}),
 		run: publicView.run,
+		shot: (path: string, done: (reply: WindowReply) => void): void => {
+			view.shot((got: Result<ScopeFrame, string>): void => { done(shotReply(path, got)); });
+		},
 	});
 	if (!listening.ok) { fail(listening.error); }
 	control = listening.value;
@@ -744,6 +749,7 @@ async function windowTool(pid: int32 | null, request: WindowRequest): Promise<in
 	match (reply.kind) {
 		WindowReplyKind.Status => { console.log(JSON.stringify(reply.status)); },
 		WindowReplyKind.Accepted => { console.log(JSON.stringify(reply)); },
+		WindowReplyKind.Shot => { console.log(reply.path); },
 		WindowReplyKind.Failed => {
 			console.error(`haro: ${reply.message}`);
 			return 1;
@@ -799,6 +805,9 @@ async function main(): Promise<int32> {
 			}
 			ToolKind.Status => {
 				return await windowTool(tool.window, { kind: WindowRequestKind.Status });
+			}
+			ToolKind.Shot => {
+				return await windowTool(tool.window, { kind: WindowRequestKind.Shot, path: resolve(tool.path, cwd()) });
 			}
 			ToolKind.Check => {
 				const probe = ConfigWatch.forFile(tool.file ?? configPath());

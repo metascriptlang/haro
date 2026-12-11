@@ -4,10 +4,13 @@ import { NeonNode } from "../../../../../neon/src/render/node";
 import { Text } from "../../../../../neon/src/components/primitives";
 import { element } from "../../../../../neon/src/macros/ui/element";
 import { HaroLayout, checkLayout } from "../../../surface/viewLayout";
+import { ViewTheme } from "../../../surface/sidebar";
 import { LayoutView } from "./viewLayout";
-import { createSignal } from "../../../../../neon/src/core/signal";
+import { Accessor, accessor, createSignal } from "../../../../../neon/src/core/signal";
 import { flush } from "../../../../../neon/src/core/runtime";
 import { onCleanup } from "../../../../../neon/src/core/cleanup";
+
+const PLAIN_THEME: Accessor<ViewTheme> = accessor((): ViewTheme => ({ foreground: "#eeeeee", background: "#111111", accent: "#7aa2f7", dim: "#555555" }));
 
 test "an inactive or hidden block does not mount" {
 	const root: HaroLayout = { kind: "row", gap: 4, children: [
@@ -27,7 +30,7 @@ test "an inactive or hidden block does not mount" {
 		mounted.push(name);
 		return <Text>{name}</Text>;
 	};
-	const dispose = render(element(<LayoutView node={root} block={block} />),
+	const dispose = render(element(<LayoutView theme={PLAIN_THEME} node={root} block={block} />),
 		mockHost(), output as unknown as HostNode);
 	assert mounted.join(",") == "sessions,my-agents", mockToString(output);
 	dispose();
@@ -46,7 +49,7 @@ test "a stack retains visited blocks across edits until removed" {
 		return <Text>{name}</Text>;
 	};
 	const root = mockNode("root");
-	const dispose = render(element(<LayoutView node={tree()} block={block} />),
+	const dispose = render(element(<LayoutView theme={PLAIN_THEME} node={tree()} block={block} />),
 		mockHost(), root as unknown as HostNode);
 	assert events.join(",") == "agents", events.join(",");
 	setTree({ kind: "stack", active: "b", children: [second, first] });
@@ -77,7 +80,7 @@ test "a stack falls back to the first visible child while its active child is hi
 		mounted.push(name);
 		return <Text>{name}</Text>;
 	};
-	const dispose = render(element(<LayoutView node={tree()} block={block} />),
+	const dispose = render(element(<LayoutView theme={PLAIN_THEME} node={tree()} block={block} />),
 		mockHost(), root as unknown as HostNode);
 	try {
 		assert checkLayout(layout(true), []).ok;
@@ -137,7 +140,7 @@ test "minSize on a row child maps to minWidth; on a column child to minHeight; u
 	] };
 	assert checkLayout(rowLayout, []).ok;
 	const rowOut = mockNode("root");
-	const d1 = render(element(<LayoutView node={rowLayout} block={block} />),
+	const d1 = render(element(<LayoutView theme={PLAIN_THEME} node={rowLayout} block={block} />),
 		mockHost(), rowOut as unknown as HostNode);
 	const rowHit = flatMock(rowOut).filter(n =>
 		n.tag == "view" && n.style !== null &&
@@ -151,7 +154,7 @@ test "minSize on a row child maps to minWidth; on a column child to minHeight; u
 	] };
 	assert checkLayout(colLayout, []).ok;
 	const colOut = mockNode("root");
-	const d2 = render(element(<LayoutView node={colLayout} block={block} />),
+	const d2 = render(element(<LayoutView theme={PLAIN_THEME} node={colLayout} block={block} />),
 		mockHost(), colOut as unknown as HostNode);
 	const colHit = flatMock(colOut).filter(n =>
 		n.tag == "view" && n.style !== null &&
@@ -164,7 +167,7 @@ test "minSize on a row child maps to minWidth; on a column child to minHeight; u
 		{ kind: "block", view: "sessions" },
 	] };
 	const noOut = mockNode("root");
-	const d3 = render(element(<LayoutView node={noSizeLayout} block={block} />),
+	const d3 = render(element(<LayoutView theme={PLAIN_THEME} node={noSizeLayout} block={block} />),
 		mockHost(), noOut as unknown as HostNode);
 	const noHit = flatMock(noOut).filter(n =>
 		n.tag == "view" && n.style !== null &&
@@ -183,10 +186,27 @@ test "a stack node is bounded by its parent row; its body children have no axis 
 	] };
 	assert checkLayout(stackLayout, []).ok;
 	const sOut = mockNode("root");
-	const sd = render(element(<LayoutView node={stackLayout} block={sBlock} />), mockHost(), sOut as unknown as HostNode);
+	const sd = render(element(<LayoutView theme={PLAIN_THEME} node={stackLayout} block={sBlock} />), mockHost(), sOut as unknown as HostNode);
 	const stackHit = flatMock(sOut).filter(n => n.tag == "view" && n.style !== null && n.style.minWidth === 50 && n.style.maxWidth === 400);
 	assert stackHit.length == 1, "expected stack view bounded by row (minWidth 50, maxWidth 400)";
 	const wrongBound = flatMock(sOut).filter(n => n.tag == "view" && n.style !== null && n.style.maxHeight === 10);
 	assert wrongBound.length == 0, "active stack child must not have maxHeight 10 from its maxSize";
 	sd();
+}
+
+test "a theme colour name in a layout paints with the window's theme" {
+	const block = (name: string): NeonNode => <Text>{name}</Text>;
+	const [theme, setTheme] = createSignal<ViewTheme>({ foreground: "#eeeeee", background: "#111111", accent: "#7aa2f7", dim: "#555555" });
+	const root: HaroLayout = { kind: "column", background: "accent", border: { width: 1, color: "dim" },
+		children: [{ kind: "block", view: "sessions" }] };
+	const shown = mockNode("root");
+	const dispose = render(element(<LayoutView node={root} block={block} theme={theme} />),
+		mockHost(), shown as unknown as HostNode);
+	const painted = (): number => flatMock(shown).filter(n => n.tag == "view" && n.style !== null &&
+		n.style.backgroundColor == theme().accent && n.style.borderColor == theme().dim).length;
+	assert painted() == 1, mockToString(shown);
+	setTheme({ ...theme(), accent: "#ff9e64" });
+	flush();
+	assert painted() == 1, mockToString(shown);
+	dispose();
 }

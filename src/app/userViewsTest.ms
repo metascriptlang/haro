@@ -9,7 +9,7 @@ import { Text } from "../../../neon/src/components/primitives";
 import { flush } from "../../../neon/src/core/runtime";
 import { neonEvent, eventType } from "../../../neon/src/render/event";
 import { NeonNode } from "../../../neon/src/render/node";
-import { createSignal } from "../../../neon/src/core/signal";
+import { Accessor, accessor, createSignal } from "../../../neon/src/core/signal";
 import { createRoot } from "../../../neon/src/core/owner";
 import { Dispose } from "../../../neon/src/core/types";
 import {
@@ -21,6 +21,9 @@ import { AppCommand, AppCommandKind, SidebarHost } from "../surface/surface";
 import { mockSurface } from "./surfaceTestSupport";
 import { useDesktop } from "./viewApi";
 import { LayoutView } from "./components/layout/viewLayout";
+import { ViewTheme } from "../surface/sidebar";
+
+const PLAIN_THEME: Accessor<ViewTheme> = accessor((): ViewTheme => ({ foreground: "#eeeeee", background: "#111111", accent: "#7aa2f7", dim: "#555555" }));
 
 let clock = 1000.0;
 
@@ -278,7 +281,7 @@ export const layout: HaroLayout = { kind: "column", children: ${edited ? "[foote
 		if (current === null) { throw new Error("expected two mounted blocks"); }
 		return current;
 	};
-	const dispose = render(element(<LayoutView node={layout()}
+	const dispose = render(element(<LayoutView theme={PLAIN_THEME} node={layout()}
 		block={block} />), mockHost(), output as unknown as HostNode);
 	try {
 		tap(output, 0);

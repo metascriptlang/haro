@@ -5,6 +5,10 @@ import { createVoidHost } from "../../../../../neon/src/platform/void/host";
 import { render } from "../../../../../neon/src/render/host";
 import { HaroLayout } from "../../../surface/viewLayout";
 import { LayoutView } from "./viewLayout";
+import { Accessor, accessor } from "../../../../../neon/src/core/signal";
+import { ViewTheme } from "../../../surface/sidebar";
+
+const PLAIN_THEME: Accessor<ViewTheme> = accessor((): ViewTheme => ({ foreground: "#eeeeee", background: "#111111", accent: "#7aa2f7", dim: "#555555" }));
 
 test "bounds clamp the split axis without truncating the active stack body" {
 	const root: HaroLayout = { kind: "row", maxSize: 10, children: [
@@ -17,7 +21,7 @@ test "bounds clamp the split axis without truncating the active stack body" {
 		] },
 	] };
 	const host = createVoidHost();
-	const dispose = render(element(<LayoutView node={root} block={() => <View />} />),
+	const dispose = render(element(<LayoutView theme={PLAIN_THEME} node={root} block={() => <View />} />),
 		host.host, host.root);
 	try {
 		flush();

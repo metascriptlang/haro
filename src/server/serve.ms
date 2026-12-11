@@ -287,6 +287,7 @@ export class Server {
 	lost: LostPane[] = [];
 	stopping: boolean = false;
 	restarting: boolean = false;
+	pausing: boolean = false;
 	resolve: (code: int32) => void = settle;
 	readonly trace: Trace | null = tracing();
 	readonly finished: Promise<int32>;
@@ -959,11 +960,7 @@ function received(this s: Server, c: Client, m: Message): void {
 		s.stop(0);
 	} else if (m.kind == MessageKind.Restart) {
 		s.log(`restart asked by ${c.identity}: the programs are handed over to the next server`);
-		s.enqueue(async (): Promise<void> => {
-			await s.pauseInput();
-			s.restarting = true;
-			s.stop(0);
-		});
+		const _restarting = s.restartAfterPause();
 	} else if (m.kind == MessageKind.Paused) {
 		c.pausing = false;
 	} else if (m.kind == MessageKind.Ping) {
@@ -1039,6 +1036,16 @@ function attachedIdentities(this s: Server): string[] {
 		if (c.attached) { out.push(c.identity); }
 	}
 	return out;
+}
+
+// Not a queued job: a job stuck on a holder must not keep the restart, its remedy, from running. A stop that arrives
+// during the pause wins, and ends the programs as a stop does.
+async function restartAfterPause(this s: Server): Promise<void> {
+	if (s.pausing || s.stopping) { return; }
+	s.pausing = true;
+	await s.pauseInput();
+	s.restarting = true;
+	s.stop(0);
 }
 
 // Each window that can pause answers behind every keystroke it sent before, and those keystrokes reach

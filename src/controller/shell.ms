@@ -18,7 +18,7 @@ import { exists, isDir } from "std/fs";
 import { hostname } from "std/os";
 import { cwd, execPath } from "std/process";
 import { localServerPath } from "../server/paths";
-import { ProgramReport, clear } from "../vt/programStatus";
+import { ProgramReport, clear, restore } from "../vt/programStatus";
 import {
 	Drained,
 	Io,
@@ -313,6 +313,13 @@ export actor Shell {
 	}
 
 	startedIn(): string { return this.initialDirectory; }
+
+	restorePrograms(records: ProgramReport[], turns: uint64): void {
+		const io = this.io;
+		const vt = io === null ? null : io.term.vtOf();
+		if (vt === null) { return; }
+		vt.effects.programs.restore(records, turns);
+	}
 
 	programStatus(): ProgramSnapshot {
 		const io = this.io;

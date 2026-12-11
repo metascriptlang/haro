@@ -107,6 +107,21 @@ function store(this reports: ProgramReports, report: ProgramReport): void {
 	reports.updatedAt.push(reports.revision);
 }
 
+// The reports a pane's last server held: they live beside the screen, not in it, so a server that takes the
+// pane over after a handover puts them back before the holder replays what followed.
+export function restore(this reports: ProgramReports, records: ProgramReport[], turns: uint64): void {
+	const kept = records.slice(Math.max(0, records.length - MAX_PROGRAM_REPORTS));
+	reports.records = [];
+	reports.updatedAt = [];
+	for (const r of kept) {
+		reports.revision += 1;
+		reports.records.push(r);
+		reports.updatedAt.push(reports.revision);
+	}
+	reports.revision += 1;
+	reports.turns = turns;
+}
+
 export function appOf(reports: ProgramReport[], id: string): string {
 	let key = id;
 	while (true) {
@@ -206,4 +221,19 @@ test "a turn ends each time the root record leaves working, for any reason" {
 	assert reports.turns == 3;
 	reports.clear();
 	assert reports.turns == 3;
+}
+
+test "restore puts back a server's reports and ended turns, keeping the newest when over the cap" {
+	const reports = ProgramReports.create();
+	reports.replace(sample("stale", ""));
+	const kept: ProgramReport[] = [];
+	for (let i = 0; i < MAX_PROGRAM_REPORTS + 2; i++) { kept.push(sample(`${i}`, "")); }
+	const before = reports.revision;
+	reports.restore(kept, 7);
+	assert reports.records.length == MAX_PROGRAM_REPORTS;
+	assert reports.records[0].id == "2" && reports.records[MAX_PROGRAM_REPORTS - 1].id == `${MAX_PROGRAM_REPORTS + 1}`;
+	assert !reports.records.some((r: ProgramReport): boolean => r.id == "stale");
+	assert reports.turns == 7 && reports.revision > before;
+	reports.replace(sample("new", ""));
+	assert !reports.records.some((r: ProgramReport): boolean => r.id == "2"), "the oldest restored report is evicted first";
 }

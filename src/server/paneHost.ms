@@ -19,6 +19,7 @@ import { ScreenFormat } from "./protocol";
 import { ContextWatch, create, looked, refresh } from "../controller/context";
 import { syncCheckout } from "../controller/checkout";
 import { PaneContext, copied } from "../workspace/paneContext";
+import { ProgramReport } from "../vt/programStatus";
 
 export interface HostLaunch {
 	command: string;
@@ -296,9 +297,10 @@ async function start(
 	origin: PaneId | null,
 	rect: CellRect,
 	kept: string = "",
+	context: PaneContext | null = null,
 ): Promise<TermError | null> {
 	const claimed = h.claimable(id);
-	if (claimed !== null) { return await h.adoptHeld(claimed, id, rect); }
+	if (claimed !== null) { return await h.adoptHeld(claimed, id, rect, context); }
 	const start = h.startHolder;
 	if (start !== null) {
 		h.starting.push(id);
@@ -397,8 +399,17 @@ async function startHeld(this h: PaneHost, link: HolderLink, id: PaneId, rect: C
 // A terminal the holder kept across the last server: its screen comes back from the snapshot the last
 // server saved on a handover (exact), or else from the holder's tail; full-screen programs repaint after
 // a tail.
-async function adoptHeld(this h: PaneHost, link: HolderLink, id: PaneId, rect: CellRect): Promise<TermError | null> {
-	const saved = h.savedScreen(id, link.welcome?.previous == PreviousMode.Handover, rect);
+// After a handover the pane also gets back what its kept context recorded of the program (its status reports, ended
+// and seen turns), which the screen does not carry; after a crash only the tail speaks for it.
+async function adoptHeld(
+	this h: PaneHost,
+	link: HolderLink,
+	id: PaneId,
+	rect: CellRect,
+	kept: PaneContext | null = null,
+): Promise<TermError | null> {
+	const handover = link.welcome?.previous == PreviousMode.Handover;
+	const saved = h.savedScreen(id, handover, rect);
 	const shell = new Shell({
 		command: h.launch.command, cwd: null, recording: null,
 		shellScripts: h.launch.shellScripts, paneId: id as int32,
@@ -415,6 +426,11 @@ async function adoptHeld(this h: PaneHost, link: HolderLink, id: PaneId, rect: C
 		return TermError.PtyOpenFailed;
 	}
 	shell.fit(waiting.cols, waiting.rows, 0, 0);
+	if (handover && kept !== null) {
+		const programs: ProgramReport[] = [...kept.programs];
+		shell.restorePrograms(move programs, kept.turns);
+		pane.context.value.seen = kept.seen < kept.turns ? kept.seen : kept.turns;
+	}
 	h.panes.push(pane);
 	if (waiting.bytes.length > 0) { h.heldTerm(pane).output(waiting.bytes); }
 	const exit = waiting.exit;
@@ -483,9 +499,15 @@ export function resize(this h: PaneHost, id: PaneId, cols: int32, rows: int32): 
 	pane.link?.resizeHeld(id as uint32, { cols: cols, rows: rows, cellWidth: 0, cellHeight: 0 });
 }
 
-export async function reopen(this h: PaneHost, id: PaneId, rect: CellRect, kept: string): Promise<TermError | null> {
+export async function reopen(
+	this h: PaneHost,
+	id: PaneId,
+	rect: CellRect,
+	kept: string,
+	context: PaneContext | null = null,
+): Promise<TermError | null> {
 	await h.stop(id);
-	return await h.start(id, null, rect, kept);
+	return await h.start(id, null, rect, kept, context);
 }
 
 export async function apply(this h: PaneHost, e: WorkspaceEvent): Promise<TermError | null> {

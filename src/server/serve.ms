@@ -441,7 +441,7 @@ async function reopenKept(this s: Server): Promise<void> {
 	const failed: PaneId[] = [];
 	for (const id of s.paneIds()) {
 		const context = kept.contexts.find((c: PaneContext): boolean => c.pane == id);
-		const refused = await s.reopenPane(id, context?.cwd ?? "");
+		const refused = await s.reopenPane(id, context?.cwd ?? "", context);
 		if (refused !== null) {
 			s.log(`pane ${id as int32} did not reopen: ${refused.toString()}`);
 			failed.push(id);
@@ -742,10 +742,10 @@ function rectOf(this s: Server, pane: PaneId): CellRect | null {
 	return null;
 }
 
-async function reopenPane(this s: Server, pane: PaneId, cwd: string): Promise<TermError | null> {
+async function reopenPane(this s: Server, pane: PaneId, cwd: string, kept: PaneContext | null = null): Promise<TermError | null> {
 	const rect = s.rectOf(pane);
 	if (rect === null) { throw new Error(`internal: pane ${pane as int32} reopens outside every tab`); }
-	const refused = await s.hostOf().reopen(pane, rect, cwd);
+	const refused = await s.hostOf().reopen(pane, rect, cwd, kept);
 	s.screenReplaced(pane);
 	return refused;
 }

@@ -66,11 +66,11 @@ export function takeTyped(this r: RemotePty): Vec<uint8> {
 	return typed;
 }
 
-function read(this r: RemotePty, buf: Span<uint8>): int32 {
+function read(this r: RemotePty, ref buf: Vec<uint8>, limit: int32): int32 {
 	let n: int32 = 0;
-	while (n < buf.length && r.inbound.length > 0) {
+	while (n < limit && r.inbound.length > 0) {
 		const chunk: Readonly<Span<uint8>> = r.inbound[0];
-		const take = Math.min(chunk.length - r.head, buf.length - n);
+		const take = Math.min(chunk.length - r.head, limit - n);
 		copyInto(buf, n, chunk[r.head..r.head + take]);
 		const ended = r.head + take == chunk.length;
 		n += take;
@@ -90,7 +90,7 @@ export function asPty(this r: RemotePty): Pty {
 		},
 		read: (ref buf: Vec<uint8>, n: int32): Result<int32, PtyError> => {
 			if (r.closed || (r.inbound.length == 0 && r.exitCode !== null)) { return Result.err(PtyError.Closed); }
-			return Result.ok(r.read(buf[0..n]));
+			return Result.ok(r.read(buf, n));
 		},
 		write: (data: Readonly<Span<uint8>>): Result<void, PtyError> => {
 			if (r.closed) { return Result.err(PtyError.Closed); }

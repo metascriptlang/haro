@@ -443,7 +443,7 @@ export function toPty(this p: NativePty): Pty {
 	let readAt: float64 = -FOREGROUND_RETRY_MS;
 	return {
 		wait: (timeoutMs: int32): Result<boolean, PtyError> => { return p.wait(timeoutMs); },
-		read: (buf: Span<uint8>): Result<int32, PtyError> => { return p.read(buf); },
+		read: (ref buf: Vec<uint8>, n: int32): Result<int32, PtyError> => { return p.read(buf[0..n]); },
 		write: (data: Readonly<Span<uint8>>): Result<void, PtyError> => { return p.write(data); },
 		resize: (
 			cols: int32,

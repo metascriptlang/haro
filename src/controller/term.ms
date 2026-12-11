@@ -186,8 +186,8 @@ function keep(this tee: Tee, bytes: Readonly<Span<uint8>>): void {
 function teed(pty: Pty, tee: Tee): Pty {
 	return {
 		...pty,
-		read: (buf: Span<uint8>): Result<int32, PtyError> => {
-			const got = pty.read(buf);
+		read: (ref buf: Vec<uint8>, n: int32): Result<int32, PtyError> => {
+			const got = pty.read(buf, n);
 			if (got.ok && got.value > 0) { tee.keep(buf[0..got.value]); }
 			return got;
 		},
@@ -376,7 +376,7 @@ function drainFor(
 		const ready = s.pty.wait(0);
 		if (!ready.ok) { return Result.err(TermError.PumpFailed); }
 		if (!ready.value) { break; }
-		const read = s.pumped(t.buf[0..readBytes]);
+		const read = s.pumped(t.buf, readBytes);
 		if (!read.ok) { return Result.err(TermError.PumpFailed); }
 		const alive = read.value >= 0;
 		if (!alive) {

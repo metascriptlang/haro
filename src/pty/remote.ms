@@ -88,9 +88,9 @@ export function asPty(this r: RemotePty): Pty {
 		wait: (timeoutMs: int32): Result<boolean, PtyError> => {
 			return Result.ok(r.inbound.length > 0 || r.exitCode !== null);
 		},
-		read: (buf: Span<uint8>): Result<int32, PtyError> => {
+		read: (ref buf: Vec<uint8>, n: int32): Result<int32, PtyError> => {
 			if (r.closed || (r.inbound.length == 0 && r.exitCode !== null)) { return Result.err(PtyError.Closed); }
-			return Result.ok(r.read(buf));
+			return Result.ok(r.read(buf[0..n]));
 		},
 		write: (data: Readonly<Span<uint8>>): Result<void, PtyError> => {
 			if (r.closed) { return Result.err(PtyError.Closed); }

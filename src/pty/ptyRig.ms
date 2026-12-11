@@ -16,7 +16,7 @@ export function drainText(this p: Pty, chunk: int32): Result<string, string> {
 			return Result.err(`wait failed: ${ready.error.toString()}`);
 		}
 		if (!ready.value) { return Result.err(`no output for ${DRAIN_TIMEOUT_MS} ms`); }
-		const r = p.read(buf);
+		const r = p.read(buf, buf.length);
 		if (!r.ok) {
 			if (r.error == PtyError.Closed) { return Result.ok(drained.asString()); }
 			return Result.err(`read failed: ${r.error.toString()}`);

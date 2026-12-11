@@ -65,13 +65,13 @@ export function reseeded(
 	return Result.ok({ pty: s.pty, vt: vt });
 }
 
-export function pump(this s: Session, buf: Span<uint8>): Result<boolean, SessionError> {
-	const read = try s.pumped(buf);
+export function pump(this s: Session, ref buf: Vec<uint8>): Result<boolean, SessionError> {
+	const read = try s.pumped(buf, buf.length);
 	return Result.ok(read >= 0);
 }
 
-export function pumped(this s: Session, buf: Span<uint8>): Result<int32, SessionError> {
-	const r = s.pty.read(buf);
+export function pumped(this s: Session, ref buf: Vec<uint8>, n: int32): Result<int32, SessionError> {
+	const r = s.pty.read(buf, n);
 	if (!r.ok) {
 		if (r.error == PtyError.Closed) { return Result.ok(-1); }
 		return Result.err(SessionError.PtyReadFailed);

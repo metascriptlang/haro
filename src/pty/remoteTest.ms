@@ -38,7 +38,7 @@ test "output is read in seq order across chunk edges, and a seq at or below the 
 	let buf: Vec<uint8> = new Array(4);
 	let read = "";
 	while (ready(pty)) {
-		const got = pty.read(buf);
+		const got = pty.read(buf, buf.length);
 		assert got.ok;
 		if (got.ok) { read += ascii(buf[0..got.value]); }
 	}

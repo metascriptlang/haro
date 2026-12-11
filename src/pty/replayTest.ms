@@ -28,11 +28,11 @@ test "a replay is ready until its last byte, then ends like a child that exited"
 	const ready = pty.wait(0);
 	assert ready.ok;
 	if (ready.ok) { assert ready.value; }
-	const first = pty.read(buf);
+	const first = pty.read(buf, buf.length);
 	assert first.ok;
 	if (first.ok) { assert first.value == 2; }
 	assert pty.exitCode() === 0;
-	const ended = pty.read(buf);
+	const ended = pty.read(buf, buf.length);
 	assert !ended.ok;
 	if (!ended.ok) { assert ended.error == PtyError.Closed; }
 	const readyAtEnd = pty.wait(0);
@@ -56,7 +56,7 @@ test "a closed replay refuses every call" {
 	let buf: Vec<uint8> = new Array(8);
 	pty.close();
 	assert !pty.wait(0).ok;
-	assert !pty.read(buf).ok;
+	assert !pty.read(buf, buf.length).ok;
 	assert !pty.write(buf[0..1]).ok;
 	assert !pty.resize(100, 30, 8, 16).ok;
 }

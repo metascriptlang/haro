@@ -16,12 +16,12 @@ export function toPty(this r: Replay): Pty {
 			if (closed) { return Result.err(PtyError.Closed); }
 			return Result.ok(true);
 		},
-		read: (buf: Span<uint8>): Result<int32, PtyError> => {
+		read: (ref buf: Vec<uint8>, n: int32): Result<int32, PtyError> => {
 			if (closed || at >= total) { return Result.err(PtyError.Closed); }
-			const n = Math.min(total - at, buf.length as int32);
-			for (let i = 0; i < n; i++) { buf[i] = bytes[at + i]; }
-			at += n;
-			return Result.ok(n);
+			const count = Math.min(total - at, n);
+			for (let i = 0; i < count; i++) { buf[i] = bytes[at + i]; }
+			at += count;
+			return Result.ok(count);
 		},
 		write: (data: Readonly<Span<uint8>>): Result<void, PtyError> => {
 			if (closed) { return Result.err(PtyError.Closed); }

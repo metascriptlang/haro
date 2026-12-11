@@ -1,3 +1,4 @@
+import { PixelRatio } from "../../../neon/src/api/pixelRatio";
 import { realpath, removeAll, writeFile } from "std/fs";
 import { HaroLayout, tweakedLayout } from "../surface/viewLayout";
 import { join } from "std/fs/path";
@@ -1552,17 +1553,18 @@ test "a shown sidebar takes the pane area's spare width, so the pane area holds 
 			e.height = 450;
 			return e;
 		};
-		v.laidOut(area(803.5));
+		v.laidOut(area(803.25));
 		const cell = v.font.metrics.cellWidth();
 		const spare = v.spare();
 		const cols = v.cols;
 		assert cell > 0 && spare >= 0 && spare < cell, `${spare} of ${cell}`;
-		v.laidOut(area(803.5 - spare));
+		v.laidOut(area(803.25 - spare));
 		assert v.cols == cols && Math.abs(v.spare() - spare) < 0.001, `${v.cols}/${cols} ${v.spare()}/${spare}`;
-		assert Math.abs(803.5 - spare - 2 * v.inset() - cols * cell) < 0.001;
+		assert Math.abs(803.25 - spare - 2 * v.inset() - cols * cell) < 0.001,
+			`spare ${spare} inset ${v.inset()} cols ${cols} cell ${cell} ratio ${PixelRatio.get()}`;
 		v.setSidebarToggled(false);
 		flush();
-		v.laidOut(area(803.5 + 268));
+		v.laidOut(area(803.25 + 268));
 		assert v.spare() == 0;
 	} finally { await closeAll(t); }
 }

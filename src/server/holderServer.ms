@@ -22,7 +22,6 @@ import {
 	KIND_SPAWN,
 	PreviousMode,
 	SpawnPayload,
-	checkHelloVersion,
 	create,
 	encodeBye,
 	encodeExited,
@@ -310,11 +309,6 @@ function hello(this h: Holder, link: Link, frame: HolderFrame): void {
 	const parsed = parseHelloPayload(frame.payload);
 	if (!parsed.ok) {
 		h.refuse(link, `hello: ${parsed.error}`);
-		return;
-	}
-	const checked = checkHelloVersion(parsed.value);
-	if (!checked.ok) {
-		h.refuse(link, `hello: ${checked.error}`);
 		return;
 	}
 	if (h.core !== null) { h.coreGone(PreviousMode.Crash); }

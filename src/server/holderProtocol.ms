@@ -89,7 +89,6 @@ export struct HolderFrame {
 
 export enum HolderDecodeError {
 	OversizedFrame,
-	UnknownKind,
 	TruncatedHeader,
 	TruncatedPayload,
 }
@@ -248,25 +247,6 @@ export function parseForegroundIsPayload(payload: uint8[]): Result<ForegroundIsP
 	return JSON.parse<ForegroundIsPayload>(text);
 }
 
-export function checkHelloVersion(h: HelloPayload): Result<void, string> {
-	if (h.version != HOLDER_VERSION) {
-		return Result.err(`unsupported version ${h.version}: expected ${HOLDER_VERSION}`);
-	}
-	return Result.ok(null);
-}
-
-export function checkWelcomeVersion(w: WelcomePayload): Result<void, string> {
-	if (w.version != HOLDER_VERSION) {
-		return Result.err(`unsupported version ${w.version}: expected ${HOLDER_VERSION}`);
-	}
-	return Result.ok(null);
-}
-
-function knownKind(kind: uint8): boolean {
-	const k = kind as int32;
-	return (k >= 1 && k <= 9) || (k >= 101 && k <= 108);
-}
-
 function u32LE(bytes: uint8[], at: int32): uint32 {
 	return (bytes[at] as uint32) |
 		((bytes[at + 1] as uint32) << 8) |
@@ -281,7 +261,6 @@ function decodeFrame(
 ): Result<int32, HolderDecodeError> {
 	if (bytes.length - at < HOLDER_HEADER_BYTES) { return Result.ok(at); }
 	const kind = bytes[at];
-	if (!knownKind(kind)) { return Result.err(HolderDecodeError.UnknownKind); }
 	const pane = u32LE(bytes, at + 1);
 	const length = u32LE(bytes, at + 5);
 	if ((length as int64) > (HOLDER_MAX_PAYLOAD as int64)) {

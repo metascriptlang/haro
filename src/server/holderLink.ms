@@ -16,7 +16,6 @@ import {
 	ResizePayload,
 	SpawnPayload,
 	WelcomePayload,
-	checkWelcomeVersion,
 	create,
 	encodeDrain,
 	encodeForeground,
@@ -173,11 +172,6 @@ function frame(this link: HolderLink, f: HolderFrame): void {
 		const w = parseWelcomePayload(f.payload);
 		if (!w.ok) {
 			link.answer(`the holder's welcome: ${w.error}`);
-			return;
-		}
-		const checked = checkWelcomeVersion(w.value);
-		if (!checked.ok) {
-			link.answer(`the holder's welcome: ${checked.error}`);
 			return;
 		}
 		link.welcome = w.value;

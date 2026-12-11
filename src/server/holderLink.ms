@@ -245,6 +245,7 @@ export function drain(this link: HolderLink): void {
 // The pane takes over a terminal the holder already ran: what it printed since the holder's cutoff,
 // and its exit if it ended meanwhile. Null when the holder runs no such terminal.
 export function adoptTerm(this link: HolderLink, pane: uint32, term: HeldTerm): Waiting | null {
+	if (link.closed) { return null; }
 	const waiting = link.waiting.get(pane) ?? null;
 	if (waiting === null) { return null; }
 	link.waiting.delete(pane);
@@ -267,9 +268,9 @@ function spawned(this link: HolderLink, pane: uint32, failure: string | null): v
 	s.resolve(failure);
 }
 
-// The holder closing its end means it is gone, and every program it ran with it. Any other end is this
-// server's own failure (a broken frame, a backlog, a failed write): a holder still there is linked again,
-// its programs untouched.
+// The holder closing its end, or refusing a write, means it is gone, and every program it ran with it. Only
+// this server's own failure (a broken frame it cut, a backlog) leaves a holder that may still be there: it is
+// linked again, its programs untouched.
 function closedBy(this link: HolderLink, why: CloseReason): void {
 	if (link.closed) { return; }
 	link.closed = true;
@@ -285,7 +286,8 @@ function closedBy(this link: HolderLink, why: CloseReason): void {
 	const leaving = link.leaving;
 	const relink = link.relink;
 	link.relink = null;
-	if (!leaving && link.welcome !== null && why != CloseReason.PeerClosed && relink !== null) {
+	const ours = why == CloseReason.Closed || why == CloseReason.Backlogged;
+	if (!leaving && link.welcome !== null && ours && relink !== null) {
 		relink(`the link to the holder closed: ${why.toString()}`);
 	} else if (!leaving) {
 		for (const term of terms) { term.exited({ code: 128 + SIGKILL_NUMBER, signal: SIGKILL_NUMBER }); }

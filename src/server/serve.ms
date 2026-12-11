@@ -1214,7 +1214,11 @@ export async function start(
 		},
 		room: (pane: PaneId): boolean => s.room(pane),
 		changed: (): void => { s.broadcastLayouts(); },
-		replaced: (pane: PaneId): void => { s.screenReplaced(pane); },
+		replaced: (pane: PaneId): void => {
+			s.screenReplaced(pane);
+			const rect = s.rectOf(pane);
+			if (rect !== null) { s.hostOf().resize(pane, rect.cols, rect.rows); }
+		},
 	}, holder, setup.kept == "" ? "" : `${setup.kept}.screens`);
 	s.hostOf().adopt(adopted);
 	if (holder === null && !s.openWake()) {

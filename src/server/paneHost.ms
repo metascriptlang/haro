@@ -80,7 +80,9 @@ export interface PaneHost {
 	cancelled: PaneId[];
 	screens: string;
 	relinkedAt: Map<string, float64>;
+	relinks: Promise<void>[];
 	disconnected: Map<string, string>;
+	settled: boolean;
 	stopping: boolean;
 }
 
@@ -96,7 +98,7 @@ export function open(
 	return {
 		launch: launch, sink: sink, focused: null, panes: [],
 		startHolder: startHolder, link: null, links: [], linking: null, starting: [], cancelled: [], screens: screens,
-		relinkedAt: new Map(), disconnected: new Map(), stopping: false,
+		relinkedAt: new Map(), relinks: [], disconnected: new Map(), settled: false, stopping: false,
 	};
 }
 
@@ -122,7 +124,10 @@ async function holder(this h: PaneHost, start: HolderStart): Promise<Result<Hold
 	const link = h.link;
 	if (link !== null && !link.closed) { return Result.ok(link); }
 	const pending = h.linking;
-	if (pending !== null) { return await pending; }
+	if (pending !== null) {
+		const _settled = await pending;
+		return await h.holder(start);
+	}
 	const linking = start();
 	h.linking = linking;
 	const got = await linking;
@@ -136,7 +141,7 @@ async function holder(this h: PaneHost, start: HolderStart): Promise<Result<Hold
 
 function own(this h: PaneHost, link: HolderLink): void {
 	h.links.push(link);
-	link.relink = (why: string): void => { const _relinking = h.relink(link, why); };
+	link.relink = (why: string): void => { h.relinks.push(h.relink(link, why)); };
 }
 
 // Only this server's side of the link failed: a holder still there is taken over again, at most once in
@@ -163,14 +168,24 @@ async function relink(this h: PaneHost, lost: HolderLink, why: string): Promise<
 		h.own(link);
 		for (const pane of theirs) {
 			if (h.paneOf(pane.id) !== pane) { continue; }
+			const id = pane.id;
 			h.panes = h.panes.filter((p: HostedPane): boolean => p !== pane);
+			h.starting.push(id);
 			await closed(pane.shell);
-			const waiting = link.waiting.get(pane.id as uint32) ?? null;
+			const waiting = link.waiting.get(id as uint32) ?? null;
 			const refused = waiting === null ? TermError.PtyOpenFailed :
-				await h.adoptHeld(link, pane.id, { x: 0, y: 0, cols: waiting.cols, rows: waiting.rows });
-			if (refused !== null) { h.sink.exit(pane.id, 128 + SIGKILL_NUMBER); }
-			h.sink.replaced(pane.id);
+				await h.adoptHeld(link, id, { x: 0, y: 0, cols: waiting.cols, rows: waiting.rows });
+			h.starting = h.starting.filter((p: PaneId): boolean => p != id);
+			const cancelled = h.cancelled.includes(id);
+			h.cancelled = h.cancelled.filter((p: PaneId): boolean => p != id);
+			if (cancelled) {
+				await h.stop(id);
+				continue;
+			}
+			if (refused !== null) { h.sink.exit(id, 128 + SIGKILL_NUMBER); }
+			h.sink.replaced(id);
 		}
+		if (!h.settled) { return; }
 		for (const id of [...link.waiting.keys()]) {
 			link.waiting.delete(id);
 			link.signalHeld(id, SIGKILL_NUMBER);
@@ -187,6 +202,14 @@ async function relink(this h: PaneHost, lost: HolderLink, why: string): Promise<
 	}
 	lost.log(`haro server: ${why}; holder ${instance} was not linked again (${got.error}): its terminals wait for the next server`);
 	h.disconnected.set(instance, lost.path);
+}
+
+// A relink in flight ends before a stop or handover speaks to the holders, so the holder it takes back, or leaves
+// disconnected, hears the goodbye too.
+async function settleRelinks(this h: PaneHost): Promise<void> {
+	const relinks = h.relinks;
+	h.relinks = [];
+	for (const relinking of relinks) { await relinking; }
 }
 
 // Err "" when no holder answers at the path any more.
@@ -222,8 +245,10 @@ function claimable(this h: PaneHost, id: PaneId): HolderLink | null {
 	return null;
 }
 
-// Every terminal no pane claimed: nobody can reach it, so it must not live.
+// Every terminal no pane claimed: nobody can reach it, so it must not live. From here on a terminal a relinked
+// holder runs that no pane holds is ended at once, since every kept pane has claimed its own by now.
 export function dropUnclaimed(this h: PaneHost): int32 {
+	h.settled = true;
 	let dropped: int32 = 0;
 	for (const link of h.links) {
 		for (const id of [...link.waiting.keys()]) {
@@ -635,6 +660,7 @@ export async function snapshot(
 // Server stop: hang up every held program, then terminate and kill what is left, and let the holder exit.
 export async function endHeld(this h: PaneHost): Promise<void> {
 	h.stopping = true;
+	await h.settleRelinks();
 	const live = (): HostedPane[] => h.panes.filter((p: HostedPane): boolean => p.link !== null && !p.link.closed && !p.ended);
 	for (let step = 0; step < STOP_LADDER.length && live().length > 0; step += 2) {
 		for (const pane of live()) { pane.link?.signalHeld(pane.id as uint32, STOP_LADDER[step]); }
@@ -651,6 +677,7 @@ export async function endHeld(this h: PaneHost): Promise<void> {
 // server, which adopts the holders.
 export async function handover(this h: PaneHost): Promise<void> {
 	h.stopping = true;
+	await h.settleRelinks();
 	for (const pane of h.panes) {
 		if (pane.link === null || pane.ended) { continue; }
 		const shot = await pane.shell.snapshot(true);

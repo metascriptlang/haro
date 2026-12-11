@@ -229,7 +229,8 @@ function step(this c: CursorModel, now: number): void {
 	const shape = c.look.shapeOf(c.focused);
 	const w = c.cursorWidth();
 	const h = c.metrics.rowHeight();
-	const moving = c.focused ? c.trail.animate(dt, shape, w, h) : c.trail.rest(shape, w, h);
+	const animated = c.focused && shape == CursorShape.Block;
+	const moving = animated ? c.trail.animate(dt, shape, w, h) : c.trail.rest(shape, w, h);
 	if (!c.trail.resting()) {
 		c.holdBlink();
 	} else if (c.blinkTimer === null) {
@@ -675,6 +676,25 @@ test "a blinking cursor stays drawn while it moves and blinks again from on once
 	assert c.blinkOn;
 	assert c.blinkTimer !== null;
 	c.stopBlink();
+}
+
+test "a bar or underline cursor lands on its new cell in the step it moves, with no trail and no dust" {
+	for (const shape of [CursorShape.Bar, CursorShape.Underline]) {
+		const c = cursorFor({ visible: true, shape: shape, blinking: false });
+		c.trail.moveTo(34, 44);
+		c.step(0);
+		c.trail.moveTo(234, 84);
+		c.step(16);
+		assert c.trail.resting() && c.trail.particles.length == 0, `${shape}`;
+		assert c.frame === null, `${shape}`;
+		const at = c.trail.shownCorners();
+		assert at[0].x >= 234 && at[2].x <= 244 && at[0].y >= 84 && at[2].y <= 104, `${shape}`;
+		c.look = { visible: true, shape: CursorShape.Block, blinking: false };
+		c.trail.moveTo(34, 44);
+		c.step(32);
+		assert !c.trail.resting(), `${shape}: a block still glides`;
+		c.closeCursor();
+	}
 }
 
 test "a closed cursor's blink timer is cleared and no later blink or frame is armed" {

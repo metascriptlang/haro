@@ -14,6 +14,7 @@ import {
 	sendAsync,
 	setNonBlocking,
 } from "std/net";
+import { netSetNoSigpipe } from "std/net/sys";
 import { chmod, exists, isLinkLike, mkdir, remove } from "std/fs";
 import { dirname, join } from "std/fs/path";
 import { tmpDir } from "std/os";
@@ -216,9 +217,12 @@ export class Connection {
 	writes: int32 = 0;
 	sentBytes: int64 = 0;
 
+	// On macOS the I/O engine sends without MSG_NOSIGNAL: a write to a peer that left raises SIGPIPE and
+	// ends the process unless the socket says otherwise, as std's own HTTP server marks each client.
 	constructor(fd: int32, readBytes: int32 = READ_CHUNK) {
 		this.fd = fd;
 		this.readBytes = readBytes;
+		netSetNoSigpipe(fd);
 	}
 
 	isOpen(): boolean { return this.open; }

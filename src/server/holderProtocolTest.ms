@@ -19,7 +19,6 @@ import {
 	parseHelloPayload, parseSpawnPayload, parseResizePayload, parseSignalPayload,
 	parseGoodbyePayload, parseWelcomePayload, parseSpawnedPayload,
 	parseSpawnFailedPayload, parseExitedPayload, parseForegroundIsPayload,
-	checkHelloVersion, checkWelcomeVersion,
 	create, push, endOfStream,
 } from "./holderProtocol";
 
@@ -63,7 +62,7 @@ function rawFrame(kind: uint8, pane: uint32, length: uint32): uint8[] {
 	];
 }
 
-test "Hello roundtrip: version survives encode/decode/parse and passes version check" {
+test "Hello roundtrip: version survives encode/decode/parse" {
 	const p: HelloPayload = { version: HOLDER_VERSION };
 	const encoded = encodeHello(p);
 	assert encoded.length > HOLDER_HEADER_BYTES;
@@ -72,11 +71,7 @@ test "Hello roundtrip: version survives encode/decode/parse and passes version c
 	assert f.pane == (0 as uint32);
 	const got = parseHelloPayload(f.payload);
 	assert got.ok, got.ok ? "" : got.error;
-	if (got.ok) {
-		assert got.value.version == HOLDER_VERSION;
-		const checked = checkHelloVersion(got.value);
-		assert checked.ok, checked.ok ? "" : checked.error;
-	}
+	if (got.ok) { assert got.value.version == HOLDER_VERSION; }
 }
 
 test "SpawnPayload roundtrip: all NativePty.open fields including nullable and env array" {
@@ -213,8 +208,6 @@ test "WelcomePayload roundtrip with panes: running and exited" {
 			assert p3.exit.code === null;
 			assert p3.exit.signal === 15;
 		}
-		const checked = checkWelcomeVersion(v);
-		assert checked.ok, checked.ok ? "" : checked.error;
 	}
 }
 
@@ -429,12 +422,18 @@ test "oversized frame is rejected before payload allocation" {
 	assert !again.ok && again.error == HolderDecodeError.OversizedFrame;
 }
 
-test "unknown kind byte is rejected immediately" {
+test "a frame of a kind this build does not know decodes, so a newer peer's frame reaches the dispatcher that skips it" {
 	for (const kind of [0 as uint8, 10 as uint8, 100 as uint8, 109 as uint8, 255 as uint8]) {
-		const header = rawFrame(kind, 0 as uint32, 0 as uint32);
+		const bytes = rawFrame(kind, 3 as uint32, 2 as uint32);
+		bytes.append([7, 8] as uint8[]);
+		bytes.append(encodeHello({ version: HOLDER_VERSION }));
 		const d = HolderDecoder.create();
-		const got = d.push(header);
-		assert !got.ok && got.error == HolderDecodeError.UnknownKind, `kind ${kind}`;
+		const got = d.push(bytes);
+		assert got.ok && got.value.length == 2, `kind ${kind}`;
+		if (got.ok) {
+			assert got.value[0].kind == kind && got.value[0].pane == 3 && got.value[0].payload.length == 2;
+			assert got.value[1].kind == KIND_HELLO;
+		}
 	}
 }
 
@@ -480,34 +479,62 @@ test "malformed JSON in control payload is rejected by parse" {
 	assert !got2.ok;
 }
 
-test "checkHelloVersion rejects old and newer versions, accepts current" {
-	const old: HelloPayload = { version: 0 as uint32 };
-	assert !checkHelloVersion(old).ok;
-
-	const newer: HelloPayload = { version: (HOLDER_VERSION + 1) as uint32 };
-	assert !checkHelloVersion(newer).ok;
-
-	const current: HelloPayload = { version: HOLDER_VERSION };
-	const ok = checkHelloVersion(current);
-	assert ok.ok, ok.ok ? "" : ok.error;
+test "a peer of another version and with fields this build does not know is understood" {
+	const hello = parseHelloPayload([...`{"version":${HOLDER_VERSION + 1},"resume":true}`.asBytes()]);
+	assert hello.ok, hello.ok ? "" : hello.error;
+	const text = `{"version":0,"instance":"i","pid":7,"build":"b","draining":false,"previous":"Handover","seat":"x",` +
+		`"panes":[{"id":1,"pid":2,"cols":80,"rows":24,"exit":null,"title":"t"}]}`;
+	const welcome = parseWelcomePayload([...text.asBytes()]);
+	assert welcome.ok, welcome.ok ? "" : welcome.error;
+	if (welcome.ok) { assert welcome.value.version == 0 && welcome.value.panes[0].cols == 80; }
 }
 
-test "checkWelcomeVersion rejects mismatched version" {
-	const bad: WelcomePayload = {
-		version: 0 as uint32, instance: "i", pid: 1 as uint32, build: "b",
-		draining: false, previous: PreviousMode.None, panes: [],
-	};
-	assert !checkWelcomeVersion(bad).ok;
+test "every control payload as version 1 writes it still parses, so a field added later must be nullable" {
+	const v1: string[] = [
+		`{"version":1}`,
+		`{"commandLine":"sh","cols":80,"rows":24,"cwd":null,"cellWidth":8,"cellHeight":16,"shellScripts":null,"env":[]}`,
+		`{"cols":80,"rows":24,"cellWidth":8,"cellHeight":16}`,
+		`{"signal":15}`,
+		`{"mode":"Handover"}`,
+		`{"version":1,"instance":"i","pid":7,"build":"b","draining":false,"previous":"Crash",` +
+			`"panes":[{"id":1,"pid":2,"cols":80,"rows":24,"exit":{"code":0,"signal":null}}]}`,
+		`{"pid":9}`,
+		`{"error":"no"}`,
+		`{"exit":{"code":null,"signal":9}}`,
+		`{"pgid":4,"busy":true,"foreground":"claude","unseen":false}`,
+	];
+	const errors: string[] = [];
+	const hello = parseHelloPayload([...v1[0].asBytes()]);
+	if (!hello.ok) { errors.push(`hello: ${hello.error}`); }
+	const spawn = parseSpawnPayload([...v1[1].asBytes()]);
+	if (!spawn.ok) { errors.push(`spawn: ${spawn.error}`); }
+	const resize = parseResizePayload([...v1[2].asBytes()]);
+	if (!resize.ok) { errors.push(`resize: ${resize.error}`); }
+	const signal = parseSignalPayload([...v1[3].asBytes()]);
+	if (!signal.ok) { errors.push(`signal: ${signal.error}`); }
+	const goodbye = parseGoodbyePayload([...v1[4].asBytes()]);
+	if (!goodbye.ok) { errors.push(`goodbye: ${goodbye.error}`); }
+	const welcome = parseWelcomePayload([...v1[5].asBytes()]);
+	if (!welcome.ok) { errors.push(`welcome: ${welcome.error}`); }
+	const spawned = parseSpawnedPayload([...v1[6].asBytes()]);
+	if (!spawned.ok) { errors.push(`spawned: ${spawned.error}`); }
+	const failed = parseSpawnFailedPayload([...v1[7].asBytes()]);
+	if (!failed.ok) { errors.push(`spawn failed: ${failed.error}`); }
+	const exited = parseExitedPayload([...v1[8].asBytes()]);
+	if (!exited.ok) { errors.push(`exited: ${exited.error}`); }
+	const foreground = parseForegroundIsPayload([...v1[9].asBytes()]);
+	if (!foreground.ok) { errors.push(`foreground is: ${foreground.error}`); }
+	assert errors.length == 0, errors.join("; ");
 }
 
 test "failed decoder returns its error on subsequent pushes" {
-	const header = rawFrame(50 as uint8, 0 as uint32, 0 as uint32);
+	const header = rawFrame(KIND_OUTPUT, 0 as uint32, (HOLDER_MAX_PAYLOAD + 1) as uint32);
 	const d = HolderDecoder.create();
 	const first = d.push(header);
-	assert !first.ok && first.error == HolderDecodeError.UnknownKind;
+	assert !first.ok && first.error == HolderDecodeError.OversizedFrame;
 	const second = d.push(encodeHello({ version: HOLDER_VERSION }));
-	assert !second.ok && second.error == HolderDecodeError.UnknownKind;
-	assert endOfStream(d) == HolderDecodeError.UnknownKind;
+	assert !second.ok && second.error == HolderDecodeError.OversizedFrame;
+	assert endOfStream(d) == HolderDecodeError.OversizedFrame;
 }
 
 test "coalesced frames from independent pushes produce same result as single push" {

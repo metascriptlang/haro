@@ -25,6 +25,7 @@ when (!windows) {
 		encodeInput,
 		encodeRelease,
 		encodeSpawn,
+		holderFrame,
 		parseExitedPayload,
 		parseSpawnedPayload,
 		parseWelcomePayload,
@@ -184,6 +185,22 @@ when (!windows) {
 		assert (pid as int32) > 0;
 		assert await until((): boolean => printed(c, FIRST).includes("live-output")), printed(c, FIRST);
 		assert indexOf(c, KIND_SPAWNED, FIRST) < indexOf(c, KIND_OUTPUT, FIRST);
+		h.stop();
+		cleanUp(socket);
+	}
+
+	test "a core of another version, sending a frame this holder does not know, is welcomed and served" {
+		const socket = socketIn();
+		const h = holding(socket);
+		const c = await dial(socket);
+		say(c, encodeHello({ version: (HOLDER_VERSION + 1) as uint32 }));
+		const w = await welcomed(c);
+		assert w.version == HOLDER_VERSION;
+		say(c, holderFrame(200 as uint8, FIRST, [1, 2, 3] as uint8[]));
+		const pid = await spawned(c, FIRST, "printf other-version; sleep 5");
+		assert (pid as int32) > 0;
+		assert await until((): boolean => printed(c, FIRST).includes("other-version")), printed(c, FIRST);
+		assert !c.closed && c.broken == "";
 		h.stop();
 		cleanUp(socket);
 	}

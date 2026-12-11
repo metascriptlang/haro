@@ -6,8 +6,10 @@ when (!windows) {
 	import { TermError } from "../controller/term";
 	import { CommandKind, Workspace, WorkspaceCommand, apply, create } from "../workspace/workspace";
 	import {
-		PaneHost, PaneSink, adopt, apply as applyEvent, busy, closeAll, dropUnclaimed, endHeld, handover, open, paneOf, snapshot, write,
+		HostLaunch, PaneHost, PaneSink, adopt, apply as applyEvent, busy, closeAll, contexts, dropUnclaimed, endHeld, handover, open, paneOf, reopen,
+		snapshot, write,
 	} from "./paneHost";
+	import { ProgramState } from "../vt/programStatus";
 	import { MAX_SCREEN_BYTES, ScreenFormat } from "./protocol";
 	import { screenText } from "./screenRig";
 	import { GoodbyeMode } from "./holderProtocol";
@@ -322,6 +324,36 @@ when (!windows) {
 			r.seen.printed.set(1, "");
 			assert n.write(1 as PaneId, [..."echo got-$MARK\r".asBytes()]);
 			assert await until((): boolean => (r.seen.printed.get(1) ?? "").includes("got-kept-12")), r.seen.printed.get(1) ?? "";
+		} finally {
+			if (next !== null) { await next.endHeld(); await next.closeAll(); }
+			r.holder.stop();
+			cleanUp(r.socket);
+		}
+	}
+
+	test "a planned restart keeps a pane's agent status: the next server puts back its kept reports before the tail" {
+		const r = await rig();
+		const screens = `${r.socket.slice(0, r.socket.lastIndexOf("/"))}/screens`;
+		const launch: HostLaunch = { command: "exec sh -m", shellScripts: null, startIn: tmpDir(), originCwd: false };
+		let next: PaneHost | null = null;
+		try {
+			const first = PaneHost.open(launch, sinkOf(r.seen), async (): Promise<Result<HolderLink, string>> => Result.ok(r.link), screens);
+			const events = r.ws.apply({ kind: CommandKind.NewTab }, COLS, ROWS);
+			if (events.ok) { for (const e of events.value) { const _o = await first.applyEvent(e); } }
+			assert first.write(1 as PaneId, [..."printf '\\033]7501;state=blocked:kind=question:app=build:title=QnVpbGQ=\\007'\r".asBytes()]);
+			assert await until((): boolean => (first.contexts()[0]?.programs.length ?? 0) == 1), r.seen.fatal;
+			const kept = first.contexts()[0];
+			await first.handover();
+			await first.closeAll();
+			const n = PaneHost.open(launch, sinkOf(r.seen),
+				async (): Promise<Result<HolderLink, string>> => Result.err("no new holder in this test"), screens);
+			next = n;
+			n.adopt([await linked(r.socket)]);
+			const refused = await n.reopen(1 as PaneId, { x: 0, y: 0, cols: COLS, rows: ROWS }, "", kept);
+			assert refused === null, r.seen.fatal;
+			const back = n.contexts()[0];
+			assert back.programs.length == 1, `the agent status did not come back: ${back.programs.length} report(s)`;
+			assert back.programs[0].state == ProgramState.Blocked && back.programs[0].app == "build";
 		} finally {
 			if (next !== null) { await next.endHeld(); await next.closeAll(); }
 			r.holder.stop();

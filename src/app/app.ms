@@ -235,7 +235,7 @@ export function App(v: WorkspaceView, views: UserViews | null = null): NeonNode 
 			onPointerUp={(e: NeonEvent): void => { v.giveKeyboardToPane(); }}>
 			<ForUnkeyed each={roots()} fallback={defaults()}>
 				{(root: Accessor<HaroLayout>): NeonNode =>
-					<LayoutView node={root()} block={block} />}
+					<LayoutView node={root()} block={block} theme={h.theme} />}
 			</ForUnkeyed>
 			{toastsOf(views)}
 			<PopupStack entries={popups()} active={!v.builtInOwnsKeyboard()}

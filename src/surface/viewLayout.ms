@@ -1,3 +1,6 @@
+import { parseColor } from "../../../neon/src/components/svg/color";
+import { ViewTheme } from "./sidebar";
+
 export interface LayoutBorder {
 	width: float64;
 	color: string;
@@ -27,6 +30,21 @@ export const SHIPPED_VIEWS: string[] = [
 	"topBar", "sidebar", "statusBar",
 ];
 
+export const THEME_COLOURS: string[] = ["foreground", "background", "accent", "dim"];
+
+export function layoutColour(value: string | null, theme: ViewTheme): string | null {
+	// Parked: the null check before the match is the compiler card
+	// 2026-11-01-match-on-a-nullable-string-scrutinee-throws-internal-equality; match on value directly once it lands.
+	if (value === null) { return null; }
+	return match (value) {
+		"foreground" => theme.foreground,
+		"background" => theme.background,
+		"accent" => theme.accent,
+		"dim" => theme.dim,
+		_ => value,
+	};
+}
+
 export function checkLayout(root: HaroLayout, names: string[]): Result<void, string> {
 	const ids = new Set<string>();
 	function visit(node: HaroLayout, path: string): Result<void, string> {
@@ -44,6 +62,11 @@ export function checkLayout(root: HaroLayout, names: string[]): Result<void, str
 		for (const n of [node.px, node.gap, node.padding, node.radius, node.border?.width, node.minSize, node.maxSize]) {
 			if (n !== null && (!Number.isFinite(n) || n < 0)) {
 				return Result.err(`${at}: dimensions must be finite and non-negative`);
+			}
+		}
+		for (const colour of [node.background, node.border?.color]) {
+			if (colour !== null && !THEME_COLOURS.includes(colour) && !parseColor(colour).ok) {
+				return Result.err(`${at}: '${colour}' is neither a theme colour (${THEME_COLOURS.join(", ")}) nor a CSS colour`);
 			}
 		}
 		const weight = node.weight;
@@ -209,4 +232,19 @@ test "a node the layout lacks is named in the error" {
 	assert !missing.ok && missing.error.includes("'nowhere'"), missing.ok ? "hidden" : missing.error;
 	const none = hideLayoutNode(null, [], "panel", null);
 	assert !none.ok && none.error.includes("views.ms"), none.ok ? "hidden" : none.error;
+}
+
+test "a layout colour is a theme colour name or a CSS colour, and anything else is refused by name" {
+	const theme: ViewTheme = { foreground: "#eeeeee", background: "#111111", accent: "#7aa2f7", dim: "#555555" };
+	assert layoutColour("accent", theme) == "#7aa2f7";
+	assert layoutColour("dim", theme) == "#555555";
+	assert layoutColour("#123456", theme) == "#123456";
+	assert layoutColour(null, theme) === null;
+	for (const ok of ["accent", "foreground", "#123456", "transparent", "rgba(0, 0, 0, 0.5)"]) {
+		const r = checkLayout({ kind: "column", background: ok, children: [{ kind: "block", view: "sessions" }] }, []);
+		assert r.ok, r.ok ? "" : r.error;
+	}
+	const typo = checkLayout({ kind: "column", id: "side", border: { width: 1, color: "acent" },
+		children: [{ kind: "block", view: "sessions" }] }, []);
+	assert !typo.ok && typo.error.includes("side: 'acent' is neither a theme colour"), typo.ok ? "accepted" : typo.error;
 }

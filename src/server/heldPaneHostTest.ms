@@ -403,6 +403,72 @@ when (!windows) {
 		}
 	}
 
+	test "a pane opened while a lost holder is linked again starts in a new holder once the old one proves gone" {
+		const r = await rig();
+		const spares: Holder[] = [];
+		const spareSockets: string[] = [];
+		let first = true;
+		const host = PaneHost.open(
+			{ command: "exec sh -m", shellScripts: null, startIn: tmpDir(), originCwd: false },
+			sinkOf(r.seen), async (): Promise<Result<HolderLink, string>> => {
+				if (first) {
+					first = false;
+					return Result.ok(r.link);
+				}
+				const socket = socketIn();
+				spareSockets.push(socket);
+				const held = Holder.start({
+					socket: socket, build: "test-build", graceMs: NO_SUPERVISION_MS,
+					launchCore: (): void => {}, log: (line: string): void => {},
+				});
+				if (!held.ok) { return Result.err(held.error); }
+				spares.push(held.value);
+				const conn = await connectToUnix(socket, 2000);
+				if (!conn.ok) { return Result.err(`no connection to ${socket}`); }
+				return await HolderLink.openLink(conn.value, (line: string): void => {}, socket);
+			});
+		try {
+			const opened = r.ws.apply({ kind: CommandKind.NewTab }, COLS, ROWS);
+			if (opened.ok) { for (const e of opened.value) { const _o = await host.applyEvent(e); } }
+			assert pidOf(r, 1) > 0, r.seen.fatal;
+			r.holder.stop();
+			r.link.conn.close();
+			const next = r.ws.apply({ kind: CommandKind.NewTab }, COLS, ROWS);
+			if (next.ok) {
+				for (const e of next.value) {
+					const refused = await host.applyEvent(e);
+					if (refused !== null) { r.seen.fatal += `${e.kind.toString()}: ${refused.toString()}\n`; }
+				}
+			}
+			assert !r.seen.fatal.includes("no holder"), r.seen.fatal;
+			assert spares.length == 1 && spares[0].panes.length == 1, `${spares.length} new holder(s): ${r.seen.fatal}`;
+		} finally {
+			await host.endHeld();
+			await host.closeAll();
+			r.holder.stop();
+			for (const spare of spares) { spare.stop(); }
+			cleanUp(r.socket);
+			for (const socket of spareSockets) { cleanUp(socket); }
+		}
+	}
+
+	test "a stop that begins while a lost link is being taken back still ends that holder's programs" {
+		const r = await rig();
+		try {
+			await ran(r, { kind: CommandKind.NewTab });
+			const pid = pidOf(r, 1);
+			assert pid > 0, r.seen.fatal;
+			r.link.conn.close();
+			await r.host.endHeld();
+			assert await until((): boolean => kill(pid, 0) != 0), "the program outlived a stop that met a relink";
+			assert (await r.holder.finished) == 0;
+		} finally {
+			await r.host.closeAll();
+			r.holder.stop();
+			cleanUp(r.socket);
+		}
+	}
+
 	test "a holder that exits takes its programs with it: the pane ends as killed" {
 		const r = await rig();
 		try {

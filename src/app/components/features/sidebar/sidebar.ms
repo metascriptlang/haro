@@ -201,7 +201,7 @@ test "an offline machine dims its Sessions and names its state" {
 	assert agentRows([down], readAges(null)).length == 0;
 }
 
-test "repository headings do not pull later Agents out of pane order" {
+test "each repository is one heading, in the order of its first Agent, over its Agents in pane order" {
 	let local = host(0, "local", [tab(1, true, [pane(1, "zsh", true)])]);
 	local.agents = [agent(1, ProgramState.Working, "haro"),
 		agent(2, ProgramState.Blocked, "neon"), agent(3, ProgramState.Done, "haro"),
@@ -211,14 +211,14 @@ test "repository headings do not pull later Agents out of pane order" {
 	const rows = agentRows([local, remote], readAges(null));
 	const text = rows.map((r: SidebarRow): string => `${r.text}|${r.detail}`);
 	assert text.join(",") ==
-		"haro|,task 1|,neon|,task 2|,haro|,task 3|,other|,task 4|,neon|,task 5|build",
+		"haro|,task 1|,task 3|,neon|,task 2|,task 5|build,other|,task 4|",
 		text.join(",");
 	const keys = rows.map((r: SidebarRow): string => r.key);
 	for (let i = 0; i < keys.length; i++) { assert keys.indexOf(keys[i]) == i; }
 	const titles = rows.filter((r: SidebarRow): boolean => r.kind == RowKind.Agent).map((r: SidebarRow): string => r.text);
-	assert titles.join(",") == "task 1,task 2,task 3,task 4,task 5", titles.join(",");
+	assert titles.join(",") == "task 1,task 3,task 2,task 5,task 4", titles.join(",");
 	assert rows[0].kind == RowKind.Group && rows[1].kind == RowKind.Agent;
-	assert rows[3].state == ProgramState.Blocked;
+	assert rows[4].state == ProgramState.Blocked;
 	assert agentRows([host(0, "local", [])], readAges(null)).length == 0;
 }
 

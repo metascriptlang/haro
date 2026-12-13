@@ -249,22 +249,24 @@ test "the shipped sidebar imports only the surface and Neon" {
 	}
 }
 
-test "mounted Agent rows move with the panes and keep their click targets" {
+test "mounted Agent rows move with the panes, gather under their one repository, and keep their click targets" {
 	const r = rig();
 	try {
 		const h = withAgent(host(7, "first"));
 		const a = h.agents[0];
 		const b: SidebarAgent = { ...a, pane: 2, repo: "neon" };
 		const c: SidebarAgent = { ...a, pane: 3 };
-		for (const order of [[a, b, c], [c, a, b]]) {
-			r.setHosts([{ ...h, agents: order }]);
+		const shown: SidebarAgent[][] = [[a, c, b], [c, a, b]];
+		const orders: SidebarAgent[][] = [[a, b, c], [c, b, a]];
+		for (let o = 0; o < orders.length; o++) {
+			r.setHosts([{ ...h, agents: orders[o] }]);
 			flush();
 			const buttons = rows(r.root);
 			assert buttons.length == 5;
-			for (let i = 0; i < order.length; i++) {
+			for (let i = 0; i < shown[o].length; i++) {
 				press(buttons[2 + i], 1);
 				const command = r.commands[r.commands.length - 1];
-				assert command.kind == AppCommandKind.FocusPane && command.pane.pane == (order[i].pane as PaneId);
+				assert command.kind == AppCommandKind.FocusPane && command.pane.pane == (shown[o][i].pane as PaneId);
 			}
 		}
 	} finally { r.dispose(); }

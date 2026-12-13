@@ -134,21 +134,23 @@ export function duration(ms: float64): string {
 }
 
 export function agentRows(hosts: SidebarHost[], ages: AgentAges): SidebarRow[] {
-	const rows: SidebarRow[] = [];
-	let previous = "";
+	const repos: string[] = [];
+	const groups: SidebarRow[][] = [];
 	for (const h of hosts) {
 		for (const agent of h.agents) {
 			const repo = agent.repo == "" ? OTHER_REPO : agent.repo;
 			const key = `${h.id}:pane:${agent.pane}:agent:${agent.id}`;
-			if (repo != previous) {
-				rows.push({
-					key: `repo:${key}`, kind: RowKind.Group, host: 0, id: 0,
+			let at = repos.indexOf(repo);
+			if (at < 0) {
+				at = repos.length;
+				repos.push(repo);
+				groups.push([{
+					key: `repo:${repo}`, kind: RowKind.Group, host: 0, id: 0,
 					text: repo, detail: "", role: RowRole.Dim,
 					state: ProgramState.Idle, live: true, app: "", since: 0,
-				});
-				previous = repo;
+				}]);
 			}
-			rows.push({
+			groups[at].push({
 				key: key, kind: RowKind.Agent, host: h.id, id: agent.pane,
 				text: agent.title, detail: h.id == 0 ? "" : h.label,
 				role: !h.live ? RowRole.Dim :
@@ -157,6 +159,10 @@ export function agentRows(hosts: SidebarHost[], ages: AgentAges): SidebarRow[] {
 				since: sinceOf(ages, agentKey(h, agent)),
 			});
 		}
+	}
+	const rows: SidebarRow[] = [];
+	for (const group of groups) {
+		for (const row of group) { rows.push(row); }
 	}
 	return rows;
 }

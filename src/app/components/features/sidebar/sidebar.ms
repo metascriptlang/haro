@@ -4,16 +4,17 @@ import { NeonNode } from "../../../../../../neon/src/render/node";
 import { NeonEvent } from "../../../../../../neon/src/render/event";
 import { View, ScrollView } from "../../../../../../neon/src/components/primitives";
 import {
-	AgentIcon, AgentStatus, AppCommandKind, CHROME_BORDER, CHROME_SELECTED, HaroSurface, HostId, PaneId,
+	AgentIcon, AgentStatus, AppCommandKind, CHROME_BORDER, CHROME_DIVIDER, CHROME_SELECTED, HaroSurface, HostId, PaneId,
 	ProgramNeed, ProgramState, SidebarAgent, SidebarHost, SidebarPane, SidebarTab, SessionId,
 	draggedSidebarCols, sidebarPixels, sidebarRailed,
 } from "../../../../surface/surface";
 import {
-	AgentsSection, FORGET_MS, INSET, MINUTE_MS, RowKind, RowRole, RowOf, SidebarRow, agentRows, agentRowsOf, agesText,
+	AgentsSection, FORGET_MS, MINUTE_MS, RowKind, RowRole, RowOf, SidebarRow, agentRows, agentRowsOf, agesText,
 	duration, readAges, trackAges,
 } from "./agentsSection";
 export { RowKind, RowRole, SidebarRow, duration } from "./agentsSection";
 import { ROW_HEIGHT, SessionAvatar, SessionsSection, avatarInitial, sidebarRows } from "./sessionsSection";
+import { StyleSheet } from "../../../../../../neon/src/api/styleSheet";
 export { AVATAR_FONT_SIZE, AVATAR_SIZE, aheadText, avatarColor, avatarInitial, behindText, sessionOf, sidebarRows } from "./sessionsSection";
 
 export const SIDEBAR_PADDING: float64 = 6;
@@ -130,8 +131,9 @@ export function Sidebar(props: {
 	}}>
 		<Show when={!sidebarRailed(h.sidebarCols(), m.cellWidth())} fallback={rail()}>
 			{section("sessions", sessionsSection)}
-			<View style={{ height: 1, marginTop: 6, marginBottom: 7, marginLeft: INSET, marginRight: INSET,
-				flexShrink: 0, backgroundColor: CHROME_BORDER }} />
+			<View style={{ height: StyleSheet.hairlineWidth, marginTop: 6, marginBottom: 8 - StyleSheet.hairlineWidth,
+				marginLeft: h.sidebarLeft() ? -SIDEBAR_PADDING : 0, marginRight: h.sidebarLeft() ? 0 : -SIDEBAR_PADDING,
+				flexShrink: 0, backgroundColor: CHROME_DIVIDER }} />
 			{section("agents", (): NeonNode => <AgentsSection haro={h} />)}
 		</Show>
 	</View>;

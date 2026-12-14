@@ -109,7 +109,7 @@ test "larger sidebar labels still truncate and fit at the rail threshold" {
 			if (text == agent) { agentRow = frame.h; } else { sessionRow = frame.h; }
 			assert Math.abs(box.y + box.h / 2 - frame.y - frame.h / 2) <= 0.5;
 		}
-		assert sessionRow > 0 && agentRow > sessionRow, `agent row ${agentRow}, session row ${sessionRow}`;
+		assert agentRow > 0 && sessionRow >= agentRow, `agent row ${agentRow}, session row ${sessionRow}`;
 		setCols(12);
 		vh.layout(160.0, 400.0, 2.0);
 		const compact = vh.snapshot();

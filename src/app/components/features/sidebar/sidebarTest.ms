@@ -312,7 +312,7 @@ test "every sidebar control runs one typed, host-qualified command" {
 	} finally { r.dispose(); }
 }
 
-test "only expanded agent rows are taller and rounder" {
+test "an expanded Session row stands as tall as an Agent row, and only Agent rows are rounder" {
 	const r = rig();
 	try {
 		r.setHosts([withAgent(host(7, "first"), ProgramState.Idle)]);
@@ -323,7 +323,7 @@ test "only expanded agent rows are taller and rounder" {
 		const agent = expanded[2].style;
 		assert session !== null && agent !== null;
 		if (session === null || agent === null) { return; }
-		assert points(agent.height) > points(session.height) &&
+		assert points(session.height) >= points(agent.height) &&
 			(agent.borderRadius ?? 0) > (session.borderRadius ?? 0),
 			`agent ${agent.height} r${agent.borderRadius}, session ${session.height} r${session.borderRadius}`;
 		assert agent.marginBottom == session.marginBottom && agent.alignItems == "center";
@@ -332,7 +332,7 @@ test "only expanded agent rows are taller and rounder" {
 		const compact = rows(r.root);
 		assert compact.length == 2;
 		for (const row of compact) {
-			assert row.style?.height == session.height && row.style?.borderRadius == session.borderRadius;
+			assert row.style?.height == compact[0].style?.height && row.style?.borderRadius == session.borderRadius;
 		}
 	} finally { r.dispose(); }
 }

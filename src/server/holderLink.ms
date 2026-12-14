@@ -284,6 +284,9 @@ function closedBy(this link: HolderLink, why: CloseReason): void {
 	if (!leaving && link.welcome !== null && ours && relink !== null) {
 		relink(`the link to the holder closed: ${why.toString()}`);
 	} else if (!leaving) {
+		if (terms.length > 0) {
+			link.log(`haro server: the holder at ${link.path} is gone (${why.toString()}), so its ${terms.length} pane(s) end`);
+		}
 		for (const term of terms) { term.exited({ code: 128 + SIGKILL_NUMBER, signal: SIGKILL_NUMBER }); }
 	}
 	const ended = link.ended;

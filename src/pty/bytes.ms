@@ -8,7 +8,7 @@ export function copyInto(to: Span<uint8>, at: int32, from: Readonly<Span<uint8>>
 	const _to = memmove(into as Ptr<uint8>, from as Readonly<Ptr<uint8>>, from.length as uint64);
 }
 
-export function append(this to: uint8[], from: Readonly<Span<uint8>>): void {
+export function append(this ref to: Vec<uint8>, from: Readonly<Span<uint8>>): void {
 	const at = to.length as int32;
 	to.length = at + from.length;
 	copyInto(to, at, from);

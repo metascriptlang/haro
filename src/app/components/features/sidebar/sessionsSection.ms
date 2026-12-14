@@ -9,7 +9,7 @@ import {
 	HaroSurface, HostId, ICON_MONITOR, ICON_PLUS, ICON_SERVER, ICON_SYNC, ProgramState, SidebarHost, SidebarSession, SessionId,
 	StatusDot, machineName,
 } from "../../../../surface/surface";
-import { CAPTION_SIZE, INSET, IconColumn, RowKind, RowOf, RowRole, SectionLabel, SidebarRow, TEXT_SIZE } from "./agentsSection";
+import { AGENT_ROW_HEIGHT, CAPTION_SIZE, INSET, IconColumn, RowKind, RowOf, RowRole, SectionLabel, SidebarRow, TEXT_SIZE } from "./agentsSection";
 
 const AVATAR_COLORS: string[] = [
 	"#3b82f6", "#f97316", "#22a06b", "#8b5cf6", "#ec4899", "#eab308",
@@ -137,7 +137,7 @@ export function SessionRowFrame(props: {
 	return <Pressable style={{ flexShrink: 0 }}
 		onHoverIn={(e: NeonEvent): void => { if (hover !== null) { hover(true); } }}
 		onHoverOut={(e: NeonEvent): void => { if (hover !== null) { hover(false); } }}><View style={{
-		flexDirection: "row", height: ROW_HEIGHT + 2, marginBottom: 1,
+		flexDirection: "row", height: AGENT_ROW_HEIGHT, marginBottom: 1,
 		alignItems: "center", flexShrink: 0,
 		paddingLeft: INSET, paddingRight: 8, borderRadius: 6,
 		backgroundColor: props.row().role == RowRole.Selected ? CHROME_SELECTED : props.haro.theme().background,

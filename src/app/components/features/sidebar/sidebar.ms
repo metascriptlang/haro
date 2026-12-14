@@ -9,7 +9,7 @@ import {
 	draggedSidebarCols, sidebarPixels, sidebarRailed,
 } from "../../../../surface/surface";
 import {
-	AgentsSection, FORGET_MS, MINUTE_MS, RowKind, RowRole, RowOf, SidebarRow, agentRows, agentRowsOf, agesText,
+	AgentsSection, FORGET_MS, INSET, MINUTE_MS, RowKind, RowRole, RowOf, SidebarRow, agentRows, agentRowsOf, agesText,
 	duration, readAges, trackAges,
 } from "./agentsSection";
 export { RowKind, RowRole, SidebarRow, duration } from "./agentsSection";
@@ -130,7 +130,8 @@ export function Sidebar(props: {
 	}}>
 		<Show when={!sidebarRailed(h.sidebarCols(), m.cellWidth())} fallback={rail()}>
 			{section("sessions", sessionsSection)}
-			<View style={{ height: 14, flexShrink: 0 }} />
+			<View style={{ height: 1, marginTop: 6, marginBottom: 7, marginLeft: INSET, marginRight: INSET,
+				flexShrink: 0, backgroundColor: CHROME_BORDER }} />
 			{section("agents", (): NeonNode => <AgentsSection haro={h} />)}
 		</Show>
 	</View>;

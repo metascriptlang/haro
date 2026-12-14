@@ -25,6 +25,7 @@ import { socketPath } from "./transport";
 import { installMacosBundle, installPlainServer } from "../client/serverInstall";
 import { run as runCmd } from "../client/serverProcess";
 import { answersVersion } from "../client/ssh";
+import { stamped } from "./logTime";
 
 when (!windows) {
 	@include("unistd.h");
@@ -71,7 +72,7 @@ function say(line: string): void {
 }
 
 function logged(line: string): void {
-	console.error(line);
+	console.error(stamped(line));
 }
 
 function stateDirOf(inv: Invocation): string {

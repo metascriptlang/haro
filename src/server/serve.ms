@@ -86,6 +86,7 @@ import { serverWake, serverWakeClose, serverWakeOpen } from "./wake.h";
 import { TermError } from "../controller/term";
 import { HolderLink } from "./holderLink";
 import { releaseCoreLock } from "./core";
+import { stamped } from "./logTime";
 
 when (windows) {
 	@include("windows.h");
@@ -1243,7 +1244,7 @@ export async function start(
 }
 
 function logLine(line: string): void {
-	console.error(line);
+	console.error(stamped(line));
 }
 
 function tailnetOf(choice: TailnetChoice | null, say: (line: string) => void): TailnetListen | null {

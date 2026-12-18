@@ -90,11 +90,11 @@ function PaneCursor(props: { view: WorkspaceView; at: HostPane }): NeonNode {
 // pane stays above the panes it crosses.
 function PaneCursors(props: { view: WorkspaceView }): NeonNode {
 	const v = props.view;
-	const placed = (): HostPane[] => v.layout().panes.map((p: Placed): HostPane => ({ host: v.shown(), pane: p.pane.id }));
-	return <For each={placed()} keyed={(at: HostPane): string => `${at.host as int32}:${at.pane as int32}`}>
-		{(at: Accessor<HostPane>): NeonNode => <Show when={v.paneAt(at()) !== null}>
-			<PaneCursor view={v} at={at()} />
-		</Show>}
+	const running = (): HostPane[] => v.layout().panes
+		.map((p: Placed): HostPane => ({ host: v.shown(), pane: p.pane.id }))
+		.filter((at: HostPane): boolean => v.paneAt(at) !== null);
+	return <For each={running()} keyed={(at: HostPane): string => `${at.host as int32}:${at.pane as int32}`}>
+		{(at: Accessor<HostPane>): NeonNode => <PaneCursor view={v} at={at()} />}
 	</For>;
 }
 

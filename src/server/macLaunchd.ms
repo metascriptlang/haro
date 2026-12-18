@@ -51,7 +51,7 @@ export function xml(value: string): Result<string, string> {
 		return Result.err("a launchd value holds an XML noncharacter");
 	}
 	for (const c of value) {
-		if ((c as int32) < 0x20 && c != "\t".code && c != "\n".code) {
+		if (c.charCodeAt(0) < 0x20 && c != "\t" && c != "\n") {
 			return Result.err("a launchd value holds an XML control character");
 		}
 	}

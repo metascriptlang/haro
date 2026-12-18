@@ -930,6 +930,65 @@ export const views: HaroViews = {};
 	}
 }
 
+function emptyTexts(node: DevNode): int32 {
+	let count: int32 = node.tag !== "view" && node.text === "" && node.children.length == 0 ? 1 : 0;
+	for (const child of node.children) { count += emptyTexts(child); }
+	return count;
+}
+
+test "a pane split on a server draws its cursor trail layer as soon as it runs, as a remounted pane does" {
+	registerChromeFont();
+	const path = freshPath();
+	const fake = fakeWithTwoPanes(path);
+	const link = await linked(path);
+	const got = await attach(link, vtBuild(), 80, 24, 5000);
+	assert got.ok;
+	if (!got.ok) { return; }
+	const host = hostOf(new Notes());
+	host.fontFamily = CHROME_FONT_FAMILY;
+	const v = WorkspaceView.open(host, defaults(), "", null, null, null, link, got.value);
+	let dispose: () => void = (): void => {};
+	try {
+		let area: WindowArea | null = null;
+		const window = windowHost({
+			name: "trail-test", font: chromeWindowFont(), family: CHROME_FONT_FAMILY,
+			pixelWidth: (): int32 => 900, pixelHeight: (): int32 => 600,
+			requestFrame: (): void => {}, dirty: (): void => {},
+			setImeRect: (x: int32, y: int32, w: int32, h: int32): void => {},
+			setCursor: null, opened: (a: WindowArea): void => { area = a; },
+			released: (a: WindowArea): void => {},
+		});
+		dispose = render((h, parent, before): void => App(v, null)(h, parent, before),
+			window, windowNode("window"));
+		const mounted = area as WindowArea | null;
+		assert mounted !== null;
+		if (mounted === null) { return; }
+		const vh = mounted.vh;
+		const draw = (): void => {
+			flush();
+			vh.layout(900.0, 600.0);
+			flush();
+		};
+		assert await until((): boolean => { draw(); return runningIds(v) == "1,2"; });
+		v.windowAction(Action.SplitRight);
+		assert await until((): boolean => { draw(); return runningIds(v) == "1,2,3" && v.layout().panes.length == 3; });
+		draw();
+		const split = emptyTexts(vh.snapshot());
+		v.windowAction(Action.TogglePaneZoom);
+		assert await until((): boolean => { draw(); return v.layout().panes.length == 1; });
+		v.windowAction(Action.TogglePaneZoom);
+		assert await until((): boolean => { draw(); return v.layout().panes.length == 3; });
+		draw();
+		const remounted = emptyTexts(vh.snapshot());
+		assert split == remounted, `the split pane's trail layer is missing: ${split} layers after the split, ${remounted} after a remount`;
+	} finally {
+		dispose();
+		await v.detachPanes();
+		fake.close();
+		cleanUp(path);
+	}
+}
+
 test "the stock link opener opens a web link and refuses a link to a program" {
 	const host = hostOf(new Notes());
 	const opened: string[] = [];

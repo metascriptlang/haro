@@ -26,6 +26,7 @@ const previewDir = option("previewDir", "the folder preview copies Haro-<commit>
 const macos = hostOs == "macos";
 const defines = [`haroBuild=${version}`, `haroBuiltAt=${builtAt}`];
 const std = path(`${dirname(dirname(mscExe()))}/std`);
+const compilerCHeaders = path(`${dirname(dirname(mscExe()))}/src/module/cparse/include`);
 const serverDir = `haro-server/${hostPlatform}`;
 
 export const vt = zigLibrary({
@@ -143,6 +144,7 @@ function serverBundle(): Bundled {
 			{ from: path("assets/shell"), to: "assets/shell" },
 			{ from: path("assets/haro"), to: "assets/haro" },
 			{ from: std, to: "metascript/std" },
+			{ from: compilerCHeaders, to: "metascript/src/module/cparse/include" },
 		],
 		written: [],
 		identity: signIdentity,
@@ -161,6 +163,7 @@ function serverInstallNode(): BuildNode {
 				installDirectory({ source: path("assets/shell"), installSubdir: `${serverDir}/assets/shell` }),
 				installDirectory({ source: path("assets/haro"), installSubdir: `${serverDir}/assets/haro` }),
 				installDirectory({ source: std, installSubdir: `${serverDir}/metascript/std` }),
+				installDirectory({ source: compilerCHeaders, installSubdir: `${serverDir}/metascript/src/module/cparse/include` }),
 				versionFile,
 			],
 		});
@@ -203,6 +206,7 @@ function appBundle(bundledServer: LazyPath): Bundled {
 		resources: [
 			{ from: path("assets"), to: "assets" },
 			{ from: std, to: "metascript/std" },
+			{ from: compilerCHeaders, to: "metascript/src/module/cparse/include" },
 			...serversOfThisVersion(bundledServer),
 		],
 		written: [{ to: "assets/haro/build.ms", text: 'const config = { deps: { "neon": "file:../../neon" } };\nexport default config;\n' }],

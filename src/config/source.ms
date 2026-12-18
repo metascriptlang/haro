@@ -115,7 +115,7 @@ function evaluate(path: string, dir: string, api: string, metascript: string): R
 		return Result.err(`running config.ms needs MetaScript's std: ${made.error}`);
 	}
 	const interp = made.value;
-	implementRoutines();
+	implementRoutines(interp);
 	const ran = evalModule(interp, `${dir}/evaluate.ms`);
 	if (!ran.ok) {
 		return Result.err(ran.error.map(

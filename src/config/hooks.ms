@@ -147,15 +147,15 @@ function idOf(name: string, arg: RaiserValue): int32 {
 	return arg.intVal as int32;
 }
 
-export function implementRoutines(): void {
-	implementRoutine("haro.send", (call: HostCall, args: RaiserValue[]): RaiserValue => {
+export function implementRoutines(interp: Interpreter): void {
+	implementRoutine(interp, "haro.send", (call: HostCall, args: RaiserValue[]): RaiserValue => {
 		const text = unboxString(call, args[0]);
 		return onPane("send", (pane: HookPane): RaiserValue => {
 			pane.send(text);
 			return boxVoid();
 		});
 	});
-	implementRoutine("haro.notify", (call: HostCall, args: RaiserValue[]): RaiserValue => {
+	implementRoutine(interp, "haro.notify", (call: HostCall, args: RaiserValue[]): RaiserValue => {
 		const title = unboxString(call, args[0]);
 		const body = unboxString(call, args[1]);
 		return onPane("notify", (pane: HookPane): RaiserValue => {
@@ -163,22 +163,22 @@ export function implementRoutines(): void {
 			return boxVoid();
 		});
 	});
-	implementRoutine("haro.decorate", (call: HostCall, args: RaiserValue[]): RaiserValue => {
+	implementRoutine(interp, "haro.decorate", (call: HostCall, args: RaiserValue[]): RaiserValue => {
 		const d = unboxValue(call, args[0]);
 		return onPane("decorate", (pane: HookPane): RaiserValue => decorated(pane, d));
 	});
-	implementRoutine("haro.undecorate", (call: HostCall, args: RaiserValue[]): RaiserValue => {
+	implementRoutine(interp, "haro.undecorate", (call: HostCall, args: RaiserValue[]): RaiserValue => {
 		const id = idOf("undecorate", args[0]);
 		return onPane("undecorate", (pane: HookPane): RaiserValue => {
 			pane.undecorate(id);
 			return boxVoid();
 		});
 	});
-	implementRoutine("haro.annotate", (call: HostCall, args: RaiserValue[]): RaiserValue => {
+	implementRoutine(interp, "haro.annotate", (call: HostCall, args: RaiserValue[]): RaiserValue => {
 		const d = unboxValue(call, args[0]);
 		return onPane("annotate", (pane: HookPane): RaiserValue => annotated(pane, d));
 	});
-	implementRoutine("haro.unannotate", (call: HostCall, args: RaiserValue[]): RaiserValue => {
+	implementRoutine(interp, "haro.unannotate", (call: HostCall, args: RaiserValue[]): RaiserValue => {
 		const id = idOf("unannotate", args[0]);
 		return onPane("unannotate", (pane: HookPane): RaiserValue => {
 			pane.unannotate(id);

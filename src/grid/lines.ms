@@ -48,7 +48,7 @@ export struct RowNote {
 export struct GridLine {
 	text: string;
 	runs: Vec<LineRun>;
-	widths: uint8[];
+	widths: Vec<uint8>;
 	cursorCell: int32 | null;
 	cursorInk: CellInk | null;
 }
@@ -114,7 +114,7 @@ function utf8Bytes(cp: uint32): int32 {
 	return cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
 }
 
-function pushCell(ref widths: uint8[], cells: uint8, bytes: int32): void {
+function pushCell(ref widths: Vec<uint8>, cells: uint8, bytes: int32): void {
 	widths.push(cells);
 	for (let b = 1; b < bytes; b++) { widths.push(0); }
 }
@@ -180,7 +180,7 @@ export function line(
 ): Result<GridLine, GridError> {
 	let text = "";
 	let runs: Vec<LineRun> = [];
-	let widths: uint8[] = [];
+	let widths: Vec<uint8> = [];
 	let extraAt = 0;
 	const count = row.cells.length as int32;
 	const cursorAt = cursorCell !== null && cursorCell > 0 && cursorCell < count &&

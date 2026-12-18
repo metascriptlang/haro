@@ -32,7 +32,7 @@ export function TerminalPane(props: {
 			<CellText
 				metrics={metrics}
 				spans={item().spans}
-				widths={item().line.widths}
+				widths={item().line.widths.slice()}
 			/>
 		</View>
 	</View>;

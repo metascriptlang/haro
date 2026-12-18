@@ -4,7 +4,7 @@ import { dirname } from "std/fs/path";
 import { FsWatch, closeWatch, nextChanges, watch } from "std/fs/watch";
 import { homeDir } from "std/os";
 import { configPath } from "../config/source";
-import {
+import { HostCall,
 	HostPromise, RaiserHostValue, RaiserValue, boxString, boxVoid, hostPromise, hostPromiseValue, hostString, implementRoutine, rejectHostPromise,
 	resolveHostPromise, unboxString,
 } from "msc/embed/index";
@@ -144,9 +144,9 @@ export function writeTextFor(request: WriteRequest): Result<void, string> {
 	return Result.ok(null);
 }
 
-function answerNow<T>(value: T): RaiserValue {
+function answerNow<T>(call: HostCall, value: T): RaiserValue {
 	const w: SurfaceValue<T> = { value: value };
-	return boxString(JSON.stringify(w));
+	return boxString(call, JSON.stringify(w));
 }
 
 function answer<T>(value: T): RaiserHostValue {
@@ -158,8 +158,8 @@ function parkedVoidAnswer(wrote: Result<void, string>): Result<boolean, string> 
 	return wrote.ok ? Result.ok(true) : Result.err(wrote.error);
 }
 
-function settled<T>(result: Result<T, string>): RaiserValue {
-	const promise = hostPromise();
+function settled<T>(call: HostCall, result: Result<T, string>): RaiserValue {
+	const promise = hostPromise(call);
 	if (result.ok) {
 		resolveHostPromise(promise, answer(result.value));
 	} else {
@@ -360,8 +360,8 @@ function heldText(text: string, what: string): string | null {
 	return held.value.value;
 }
 
-function refusal(result: Result<void, string>): RaiserValue {
-	return boxString(result.ok ? "" : result.error);
+function refusal(call: HostCall, result: Result<void, string>): RaiserValue {
+	return boxString(call, result.ok ? "" : result.error);
 }
 
 let registered = false;
@@ -369,9 +369,9 @@ let registered = false;
 export function registerViewApi(): void {
 	if (registered) { return; }
 	registered = true;
-	implementRoutine("haro.exec", (a: RaiserValue[]): RaiserValue => {
-		const promise = hostPromise();
-		const request = JSON.parse<ExecRequest>(unboxString(a[0]));
+	implementRoutine("haro.exec", (call: HostCall, a: RaiserValue[]): RaiserValue => {
+		const promise = hostPromise(call);
+		const request = JSON.parse<ExecRequest>(unboxString(call, a[0]));
 		if (!request.ok) {
 			rejectHostPromise(promise, `haro exec: a request did not decode: ${request.error}`);
 		} else {
@@ -379,41 +379,41 @@ export function registerViewApi(): void {
 		}
 		return hostPromiseValue(promise);
 	}, "(string) => Promise<string>");
-	implementRoutine("haro.readText", (a: RaiserValue[]): RaiserValue =>
-		settled(readTextFor(unboxString(a[0]))), "(string) => Promise<string>");
-	implementRoutine("haro.writeText", (a: RaiserValue[]): RaiserValue => {
-		const request = JSON.parse<WriteRequest>(unboxString(a[0]));
-		if (!request.ok) { return settled<boolean>(Result.err(`haro writeTextFile: a request did not decode: ${request.error}`)); }
-		return settled<boolean>(parkedVoidAnswer(writeTextFor(request.value)));
+	implementRoutine("haro.readText", (call: HostCall, a: RaiserValue[]): RaiserValue =>
+		settled(call, readTextFor(unboxString(call, a[0]))), "(string) => Promise<string>");
+	implementRoutine("haro.writeText", (call: HostCall, a: RaiserValue[]): RaiserValue => {
+		const request = JSON.parse<WriteRequest>(unboxString(call, a[0]));
+		if (!request.ok) { return settled<boolean>(call, Result.err(`haro writeTextFile: a request did not decode: ${request.error}`)); }
+		return settled<boolean>(call, parkedVoidAnswer(writeTextFor(request.value)));
 	}, "(string) => Promise<string>");
-	implementRoutine("haro.watchFolder", (a: RaiserValue[]): RaiserValue => {
-		const promise = hostPromise();
-		watchFolderFor(unboxString(a[0]), promise);
+	implementRoutine("haro.watchFolder", (call: HostCall, a: RaiserValue[]): RaiserValue => {
+		const promise = hostPromise(call);
+		watchFolderFor(unboxString(call, a[0]), promise);
 		return hostPromiseValue(promise);
 	}, "(string) => Promise<string>");
-	implementRoutine("haro.unwatchFolder", (a: RaiserValue[]): RaiserValue => {
-		unwatchFolder(unboxString(a[0]));
+	implementRoutine("haro.unwatchFolder", (call: HostCall, a: RaiserValue[]): RaiserValue => {
+		unwatchFolder(unboxString(call, a[0]));
 		return boxVoid();
 	}, "(string) => void");
-	implementRoutine("haro.setWindowTitle", (a: RaiserValue[]): RaiserValue =>
-		refusal(setViewTitle(heldText(unboxString(a[0]), "setWindowTitle"))), "(string) => string");
-	implementRoutine("haro.setBadge", (a: RaiserValue[]): RaiserValue =>
-		refusal(setViewBadge(heldText(unboxString(a[0]), "setBadge"))), "(string) => string");
-	implementRoutine("haro.playSound", (a: RaiserValue[]): RaiserValue =>
-		refusal(playViewSound(unboxString(a[0]))), "(string) => string");
-	implementRoutine("haro.knownAgents", (a: RaiserValue[]): RaiserValue => {
-		const promise = hostPromise();
+	implementRoutine("haro.setWindowTitle", (call: HostCall, a: RaiserValue[]): RaiserValue =>
+		refusal(call, setViewTitle(heldText(unboxString(call, a[0]), "setWindowTitle"))), "(string) => string");
+	implementRoutine("haro.setBadge", (call: HostCall, a: RaiserValue[]): RaiserValue =>
+		refusal(call, setViewBadge(heldText(unboxString(call, a[0]), "setBadge"))), "(string) => string");
+	implementRoutine("haro.playSound", (call: HostCall, a: RaiserValue[]): RaiserValue =>
+		refusal(call, playViewSound(unboxString(call, a[0]))), "(string) => string");
+	implementRoutine("haro.knownAgents", (call: HostCall, a: RaiserValue[]): RaiserValue => {
+		const promise = hostPromise(call);
 		const _settling = settleKnown(promise);
 		return hostPromiseValue(promise);
 	}, "() => Promise<string>");
-	implementRoutine("haro.commands", (a: RaiserValue[]): RaiserValue =>
-		answerNow(commandCatalog()), "() => string");
-	implementRoutine("haro.parseCommand", (a: RaiserValue[]): RaiserValue => {
-		const words = JSON.parse<SurfaceValue<string[]>>(unboxString(a[0]));
-		return answerNow(words.ok ? parsedCommand(words.value.value) : { error: `a command did not decode: ${words.error}`, command: "" });
+	implementRoutine("haro.commands", (call: HostCall, a: RaiserValue[]): RaiserValue =>
+		answerNow(call, commandCatalog()), "() => string");
+	implementRoutine("haro.parseCommand", (call: HostCall, a: RaiserValue[]): RaiserValue => {
+		const words = JSON.parse<SurfaceValue<string[]>>(unboxString(call, a[0]));
+		return answerNow(call, words.ok ? parsedCommand(words.value.value) : { error: `a command did not decode: ${words.error}`, command: "" });
 	}, "(string) => string");
-	implementRoutine("haro.home", (a: RaiserValue[]): RaiserValue => boxString(homeDir()), "() => string");
-	implementRoutine("haro.appHome", (a: RaiserValue[]): RaiserValue => boxString(dirname(configPath())), "() => string");
+	implementRoutine("haro.home", (call: HostCall, a: RaiserValue[]): RaiserValue => boxString(call, homeDir()), "() => string");
+	implementRoutine("haro.appHome", (call: HostCall, a: RaiserValue[]): RaiserValue => boxString(call, dirname(configPath())), "() => string");
 }
 
 test "exec runs a program on the login PATH in a folder and returns its streams and code" {

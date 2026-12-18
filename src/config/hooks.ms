@@ -2,7 +2,7 @@ import { KeyEvent, KeyAction, KeyMod } from "../keys/keys";
 import { CommandDone, Rgb } from "../vt/vt";
 import { RowNote, RowTint } from "../grid/lines";
 import { rgbOf } from "./config";
-import {
+import { HostCall,
 	Interpreter,
 	RaiserHostValue,
 	RaiserValue,
@@ -148,37 +148,37 @@ function idOf(name: string, arg: RaiserValue): int32 {
 }
 
 export function implementRoutines(): void {
-	implementRoutine("haro.send", (args: RaiserValue[]): RaiserValue => {
-		const text = unboxString(args[0]);
+	implementRoutine("haro.send", (call: HostCall, args: RaiserValue[]): RaiserValue => {
+		const text = unboxString(call, args[0]);
 		return onPane("send", (pane: HookPane): RaiserValue => {
 			pane.send(text);
 			return boxVoid();
 		});
 	});
-	implementRoutine("haro.notify", (args: RaiserValue[]): RaiserValue => {
-		const title = unboxString(args[0]);
-		const body = unboxString(args[1]);
+	implementRoutine("haro.notify", (call: HostCall, args: RaiserValue[]): RaiserValue => {
+		const title = unboxString(call, args[0]);
+		const body = unboxString(call, args[1]);
 		return onPane("notify", (pane: HookPane): RaiserValue => {
 			pane.notify(title, body);
 			return boxVoid();
 		});
 	});
-	implementRoutine("haro.decorate", (args: RaiserValue[]): RaiserValue => {
-		const d = unboxValue(args[0]);
+	implementRoutine("haro.decorate", (call: HostCall, args: RaiserValue[]): RaiserValue => {
+		const d = unboxValue(call, args[0]);
 		return onPane("decorate", (pane: HookPane): RaiserValue => decorated(pane, d));
 	});
-	implementRoutine("haro.undecorate", (args: RaiserValue[]): RaiserValue => {
+	implementRoutine("haro.undecorate", (call: HostCall, args: RaiserValue[]): RaiserValue => {
 		const id = idOf("undecorate", args[0]);
 		return onPane("undecorate", (pane: HookPane): RaiserValue => {
 			pane.undecorate(id);
 			return boxVoid();
 		});
 	});
-	implementRoutine("haro.annotate", (args: RaiserValue[]): RaiserValue => {
-		const d = unboxValue(args[0]);
+	implementRoutine("haro.annotate", (call: HostCall, args: RaiserValue[]): RaiserValue => {
+		const d = unboxValue(call, args[0]);
 		return onPane("annotate", (pane: HookPane): RaiserValue => annotated(pane, d));
 	});
-	implementRoutine("haro.unannotate", (args: RaiserValue[]): RaiserValue => {
+	implementRoutine("haro.unannotate", (call: HostCall, args: RaiserValue[]): RaiserValue => {
 		const id = idOf("unannotate", args[0]);
 		return onPane("unannotate", (pane: HookPane): RaiserValue => {
 			pane.unannotate(id);

@@ -1,6 +1,7 @@
 import { exists, readFile, rename, remove, writeFile } from "std/fs";
 import { dirname } from "std/fs/path";
 import { parseSource } from "msc/parser/statements/validation";
+import { createDefineTable } from "msc/compiler/defines";
 import { getDeclName } from "msc/checker/collectPass";
 import { NodeKind, ProgramData } from "msc/ast/node";
 import { HaroLayout, checkLayout } from "../surface/viewLayout";
@@ -31,7 +32,7 @@ import { ProjectOverlay, applyProjectConfig } from "msc/compiler/options";
 import { System, machineSystem } from "msc/utils/system";
 import { IoError } from "std/io/errors";
 import { Buffer } from "std/core/buffer";
-import {
+import { HostCall,
 	RaiserValue, boxInt, boxString, boxVoid, hostPromise, hostPromiseValue, hostString, implementRoutine,
 	rejectHostPromise, resolveHostPromise, unboxInt, unboxString,
 } from "msc/embed/index";
@@ -49,7 +50,7 @@ export interface ViewSources {
 function guestEntry(s: ViewSources): Result<string, string> {
 	const source = readFile(s.file);
 	if (!source.ok) { return Result.err(`cannot read ${s.file}`); }
-	const parsed = parseSource(source.value);
+	const parsed = parseSource(source.value, createDefineTable());
 	if (!parsed.ok) { return Result.err(`${s.file}: ${parsed.error}`); }
 	const exports = (parsed.value.data as ProgramData).programStmts
 		.filter(stmt => stmt.kind == NodeKind.ExportDecl).map(stmt => getDeclName(stmt));
@@ -272,36 +273,36 @@ function serve(v: UserViews): void {
 	registerViewApi();
 	if (registered) { return; }
 	registered = true;
-	implementRoutine("haro.read", (a: RaiserValue[]): RaiserValue =>
-		boxString(untrack((): string => read(served(), unboxString(a[0]), unboxString(a[1])))),
+	implementRoutine("haro.read", (call: HostCall, a: RaiserValue[]): RaiserValue =>
+		boxString(call, untrack((): string => read(served(), unboxString(call, a[0]), unboxString(call, a[1])))),
 		"(string, string) => string");
-	implementRoutine("haro.run", (a: RaiserValue[]): RaiserValue => {
-		const command = JSON.parse<AppCommand>(unboxString(a[0]));
+	implementRoutine("haro.run", (call: HostCall, a: RaiserValue[]): RaiserValue => {
+		const command = JSON.parse<AppCommand>(unboxString(call, a[0]));
 		if (!command.ok) { throw new Error(`haro surface: a command did not decode: ${command.error}`); }
 		served().run(command.value);
 		return boxVoid();
 	}, "(string) => void");
-	implementRoutine("haro.store", (a: RaiserValue[]): RaiserValue => {
-		served().store.set(unboxString(a[0]), unboxString(a[1]));
+	implementRoutine("haro.store", (call: HostCall, a: RaiserValue[]): RaiserValue => {
+		served().store.set(unboxString(call, a[0]), unboxString(call, a[1]));
 		return boxVoid();
 	}, "(string, string) => void");
-	implementRoutine("haro.openInbox", (a: RaiserValue[]): RaiserValue =>
-		boxInt(openInbox(unboxString(a[0]), servedGeneration())), "(string) => int32");
-	implementRoutine("haro.nextCommand", (a: RaiserValue[]): RaiserValue => {
-		const promise = hostPromise();
+	implementRoutine("haro.openInbox", (call: HostCall, a: RaiserValue[]): RaiserValue =>
+		boxInt(openInbox(unboxString(call, a[0]), servedGeneration())), "(string) => int32");
+	implementRoutine("haro.nextCommand", (call: HostCall, a: RaiserValue[]): RaiserValue => {
+		const promise = hostPromise(call);
 		const waiting = awaitCommand(unboxInt(a[0]) as int32, (command: string): void => {
 			resolveHostPromise(promise, hostString(command));
 		});
 		if (!waiting.ok) { rejectHostPromise(promise, waiting.error); }
 		return hostPromiseValue(promise);
 	}, "(int32) => Promise<string>");
-	implementRoutine("haro.closeInbox", (a: RaiserValue[]): RaiserValue => {
+	implementRoutine("haro.closeInbox", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		closeInbox(unboxInt(a[0]) as int32);
 		return boxVoid();
 	}, "(int32) => void");
-	implementRoutine("haro.overlay.open", (a: RaiserValue[]): RaiserValue => {
+	implementRoutine("haro.overlay.open", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const v = overlayOwner("openOverlay");
-		const decoded = JSON.parse<OverlayRequest>(unboxString(a[0]));
+		const decoded = JSON.parse<OverlayRequest>(unboxString(call, a[0]));
 		if (!decoded.ok) { throw new Error(`internal: an overlay request did not decode: ${decoded.error}`); }
 		const asked = decoded.value;
 		if (asked.kind != "dialog" && asked.kind != "popup") {
@@ -315,18 +316,18 @@ function serve(v: UserViews): void {
 		const id = `p${v.nextPopupId}`;
 		v.nextPopupId = v.nextPopupId + 1;
 		v.setPopups((entries: GuestPopupEntry[]): GuestPopupEntry[] => [...entries, { id, overlay }]);
-		return boxString(id);
+		return boxString(call, id);
 	}, "(string) => string");
-	implementRoutine("haro.overlay.close", (a: RaiserValue[]): RaiserValue => {
-		overlayOwner("closeOverlay").dismissPopup(unboxString(a[0]));
+	implementRoutine("haro.overlay.close", (call: HostCall, a: RaiserValue[]): RaiserValue => {
+		overlayOwner("closeOverlay").dismissPopup(unboxString(call, a[0]));
 		return boxVoid();
 	}, "(string) => void");
-	implementRoutine("haro.toast.post", (a: RaiserValue[]): RaiserValue => {
-		overlayOwner("notify").notify(unboxString(a[0]), unboxString(a[1]));
+	implementRoutine("haro.toast.post", (call: HostCall, a: RaiserValue[]): RaiserValue => {
+		overlayOwner("notify").notify(unboxString(call, a[0]), unboxString(call, a[1]));
 		return boxVoid();
 	}, "(string, string) => void");
-	implementRoutine("haro.toast.dismiss", (a: RaiserValue[]): RaiserValue => {
-		overlayOwner("dismissToast").dismissToast(unboxString(a[0]));
+	implementRoutine("haro.toast.dismiss", (call: HostCall, a: RaiserValue[]): RaiserValue => {
+		overlayOwner("dismissToast").dismissToast(unboxString(call, a[0]));
 		return boxVoid();
 	}, "(string) => void");
 }

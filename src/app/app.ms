@@ -70,7 +70,6 @@ function RunningPaneView(props: { view: WorkspaceView; at: HostPane }): NeonNode
 	const m = running.model;
 	return <View style={{ flexGrow: 1 }}>
 		<TerminalPane model={m} focused={v.layout().focused == id && v.paneOwnsKeyboard()} />
-		<CursorTrail model={m.cursor} />
 		<PasteDialog
 			model={m.dialog}
 			metrics={m.metrics}
@@ -79,6 +78,24 @@ function RunningPaneView(props: { view: WorkspaceView; at: HostPane }): NeonNode
 		/>
 		<Notice haro={v.surface()} pane={props.at} />
 	</View>;
+}
+
+function PaneCursor(props: { view: WorkspaceView; at: HostPane }): NeonNode {
+	const running = props.view.paneAt(props.at);
+	if (running === null) { throw new Error(`internal: pane ${props.at.pane as int32} draws a cursor before it runs`); }
+	return <CursorTrail model={running.model.cursor} />;
+}
+
+// Every pane's cursor trail draws in one layer after all the panes, so a cursor travelling to another
+// pane stays above the panes it crosses.
+function PaneCursors(props: { view: WorkspaceView }): NeonNode {
+	const v = props.view;
+	const placed = (): HostPane[] => v.layout().panes.map((p: Placed): HostPane => ({ host: v.shown(), pane: p.pane.id }));
+	return <For each={placed()} keyed={(at: HostPane): string => `${at.host as int32}:${at.pane as int32}`}>
+		{(at: Accessor<HostPane>): NeonNode => <Show when={v.paneAt(at()) !== null}>
+			<PaneCursor view={v} at={at()} />
+		</Show>}
+	</For>;
 }
 
 const BAR_BOX: Style = { flexDirection: "column", flexShrink: 0 };
@@ -177,6 +194,7 @@ export function App(v: WorkspaceView, views: UserViews | null = null): NeonNode 
 			<For each={[v.shown()]} keyed={(id: HostId): number => id as int32}>
 				{(shown: Accessor<HostId>): NeonNode => <HostFrame view={v} menu={openMenu} views={views} />}
 			</For>
+			<PaneCursors view={v} />
 		</View>
 	</View>;
 	const brand = (): NeonNode => <Overridable views={views} name="brand"

@@ -135,6 +135,14 @@ function takenFrom(remote: RemotePty | null, io: Io | null): Vec<uint8> {
 	return move got;
 }
 
+function snapshotOf(io: Io, native: boolean): Snapshot | null {
+	const vt = io.term.vtOf();
+	if (vt === null) { return null; }
+	let got = native ? vt.nativeSnapshot() : vt.snapshot();
+	if (!got.ok) { return null; }
+	return { bytes: move got.value, seq: io.term.shownSeq() };
+}
+
 export actor Shell {
 	private io: Io | null = null;
 	private refused: TermError | null = null;
@@ -275,11 +283,7 @@ export actor Shell {
 	snapshot(native: boolean = false): Snapshot | null {
 		const io = this.io;
 		if (io === null) { return null; }
-		const vt = io.term.vtOf();
-		if (vt === null) { return null; }
-		let got = native ? vt.nativeSnapshot() : vt.snapshot();
-		if (!got.ok) { return null; }
-		return { bytes: move got.value, seq: io.term.shownSeq() };
+		return snapshotOf(io, native);
 	}
 
 	frame(): IoFrame | null {

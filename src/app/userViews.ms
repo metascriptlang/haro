@@ -33,7 +33,7 @@ import { System, machineSystem } from "msc/utils/system";
 import { IoError } from "std/io/errors";
 import { Buffer } from "std/core/buffer";
 import { HostCall,
-	HostRoutine, RaiserHostFn, RaiserValue, boxInt, boxString, boxVoid, hostPromise, hostPromiseValue, hostString, implementRoutine,
+	HostRoutine, RaiserHostFn, RaiserValue, boxInt, boxString, boxVoid, hostPromise, hostPromiseValue, hostString,
 	rejectHostPromise, resolveHostPromise, unboxInt, unboxString,
 } from "msc/embed/index";
 import { AppCommand, HaroSurface, HostPane, SurfaceMetrics, SurfaceValue } from "../surface/surface";
@@ -194,8 +194,7 @@ export class UserViews {
 // overlay is applied to the interpreter openGuest made, as openGuest applies the project's own config.
 function opened(s: ViewSources, system: System | null = null): Result<GuestProgram, string> {
 	const project = dirname(s.file);
-	const p = try openGuest({ projectRoot: project, runtimeRoot: s.metascript, system });
-	for (const r of haroRoutines()) { implementRoutine(p.interp, r.name, r.routine, r.signature); }
+	const p = try openGuest({ projectRoot: project, runtimeRoot: s.metascript, system, routines: haroRoutines() });
 	const overlay: ProjectOverlay = {
 		defines: { keys: ["refresh"], values: ["true"] },
 		modulePasses: [{ from: `${s.neon}/src/converters`, modulePass: "refreshPass" }],
@@ -252,7 +251,6 @@ export function surfaceOf(this v: UserViews): HaroSurface {
 }
 
 let serving: UserViews | null = null;
-let registered = false;
 
 function served(): HaroSurface {
 	const v = serving;
@@ -271,9 +269,6 @@ function serve(v: UserViews): void {
 	const other = serving;
 	if (other !== null && other !== v) { throw new Error("internal: two views.ms guests share one process's haro routines"); }
 	serving = v;
-	if (registered) { return; }
-	registered = true;
-	for (const r of haroRoutines()) { implementRoutine(r.name, r.routine, r.signature); }
 }
 
 function haroRoutines(): HostRoutine[] {

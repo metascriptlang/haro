@@ -569,10 +569,10 @@ function focusDirection(
 	cols: int32,
 	rows: int32,
 ): void {
+	if (tab.zoomed !== null) { return; }
 	const placed = tab.root.place(cellRect(0, 0, cols, rows), w.dividerCells);
 	const target = toward(placed, tab.focused, d, w.dividerCells);
 	if (target === null) { return; }
-	tab.zoomed = null;
 	w.focusIn(tab, target.id);
 }
 
@@ -582,10 +582,10 @@ function focusFrom(this w: Workspace, from: PaneId, d: Direction): Result<void, 
 	const session = w.sessionWith(tab.session);
 	if (session === null) { throw new Error("tab has no session"); }
 	w.active = tab.id;
+	if (tab.zoomed !== null) { return Result.ok(null); }
 	const placed = tab.root.place(cellRect(0, 0, session.cols, session.rows), w.dividerCells);
 	const target = toward(placed, from, d, w.dividerCells);
 	if (target === null) { return Result.ok(null); }
-	tab.zoomed = null;
 	w.focusIn(tab, target.id);
 	return Result.ok(null);
 }
@@ -597,8 +597,9 @@ export function openSides(
 	cols: int32,
 	rows: int32,
 ): BitSet<Direction> {
-	const placed = tab.root.place(cellRect(0, 0, cols, rows), w.dividerCells);
 	let open = 0 as BitSet<Direction>;
+	if (tab.zoomed !== null) { return open; }
+	const placed = tab.root.place(cellRect(0, 0, cols, rows), w.dividerCells);
 	for (const d of [Direction.Left, Direction.Right, Direction.Up, Direction.Down]) {
 		if (toward(placed, pane, d, w.dividerCells) !== null) { open = open.incl(d); }
 	}
@@ -607,14 +608,13 @@ export function openSides(
 
 function cyclePane(this w: Workspace, tab: Tab, by: int32): void {
 	const order = tab.root.panes();
-	if (order.length < 2) { return; }
+	if (order.length < 2 || tab.zoomed !== null) { return; }
 	let at: int32 = 0;
 	for (let i: int32 = 0; i < order.length; i++) {
 		if (order[i].id == tab.focused) { at = i; }
 	}
 	const next = order[wrapped(at + by, order.length)];
 	if (next.id == tab.focused) { return; }
-	tab.zoomed = null;
 	w.focusIn(tab, next.id);
 }
 

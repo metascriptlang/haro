@@ -407,12 +407,17 @@ test "a split made before its pane opens the new pane left of or above it and fo
 	}
 }
 
-test "a split or a focus move by direction leaves zoom" {
+test "a zoomed pane keeps the focus against moves by direction or order, opens no side, and a named pane or a split leaves zoom" {
 	const w = opened();
 	split(w, 1, Axis.SideBySide);
 	must(w, { kind: CommandKind.ToggleZoom });
-	const moved = toward(w, Direction.Left);
-	assert kinds(moved) == "PaneResized,ZoomChanged,FocusChanged";
+	assert toward(w, Direction.Left).length == 0;
+	assert must(w, { kind: CommandKind.FocusDirection, direction: Direction.Left, from: pane(2) }).length == 0;
+	assert must(w, { kind: CommandKind.CyclePane, by: 1 }).length == 0;
+	assert focused(w) == 2 && rectOf(w, 2) == cellRect(0, 0, COLS, ROWS);
+	assert w.openSides(w.tabs[0], pane(2), COLS, ROWS) == (0 as BitSet<Direction>);
+	const named = must(w, { kind: CommandKind.FocusPane, pane: pane(1) });
+	assert kinds(named) == "PaneResized,ZoomChanged,FocusChanged";
 	assert focused(w) == 1;
 	must(w, { kind: CommandKind.ToggleZoom });
 	const events = split(w, 1, Axis.Stacked);

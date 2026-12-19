@@ -4,6 +4,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <tlhelp32.h>
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -11,8 +12,9 @@
 #include "nativePty.h"
 #include "wakeHook.h"
 
-#define PTY_MAX 16
+#define PTY_MAX 512
 #define PTY_GENERATIONS (1 << 20)
+_Static_assert((long long)PTY_GENERATIONS * PTY_MAX - 1 <= INT_MAX, "a pty handle must fit an int");
 
 typedef struct {
 	int used;

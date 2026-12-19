@@ -169,22 +169,19 @@ test "a resize of a live console succeeds" {
 	});
 }
 
-test "the table holds sixteen ptys with distinct ids and refuses a seventeenth" {
+test "a seventeenth pty opens beside sixteen live ones, each with its own id" {
 	let held: Vec<NativePty> = [];
 	defer { for (const p of held) { p.close(); } }
 	let ids = new Set<int32>();
-	for (let i = 0; i < 16; i++) {
+	for (let i = 0; i < 17; i++) {
 		const opened = NativePty.open(QUIET_FOR_3S, 80, 24);
-		assert opened.ok;
+		assert opened.ok, `pty ${i + 1}`;
 		if (opened.ok) {
 			held.push(opened.value);
 			ids.add(opened.value.id);
 		}
 	}
-	assert ids.size == 16;
-	const seventeenth = NativePty.open(QUIET_FOR_3S, 80, 24);
-	assert !seventeenth.ok;
-	if (!seventeenth.ok) { assert seventeenth.error == PtyError.OpenTableFull; }
+	assert ids.size == 17;
 }
 
 when (windows) {

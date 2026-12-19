@@ -1,5 +1,6 @@
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <poll.h>
 #include <pthread.h>
 #include <signal.h>
@@ -22,8 +23,9 @@
 #include "nativePty.h"
 #include "wakeHook.h"
 
-#define PTY_MAX 16
+#define PTY_MAX 512
 #define PTY_GENERATIONS (1 << 20)
+_Static_assert((long long)PTY_GENERATIONS * PTY_MAX - 1 <= INT_MAX, "a pty handle must fit an int");
 #define CLOSE_GRACE_MS 1000
 #define EXIT_QUIET_MS 50
 #define EXIT_DRAIN_MS 1000

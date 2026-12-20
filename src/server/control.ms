@@ -128,12 +128,12 @@ export async function answeringPid(socket: string): Promise<int32 | null> {
 
 export struct ServerBuild {
 	build: string;
-	builtAt: int64;
+	release: string;
 	version: uint32;
 }
 
-// The build of the server answering at `socket`: build "" for one older than protocol 11 and builtAt 0
-// for one older than 12, which do not say; null when nobody answers.
+// The build of the server answering at `socket`: build "" for one older than protocol 11 and release ""
+// for one older than 15, which do not say; null when nobody answers.
 export async function answeringBuild(socket: string): Promise<ServerBuild | null> {
 	const a = await greeted(socket);
 	if (!a.ok) { return null; }
@@ -141,7 +141,7 @@ export async function answeringBuild(socket: string): Promise<ServerBuild | null
 	a.value.conn.finish();
 	const welcome = a.value.got[0];
 	return welcome.kind == MessageKind.Welcome
-		? { build: welcome.build, builtAt: welcome.builtAt, version: welcome.version } : null;
+		? { build: welcome.build, release: welcome.release, version: welcome.version } : null;
 }
 
 export async function askStatus(socket: string): Promise<Result<StatusReport, string>> {

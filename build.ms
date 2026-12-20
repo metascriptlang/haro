@@ -15,7 +15,6 @@ import { zigLibrary } from "./tools/build/zigLibrary";
 const optimize = standardOptimizeOption();
 const shipped = option("optimize", "Debug, ReleaseSafe or ReleaseFast; the window, the server and the gate's tests default to ReleaseSafe") == null ? Optimize.ReleaseSafe : optimize;
 const version = option("version", "the build a window and its server share", headCommit(path(".").resolved()));
-const builtAt = option("builtAt", "the commit time of version in Unix seconds; a window replaces only a server built earlier, and one built without it replaces none", "0");
 const signIdentity = option("signIdentity", "codesign identity for Haro and Haro Server (macOS)", "-");
 const objdump = option("objdump", "the llvm-objdump that checks the wasm libghostty-vt", "llvm-objdump");
 const chosenTests = option("tests", "only these test files, one -Dtests= each (the gate runs every one by default)", [] as string[]);
@@ -24,7 +23,8 @@ const lobehubIcons = option("lobehubIcons", "the icons directory of @lobehub/ico
 const previewDir = option("previewDir", "the folder preview copies Haro-<commit>.app into (macOS)");
 
 const macos = hostOs == "macos";
-const defines = [`haroBuild=${version}`, `haroBuiltAt=${builtAt}`];
+const release = "0.1.0";
+const defines = [`haroBuild=${version}`, `haroRelease=${release}`];
 const std = path(`${dirname(dirname(mscExe()))}/std`);
 const compilerCHeaders = path(`${dirname(dirname(mscExe()))}/src/module/cparse/include`);
 const serverDir = `haro-server/${hostPlatform}`;

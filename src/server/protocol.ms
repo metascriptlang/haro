@@ -25,10 +25,10 @@ import {
 	MAX_PROGRAM_REPORTS, ProgramNeed, ProgramReport, ProgramState,
 } from "../vt/programStatus";
 import { deflateRaw } from "std/compress/deflate";
-import { HARO_BUILD, HARO_BUILT_AT } from "./buildVersion";
+import { HARO_BUILD, HARO_RELEASE } from "./buildVersion";
 import { CompressFormat, InflateStream, createInflate, inflateFeed, inflateFinish } from "std/compress/inflate";
 
-export const PROTOCOL_VERSION: uint32 = 14;
+export const PROTOCOL_VERSION: uint32 = 15;
 export const OLDEST_PROTOCOL: uint32 = 4;
 const SPLIT_SIDE_PROTOCOL: uint32 = 5;
 const SEEN_TURNS_PROTOCOL: uint32 = 6;
@@ -100,7 +100,7 @@ export struct Message = match (kind: MessageKind) {
 		serverPid: int32,
 		vtBuild: string,
 		build: string,
-		builtAt: int64,
+		release: string,
 	},
 	MessageKind.Attach => {},
 	MessageKind.Layout => {
@@ -259,8 +259,11 @@ export function tracksUpstream(version: uint32): boolean { return version >= 10;
 // A server names its build in Welcome, so a window of another build replaces it.
 export function tellsBuild(version: uint32): boolean { return version >= 11; }
 
-// And when that build was made, so a window replaces only an older server.
-export function tellsBuiltAt(version: uint32): boolean { return version >= 12; }
+// Protocol 12 to 14 sent a build time no build ever set; 15 sends the declared release in its place, so a
+// window replaces only a server of an older release.
+function sentBuiltAt(version: uint32): boolean { return version >= 12 && version < 15; }
+
+export function tellsRelease(version: uint32): boolean { return version >= 15; }
 
 // A planned restart: the server hands its programs over to the next one instead of ending them.
 export function handsOver(version: uint32): boolean { return version >= 13; }
@@ -289,7 +292,7 @@ export function greet(
 	serverPid: int32,
 	vtBuild: string,
 	build: string = HARO_BUILD,
-	builtAt: int64 = HARO_BUILT_AT,
+	release: string = HARO_RELEASE,
 ): Message {
 	if (!spoken(version)) {
 		return {
@@ -306,7 +309,7 @@ export function greet(
 		serverPid: serverPid,
 		vtBuild: vtBuild,
 		build: build,
-		builtAt: builtAt,
+		release: release,
 	};
 }
 
@@ -520,7 +523,8 @@ function payload(this w: Writer, m: Message): void {
 		w.i32(m.serverPid);
 		w.text(m.vtBuild);
 		if (tellsBuild(m.version)) { w.text(m.build); }
-		if (tellsBuiltAt(m.version)) { w.i64(m.builtAt); }
+		if (sentBuiltAt(m.version)) { w.i64(0); }
+		if (tellsRelease(m.version)) { w.text(m.release); }
 	} else if (m.kind == MessageKind.Layout) {
 		w.u32(m.sessions.length as uint32);
 		for (const s of m.sessions) {
@@ -1199,14 +1203,15 @@ function message(
 			const pid = try r.i32();
 			const vtBuild = try r.text();
 			const build = tellsBuild(version) ? try r.text() : "";
-			const builtAt = tellsBuiltAt(version) ? try r.i64() : 0;
+			if (sentBuiltAt(version)) { const _builtAt = try r.i64(); }
+			const release = tellsRelease(version) ? try r.text() : "";
 			Result.ok({
 				kind: MessageKind.Welcome,
 				version: version,
 				serverPid: pid,
 				vtBuild: vtBuild,
 				build: build,
-				builtAt: builtAt,
+				release: release,
 			})
 		},
 		MessageKind.Attach => Result.ok({ kind: MessageKind.Attach }),

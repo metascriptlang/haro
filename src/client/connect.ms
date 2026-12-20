@@ -2,7 +2,7 @@ import { exists } from "std/fs";
 import { Connection, connectToUnix } from "../server/transport";
 import { ServerBuild, answeringBuild, askRestart, askStop } from "../server/control";
 import { handsOver } from "../server/protocol";
-import { HARO_BUILD, HARO_BUILT_AT } from "../server/buildVersion";
+import { HARO_BUILD, HARO_RELEASE, newerRelease } from "../server/buildVersion";
 import { Dial, DialError, offline } from "./link";
 import { localServer, run } from "./ssh";
 
@@ -19,10 +19,10 @@ async function startServer(server: string): Promise<Result<void, string>> {
 	return Result.ok(null);
 }
 
-// Only a server built before this window is replaced, so two windows of different builds never take
-// turns replacing it: the older window attaches to the newer server.
-export function replaces(running: ServerBuild, build: string, builtAt: int64): boolean {
-	return running.build != build && running.builtAt < builtAt;
+// Only a server of an older release is replaced, so two windows of different builds never take turns
+// replacing it: the older window attaches to the newer server.
+export function replaces(running: ServerBuild, build: string, release: string): boolean {
+	return running.build != build && newerRelease(release, running.release);
 }
 
 // A replaced server stops, keeping its workspace, and the one this window installed reopens every pane
@@ -30,7 +30,7 @@ export function replaces(running: ServerBuild, build: string, builtAt: int64): b
 // never stops the person's server.
 async function replaced(path: string, first: Connection): Promise<boolean> {
 	const running = await answeringBuild(path);
-	if (running === null || !replaces(running, HARO_BUILD, HARO_BUILT_AT)) {
+	if (running === null || !replaces(running, HARO_BUILD, HARO_RELEASE)) {
 		if (running !== null && running.build != HARO_BUILD) {
 			console.error(`Haro attaches to the server of build ${running.build}, which is not older than its own ${HARO_BUILD}`);
 		}
@@ -44,13 +44,14 @@ async function replaced(path: string, first: Connection): Promise<boolean> {
 	return true;
 }
 
-test "a window replaces only a server built before it" {
-	assert replaces({ build: "", builtAt: 0, version: 10 }, "b2", 200), "a server before protocol 11 is older";
-	assert replaces({ build: "b1", builtAt: 0, version: 11 }, "b2", 200), "a server before protocol 12 is older";
-	assert replaces({ build: "b1", builtAt: 100, version: 12 }, "b2", 200);
-	assert !replaces({ build: "b3", builtAt: 300, version: 13 }, "b2", 200), "a newer server stays";
-	assert !replaces({ build: "b2", builtAt: 200, version: 13 }, "b2", 200), "the same build stays";
-	assert !replaces({ build: "b1", builtAt: 100, version: 13 }, "b2", 0), "a window without a build time replaces nothing";
+test "a window replaces only a server of an older release" {
+	assert replaces({ build: "", release: "", version: 10 }, "b2", "0.2.0"), "a server before protocol 11 is older";
+	assert replaces({ build: "b1", release: "", version: 14 }, "b2", "0.2.0"), "a server before protocol 15 is older";
+	assert replaces({ build: "b1", release: "0.1.0", version: 15 }, "b2", "0.2.0");
+	assert !replaces({ build: "b3", release: "0.3.0", version: 15 }, "b2", "0.2.0"), "a newer server stays";
+	assert !replaces({ build: "b2", release: "0.2.0", version: 15 }, "b2", "0.2.0"), "the same build stays";
+	assert !replaces({ build: "b1", release: "0.2.0", version: 15 }, "b2", "0.2.0"), "a development build of the same release replaces nothing";
+	assert !replaces({ build: "b1", release: "0.1.0", version: 15 }, "b2", ""), "a window without a release replaces nothing";
 }
 
 export async function connectLocal(path: string, replace: boolean = false): Promise<Result<Connection, string>> {

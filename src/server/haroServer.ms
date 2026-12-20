@@ -12,7 +12,6 @@ import { readBytes } from "std/io";
 const HOOK_INPUT_BYTES: int32 = 1048576;
 import { PANE_ID_ENV } from "../controller/shell";
 import { PaneId } from "../workspace/tree";
-import { PROTOCOL_VERSION } from "./protocol";
 import { proxy } from "./proxy";
 import { HARO_BUILD } from "./buildVersion";
 import { serveOn } from "./serve";
@@ -24,7 +23,7 @@ import { vtBuild } from "../vt/vt";
 import { socketPath } from "./transport";
 import { installMacosBundle, installPlainServer } from "../client/serverInstall";
 import { run as runCmd } from "../client/serverProcess";
-import { answersVersion } from "../client/ssh";
+import { answersVersion, versionLine } from "../client/ssh";
 import { stamped } from "./logTime";
 
 when (!windows) {
@@ -396,7 +395,7 @@ async function hold(inv: Invocation): Promise<int32> {
 }
 
 function version(): int32 {
-	say(`haro-server ${HARO_BUILD} protocol ${PROTOCOL_VERSION} vt ${vtBuild()}`);
+	say(versionLine(vtBuild()));
 	return 0;
 }
 
@@ -470,7 +469,7 @@ test "the server finds its assets beside its binary or in the app bundle it live
 when (!macos && !windows) {
 	function makeFakeServer(dir: string): void {
 		const exe = join(dir, "haro-server");
-		const versionOut = `haro-server ${HARO_BUILD} protocol ${PROTOCOL_VERSION} vt 0`;
+		const versionOut = versionLine("0");
 		const script = `#!/bin/sh\n[ "$1" = "version" ] && printf '${versionOut}\\n' && exit 0; exit 0\n`;
 		if (!writeFile(exe, script).ok) { throw new Error(`cannot write fake server at ${exe}`); }
 		if (!chmod(exe, 0o755).ok) { throw new Error(`cannot chmod fake server at ${exe}`); }

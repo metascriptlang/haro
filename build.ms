@@ -23,7 +23,7 @@ const lobehubIcons = option("lobehubIcons", "the icons directory of @lobehub/ico
 const previewDir = option("previewDir", "the folder preview copies Haro-<commit>.app into (macOS)");
 
 const macos = hostOs == "macos";
-const release = "0.1.1";
+const release = "0.1.2";
 const defines = [`haroBuild=${version}`, `haroRelease=${release}`];
 const std = path(`${dirname(dirname(mscExe()))}/std`);
 const compilerCHeaders = path(`${dirname(dirname(mscExe()))}/src/module/cparse/include`);

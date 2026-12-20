@@ -6,7 +6,7 @@ import { close as closeFd, recvAsync } from "std/net";
 import { Connection } from "../server/transport";
 import { PROTOCOL_VERSION } from "../server/protocol";
 import { SERVER_PATH, localServerPath } from "../server/paths";
-import { HARO_BUILD } from "../server/buildVersion";
+import { HARO_BUILD, HARO_RELEASE, newerRelease } from "../server/buildVersion";
 import { Dial, DialError, Failure, offline, refused } from "./link";
 import { installMacosBundle, installPlainServer } from "./serverInstall";
 import { run as runInstall } from "./serverProcess";
@@ -129,22 +129,24 @@ export struct ServerVersion {
 	build: string;
 	protocol: uint32;
 	vt: string;
+	release: string;
 }
 
 export function versionOf(out: string): ServerVersion | null {
 	const words = out.trim().split(" ");
-	if (words.length != 6 || words[0] != "haro-server" || words[2] != "protocol" || words[4] != "vt") {
+	const named = words.length == 8 && words[6] == "release";
+	if ((words.length != 6 && !named) || words[0] != "haro-server" || words[2] != "protocol" || words[4] != "vt") {
 		return null;
 	}
 	const protocol = parseInt(words[3]);
 	if (`${protocol}` != words[3] || protocol < 0 || protocol > 0xffffffff) {
 		return null;
 	}
-	return { build: words[1], protocol: protocol as uint32, vt: words[5] };
+	return { build: words[1], protocol: protocol as uint32, vt: words[5], release: named ? words[7] : "" };
 }
 
 export function versionLine(vt: string): string {
-	return `haro-server ${serverVersion()} protocol ${PROTOCOL_VERSION} vt ${vt}`;
+	return `haro-server ${serverVersion()} protocol ${PROTOCOL_VERSION} vt ${vt}${HARO_RELEASE == "" ? "" : ` release ${HARO_RELEASE}`}`;
 }
 
 export function answersVersion(out: string): boolean {
@@ -189,15 +191,23 @@ export function serversDir(): string {
 	return exists(beside) || !exists(bundled) ? beside : bundled;
 }
 
-export async function localServer(reuseCurrentBuild: boolean = false): Promise<Result<string, string>> {
+// The installed server stays unless this window carries a newer release, so an older app never puts an
+// older server in its place.
+export function keepsInstalled(installed: ServerVersion | null, release: string): boolean {
+	return installed !== null && !newerRelease(release, installed.release);
+}
+
+export async function localServer(keepNotOlder: boolean = false): Promise<Result<string, string>> {
 	const validate = async (exe: string): Promise<boolean> => {
 		const v = await runInstall([exe, "version"]);
 		return v.ok && v.value.code == 0 && answersVersion(v.value.out);
 	};
 	const canonical = localServerPath();
-	if (reuseCurrentBuild && env.get("HARO_SERVERS") == "" &&
-		exists(canonical) && await validate(canonical)) {
-		return Result.ok(canonical);
+	if (keepNotOlder && env.get("HARO_SERVERS") == "" && exists(canonical)) {
+		const v = await runInstall([canonical, "version"]);
+		if (keepsInstalled(v.ok && v.value.code == 0 ? versionOf(v.value.out) : null, HARO_RELEASE)) {
+			return Result.ok(canonical);
+		}
 	}
 	const uname = try await runInstall(["uname", "-sm"]);
 	const platform = uname.code == 0 ? platformOf(uname.out) : null;
@@ -467,6 +477,20 @@ test "the version line names the build and the protocol a window compares" {
 	assert !answersVersion(`haro-server ${serverVersion()} protocol 4294967303 vt x`);
 	assert !answersVersion(`haro-server ${serverVersion()} protocol ${PROTOCOL_VERSION} other x`);
 	assert versionOf(versionLine("x")) !== null;
+	const named = versionOf("haro-server abc123 protocol 15 vt x release 0.2.0");
+	assert named !== null && named.release == "0.2.0";
+	assert versionOf("haro-server abc123 protocol 15 vt x release") === null;
+	assert versionOf("haro-server abc123 protocol 15 vt x build 0.2.0") === null;
+}
+
+test "an app keeps an installed server unless it carries a newer release" {
+	const at = (release: string): ServerVersion => ({ build: "b1", protocol: 15, vt: "x", release });
+	assert keepsInstalled(at("0.3.0"), "0.2.0"), "a newer installed server stays";
+	assert keepsInstalled(at("0.2.0"), "0.2.0"), "the same release stays";
+	assert !keepsInstalled(at("0.1.0"), "0.2.0"), "an older installed server is replaced";
+	assert !keepsInstalled(at(""), "0.2.0"), "a server from before releases is older";
+	assert keepsInstalled(at("0.1.0"), ""), "an app without a release replaces nothing";
+	assert !keepsInstalled(null, "0.2.0"), "a server that does not answer its version is replaced";
 }
 
 test "ssh that asks for a password is refused, an unreachable host is offline" {

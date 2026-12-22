@@ -7,7 +7,7 @@ import { Config, defaults } from "../../../../config/config";
 import { CommandDone, CursorShape, scrollLines, selectionSet, writeText } from "../../../../vt/vt";
 import { RowNote, RowTint } from "../../../../grid/lines";
 import { open, NoticeModel } from "../notice/noticeModel";
-import { open, PasteDialogModel } from "../paste/pasteDialog";
+import { open, PasteDialogModel } from "../paste/pasteDialogModel";
 import { Stats, empty } from "../../../stats";
 import {
 	ConfigChange,

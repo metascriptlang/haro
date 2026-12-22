@@ -13,7 +13,7 @@ import { EventKind, WorkspaceEvent } from "../workspace/workspace";
 import { View, open } from "./frame";
 import { Stats } from "./stats";
 import { NoticeModel, open } from "./components/features/notice/noticeModel";
-import { PasteDialogModel, open } from "./components/features/paste/pasteDialog";
+import { PasteDialogModel, open } from "./components/features/paste/pasteDialogModel";
 import { CellMetrics } from "./components/ui/cellText";
 import {
 	Desktop,

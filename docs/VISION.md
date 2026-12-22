@@ -169,7 +169,7 @@ recompiler session raiser-embed on 2026-10-19, a host and a 1000-ball loop, not 
 The call cost is fine for a hook per key or per event. It is not fine for a hook per cell or
 per output line during a flood.
 
-Haro has evaluated `config.ms` in-process since 2026-10-20 (`src/config/source.ms` `evaluate`).
+Haro has evaluated `config.ms` in-process since 2026-10-20 (`src/config/evaluate.ms` `evaluate`).
 Measured that day on macOS, msc `8205756f8`: the release binary went from 6.3 MB to 21.2 MB, and
 an evaluation takes about 0.4 s. An evaluation leaves about 66 MB live after Haro drops the
 interpreter, which is a compiler card: `evalModule` keeps its heap after the host drops it.
@@ -276,7 +276,7 @@ What the probe had to go around, each of which the real path needs closed:
 - **Reading the config as a struct.** The embed API carries structs since msc `218af1db41`,
   but the config cache has to store the config as text, because an evaluation costs about 0.5 s
   of every start (measured 2026-10-28: 495–630 ms cold, 0 ms from the cache). So the runner
-  module's `configJson()` returns the config without its hooks as JSON, and `src/config/config.ms` `parse`
+  module's `configJson()` returns the config without its hooks as JSON, and `src/config/parse.ms` `parse`
   reads both that and the cache; reading the struct as well would be a second reader of the same
   fields.
 

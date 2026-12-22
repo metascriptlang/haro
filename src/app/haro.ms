@@ -51,7 +51,7 @@ import { familyList, registerFallbacks } from "./fonts";
 import { Config } from "../config/config";
 import { CommandDone } from "../vt/vt";
 import { KeyEvent, OptionAsAlt } from "../keys/keys";
-import { cacheDir, configPath } from "../config/source";
+import { cacheDir, configPath } from "../config/paths";
 import { commandHelp } from "../command/cli";
 import { ToolKind, parseTool, toolHelp } from "../command/frontDoor";
 import {

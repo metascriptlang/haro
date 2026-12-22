@@ -3,7 +3,7 @@ import { ensureDir, exists, fileSize, readFile, remove, removeAll, rename, write
 import { dirname } from "std/fs/path";
 import { FsWatch, closeWatch, nextChanges, watch } from "std/fs/watch";
 import { homeDir } from "std/os";
-import { configPath } from "../config/source";
+import { configPath } from "../config/paths";
 import { HostCall,
 	HostPromise, HostRoutine, RaiserHostFn, RaiserHostValue, RaiserValue, boxString, boxVoid, hostPromise, hostPromiseValue, hostString, rejectHostPromise,
 	resolveHostPromise, unboxString,

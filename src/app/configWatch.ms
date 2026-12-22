@@ -1,6 +1,7 @@
 import { ensureDir, isDir, realpath, writeFile } from "std/fs";
 import { Config, StartKind, defaults } from "../config/config";
-import { Loaded, checkConfig, configStamp, empty, load } from "../config/source";
+import { Loaded, checkConfig, empty, load } from "../config/source";
+import { configStamp } from "../config/stamp";
 import { resourcePath } from "../../../ion/src/index";
 import { cwd } from "std/process";
 import { homeDir } from "std/os";

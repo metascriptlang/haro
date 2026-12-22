@@ -1,4 +1,6 @@
-import { ensureDir, readFile, remove, rename, writeFile } from "std/fs";
+import {
+	ensureDir, readDir, readFile, remove, rename, writeFile,
+} from "std/fs";
 import { cwd } from "std/process";
 import { dirname } from "std/fs/path";
 
@@ -57,4 +59,15 @@ test "build.ms beside the config follows the running Haro's package, and one the
 	assert writeFile(beside, mine).ok;
 	assert packagesBeside(config, "/haro/now").ok;
 	assert textOf(beside) == mine;
+}
+
+test "a file is written whole under its name, with no temporary file left beside it" {
+	const dir = `${cwd()}/out/atomicWrite`;
+	assert ensureDir(dir).ok;
+	assert writeFile(`${dir}/f.txt`, "old").ok;
+	assert writeAtomically(`${dir}/f.txt`, "new").ok;
+	const read = readFile(`${dir}/f.txt`);
+	assert read.ok && read.value == "new";
+	assert readDir(dir).length == 1;
+	assert !writeAtomically(`${dir}/missing/f.txt`, "x").ok;
 }

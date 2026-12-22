@@ -17,7 +17,8 @@ import {
 	RemoteHost,
 	SidebarSide,
 } from "../config/config";
-import { Action, KeyEntry, keyList } from "../input/bindings";
+import { Action, KeyEntry } from "../input/bindings";
+import { keyList } from "../input/keymap";
 import { AppCommand, AppCommandKind, commandOf, viewCommandNamed } from "../command/command";
 import { Rgb, ScrollReport } from "../vt/vt";
 import { SelectOp, SelectRequest } from "../select/select";

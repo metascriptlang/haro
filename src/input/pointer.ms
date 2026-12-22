@@ -1,5 +1,5 @@
 import { KeyMod, modSet } from "../keys/keys";
-import { chordOf } from "./bindings";
+import { chordOf } from "./keySyntax";
 import { Link } from "../screen/linksGrid";
 import { Point, Selection, Unit } from "../select/select";
 import { Vt, VtError } from "../vt/vt";

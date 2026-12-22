@@ -1,5 +1,7 @@
 import { KeyMod, NO_MODS, modSet } from "../keys/keys";
-import { Action, CLIPBOARD_MODS, chordOf, resolve } from "./bindings";
+import { Action } from "./bindings";
+import { chordOf } from "./keySyntax";
+import { CLIPBOARD_MODS, resolve } from "./keymap";
 
 export enum Warning {
 	None,

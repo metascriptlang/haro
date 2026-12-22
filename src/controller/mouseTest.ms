@@ -19,7 +19,7 @@ import {
 	roll,
 	syncSelection,
 } from "./mouse";
-import { CLIPBOARD_MODS } from "../input/bindings";
+import { CLIPBOARD_MODS } from "../input/keymap";
 import { KeyMod, NO_MODS, modSet } from "../keys/keys";
 const CTRL = modSet(KeyMod.Ctrl);
 const OPEN = modSet(OPEN_MOD);

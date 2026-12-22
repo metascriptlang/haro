@@ -1,7 +1,8 @@
 import { accessor } from "../../../neon/src/core/signal";
 import { element } from "../../../neon/src/macros/ui/element";
 import { Style } from "../../../neon/src/render/style";
-import { KeyEntry, keyList } from "../input/bindings";
+import { KeyEntry } from "../input/bindings";
+import { keyList } from "../input/keymap";
 import { HostNode, MockNode, mockHost, mockNode, mockToString, render } from "../../../neon/src/render/host";
 import {
 	AgentFinderView, AgentStatus, ResumeView, AppCommand, ClosePrompt, HaroSurface, HostAsk, HostDialogView,

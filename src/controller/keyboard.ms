@@ -1,5 +1,6 @@
 import { KeyEvent, KeyMod } from "../keys/keys";
-import { Action, Keybind, bindFor, resolve } from "../input/bindings";
+import { Action, Keybind } from "../input/bindings";
+import { bindFor, resolve } from "../input/keymap";
 import { AppCommandKind, commandOf } from "../command/command";
 import { clear } from "../input/pointer";
 import { ROWS_PER_NOTCH } from "../input/wheel";

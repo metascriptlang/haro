@@ -6,7 +6,7 @@ import { Pasted, cancel, clipboardAsked, confirm, drop, normalized, paste } from
 import { keyDown } from "./keyboard";
 import { pointerDown, roll } from "./mouse";
 import { Warning } from "../input/paste";
-import { CLIPBOARD_MODS } from "../input/bindings";
+import { CLIPBOARD_MODS } from "../input/keymap";
 import { KeyMod, NO_MODS, modSet } from "../keys/keys";
 const CTRL = modSet(KeyMod.Ctrl);
 const SHIFT = modSet(KeyMod.Shift);

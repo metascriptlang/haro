@@ -1,12 +1,8 @@
 import { ptyEnviron } from "./native";
 
 const REPLACED_NAMES: string[] = [
-	"TERM",
-	"COLORTERM",
-	"TERM_PROGRAM",
-	"TERM_PROGRAM_VERSION",
-	"TERM_SESSION_ID",
-	"VTE_VERSION",
+	"TERM", "COLORTERM", "TERM_PROGRAM", "TERM_PROGRAM_VERSION",
+	"TERM_SESSION_ID", "VTE_VERSION",
 ];
 const ADDED_ENTRIES: string[] = [
 	"TERM=xterm-256color",

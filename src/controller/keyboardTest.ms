@@ -13,8 +13,13 @@ import { commandOf } from "../command/command";
 import { Direction } from "../workspace/workspace";
 import { Warning } from "../input/paste";
 import {
-	APP_MODS, Action, CLIPBOARD_MODS, Keybind, Screen, actionNamed, actionNames,
+	Action,
+	Keybind,
+	Screen,
+	actionNamed,
+	actionNames,
 } from "../input/bindings";
+import { APP_MODS, CLIPBOARD_MODS } from "../input/keymap";
 import {
 	Board,
 	Sink,

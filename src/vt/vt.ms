@@ -14,17 +14,17 @@ export {
 	Underline,
 	VtError,
 } from "./vtTypes";
+export { ANCHOR_CAP } from "./anchors";
+export { Effects } from "./effectState";
 export {
-	ANCHOR_CAP,
 	CommandDone,
 	DesktopNotification,
-	Effects,
 	ShellMark,
 	ShellStep,
 	VtEvents,
-} from "./vtEffects";
+} from "./vtEvents";
+export { SCROLLBACK_LINES } from "./terminalOptions";
 export {
-	SCROLLBACK_LINES,
 	Vt,
 	answerClipboard,
 	clean,

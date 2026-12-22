@@ -14,7 +14,7 @@ import {
 	ghostty_tracked_grid_ref_point,
 } from "../../vendor/ghostty/include/ghostty/vt.h";
 import { Vt } from "./terminal";
-import { anchorIndex } from "./vtEffects";
+import { anchorIndex } from "./anchors";
 import {
 	checked,
 	gridRefRow,

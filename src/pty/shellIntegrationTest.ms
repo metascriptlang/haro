@@ -1,6 +1,6 @@
 import { NativePty, close, open, read, wait, write } from "./pty";
 import { Vt, dropReplies, pendingReplies, pwd, takeEvents, write as feed } from "../vt/vt";
-import { ShellMark, ShellStep } from "../vt/vtEffects";
+import { ShellMark, ShellStep } from "../vt/vtEvents";
 import { withVt } from "../vt/vtRig";
 import { cwd, env } from "std/process";
 import { ensureDir, removeAll, writeFile } from "std/fs";

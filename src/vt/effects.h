@@ -6,7 +6,7 @@
 
 int vtEffectsWire(GhosttyTerminal terminal, void* effects);
 
-/* Defined in vtEffects.ms, which includes this header, so a signature that drifts fails the C compile. */
+/* Defined in vtEffects.ms, clipboardEffects.ms and programEffects.ms, which include this header, so a signature that drifts fails the C compile. */
 void haroVtWritePty(GhosttyTerminal terminal, void* effects, const uint8_t* bytes, size_t n);
 void haroVtBell(GhosttyTerminal terminal, void* effects);
 void haroVtTitleChanged(GhosttyTerminal terminal, void* effects);

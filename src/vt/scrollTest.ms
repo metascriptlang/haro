@@ -5,7 +5,6 @@ import {
 	create,
 	free,
 	jumpToPrompt,
-	lines,
 	scrollBottom,
 	scrollLines,
 	scrollOffset,

@@ -24,12 +24,8 @@ import {
 	write,
 	writeText,
 } from "./vt";
-import {
-	NOTIFICATION_BODY_BYTES,
-	NOTIFICATION_TITLE_BYTES,
-	ShellMark,
-	ShellStep,
-} from "./vtEffects";
+import { NOTIFICATION_BODY_BYTES, NOTIFICATION_TITLE_BYTES } from "./vtEffects";
+import { ShellMark, ShellStep } from "./vtEvents";
 import { pushAll } from "./vtNative";
 import {
 	ascii,

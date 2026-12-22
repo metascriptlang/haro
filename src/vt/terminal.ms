@@ -12,7 +12,6 @@ import {
 	GhosttyTerminalCompressionMode,
 	GhosttyTerminalCompressionResult,
 	GhosttyTerminalData,
-	GhosttyTerminalModeConfig,
 	GhosttyTerminalOption,
 	GhosttyTrackedGridRef,
 	ghostty_mouse_encoder_free,
@@ -33,20 +32,20 @@ import {
 	ghostty_tracked_grid_ref_free,
 	size_t,
 } from "../../vendor/ghostty/include/ghostty/vt.h";
+import { freeAnchors } from "./anchors";
+import { answerRead } from "./clipboardEffects";
+import { Effects } from "./effectState";
 import {
-	Effects,
-	noEvents,
-	VtEvents,
-	answerRead,
-	closeEffects,
-	freeAnchors,
-	openEffects,
-} from "./vtEffects";
+	applyColors,
+	applyScrollback,
+	configure,
+	setMode,
+} from "./terminalOptions";
+import { closeEffects, openEffects } from "./vtEffects";
+import { VtEvents, noEvents } from "./vtEvents";
 import {
 	Colors256,
 	MODE_COLOR_SCHEME_REPORT,
-	MODE_CURSOR_BLINKING,
-	MODE_GRAPHEME_CLUSTER,
 	MODE_SYNC_OUTPUT,
 	checked,
 	ghosttyColor,
@@ -63,7 +62,6 @@ import {
 	vtCompress,
 	vtCompressionActivity,
 	vtGridRef,
-	vtTopTrack,
 	vtWriteBytes,
 } from "./vtNative";
 import {
@@ -97,64 +95,6 @@ function freeHandles(
 	ghostty_terminal_free(terminal);
 }
 
-export const SCROLLBACK_LINES: int64 = 10000;
-const SCROLLBACK_MAX_BYTES: uint64 = 50000000;
-
-function applyColors(terminal: GhosttyTerminal, fg: Rgb, bg: Rgb): Result<void, VtError> {
-	let f = fg.ghosttyColor();
-	let b = bg.ghosttyColor();
-	const fgOption = GhosttyTerminalOption.GHOSTTY_TERMINAL_OPT_COLOR_FOREGROUND;
-	const bgOption = GhosttyTerminalOption.GHOSTTY_TERMINAL_OPT_COLOR_BACKGROUND;
-	try checked(terminalSet(terminal, fgOption, f), VtError.WriteFailed);
-	try checked(terminalSet(terminal, bgOption, b), VtError.WriteFailed);
-	return Result.ok(null);
-}
-
-// libghostty has no reset default for the blink mode: a full reset (RIS) leaves a steady cursor.
-function applyBlinkDefault(terminal: GhosttyTerminal, on: boolean): Result<void, VtError> {
-	let mode: GhosttyTerminalModeConfig = { mode: MODE_CURSOR_BLINKING, value: on };
-	let blink = on;
-	const blinkOption = GhosttyTerminalOption.GHOSTTY_TERMINAL_OPT_DEFAULT_CURSOR_BLINK;
-	const modeOption = GhosttyTerminalOption.GHOSTTY_TERMINAL_OPT_MODE;
-	try checked(terminalSet(terminal, modeOption, mode), VtError.WriteFailed);
-	try checked(terminalSet(terminal, blinkOption, blink), VtError.WriteFailed);
-	return Result.ok(null);
-}
-
-function applyGraphemeWidth(terminal: GhosttyTerminal): Result<void, VtError> {
-	let mode: GhosttyTerminalModeConfig = { mode: MODE_GRAPHEME_CLUSTER, value: true };
-	const modeDefault = GhosttyTerminalOption.GHOSTTY_TERMINAL_OPT_MODE_DEFAULT;
-	try checked(terminalSet(terminal, modeDefault, mode), VtError.WriteFailed);
-	return Result.ok(null);
-}
-
-function keepMode(terminal: GhosttyTerminal, mode: uint16, on: boolean): Result<void, VtError> {
-	let kept: GhosttyTerminalModeConfig = { mode: mode, value: on };
-	const modeOption = GhosttyTerminalOption.GHOSTTY_TERMINAL_OPT_MODE;
-	try checked(terminalSet(terminal, modeOption, kept), VtError.WriteFailed);
-	return Result.ok(null);
-}
-
-const CONTINUATION_MAX_BYTES: size_t = 1048576;
-
-function trackContinuation(terminal: GhosttyTerminal): Result<void, VtError> {
-	let limit = CONTINUATION_MAX_BYTES;
-	const option = GhosttyTerminalOption.GHOSTTY_TERMINAL_OPT_CONTINUATION_MAX_BYTES;
-	try checked(terminalSet(terminal, option, limit), VtError.WriteFailed);
-	return Result.ok(null);
-}
-
-function applyScrollback(terminal: GhosttyTerminal, lines: int64): Result<void, VtError> {
-	if (lines < 0) { return Result.err(VtError.ScrollbackInvalid); }
-	let bytes = SCROLLBACK_MAX_BYTES;
-	let kept = lines as uint64;
-	const bytesOption = GhosttyTerminalOption.GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES;
-	const linesOption = GhosttyTerminalOption.GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_LINES;
-	try checked(terminalSet(terminal, bytesOption, bytes), VtError.WriteFailed);
-	try checked(terminalSet(terminal, linesOption, kept), VtError.WriteFailed);
-	return Result.ok(null);
-}
-
 const MAX_GRID_SIDE = 65535;
 
 function gridSide(cells: int32, fail: VtError): Result<uint16, VtError> {
@@ -162,27 +102,10 @@ function gridSide(cells: int32, fail: VtError): Result<uint16, VtError> {
 	return Result.ok(cells as uint16);
 }
 
-function configure(
+function wrap(
 	terminal: GhosttyTerminal,
 	restored: boolean,
-	out anchor: GhosttyTrackedGridRef,
-): Result<void, VtError> {
-	try checked(vtTopTrack(terminal, anchor), VtError.AnchorFailed);
-	try applyColors(terminal, { r: 255, g: 255, b: 255 }, { r: 0, g: 0, b: 0 });
-	const blinking = try modeOn(terminal, MODE_CURSOR_BLINKING);
-	const graphemes = try modeOn(terminal, MODE_GRAPHEME_CLUSTER);
-	try applyBlinkDefault(terminal, true);
-	try applyGraphemeWidth(terminal);
-	if (restored) {
-		try keepMode(terminal, MODE_CURSOR_BLINKING, blinking);
-		try keepMode(terminal, MODE_GRAPHEME_CLUSTER, graphemes);
-	}
-	try applyScrollback(terminal, SCROLLBACK_LINES);
-	try trackContinuation(terminal);
-	return Result.ok(null);
-}
-
-function wrap(terminal: GhosttyTerminal, restored: boolean): Result<Vt, VtError> {
+): Result<Vt, VtError> {
 	let state: GhosttyRenderState;
 	let iterator: GhosttyRenderStateRowIterator;
 	let cells: GhosttyRenderStateRowCells;
@@ -220,15 +143,25 @@ function wrap(terminal: GhosttyTerminal, restored: boolean): Result<Vt, VtError>
 	});
 }
 
-export function create(this typeof Vt, cols: int32, rows: int32): Result<Vt, VtError> {
+export function create(
+	this typeof Vt,
+	cols: int32,
+	rows: int32,
+): Result<Vt, VtError> {
 	const wide = try gridSide(cols, VtError.CreateFailed);
 	const tall = try gridSide(rows, VtError.CreateFailed);
 	let terminal: GhosttyTerminal;
-	try checked(ghostty_terminal_new(vtAllocator(), terminal, wide, tall), VtError.CreateFailed);
+	try checked(
+		ghostty_terminal_new(vtAllocator(), terminal, wide, tall),
+		VtError.CreateFailed,
+	);
 	return wrap(terminal, false);
 }
 
-export function restore(this typeof Vt, snapshot: Readonly<Span<uint8>>): Result<Vt, VtError> {
+export function restore(
+	this typeof Vt,
+	snapshot: Readonly<Span<uint8>>,
+): Result<Vt, VtError> {
 	let decoder: GhosttySnapshotDecoder;
 	const opened = snapshotDecoder(vtAllocator(), decoder, snapshot);
 	try checked(opened, VtError.RestoreFailed);
@@ -278,10 +211,17 @@ function terminalString(
 }
 
 export function title(this vt: Vt): Result<string, VtError> {
-	return terminalString(vt.terminal, GhosttyTerminalData.GHOSTTY_TERMINAL_DATA_TITLE);
+	return terminalString(
+		vt.terminal,
+		GhosttyTerminalData.GHOSTTY_TERMINAL_DATA_TITLE,
+	);
 }
 
-export function linkAt(this vt: Vt, x: int32, y: int32): Result<string | null, VtError> {
+export function linkAt(
+	this vt: Vt,
+	x: int32,
+	y: int32,
+): Result<string | null, VtError> {
 	let at: GhosttyGridRef;
 	const viewport = GhosttyPointTag.GHOSTTY_POINT_TAG_VIEWPORT;
 	try checked(vtGridRef(vt.terminal, viewport, x, y, at), VtError.ReadFailed);
@@ -301,7 +241,10 @@ export function linkAt(this vt: Vt, x: int32, y: int32): Result<string | null, V
 }
 
 export function pwd(this vt: Vt): Result<string, VtError> {
-	return terminalString(vt.terminal, GhosttyTerminalData.GHOSTTY_TERMINAL_DATA_PWD);
+	return terminalString(
+		vt.terminal,
+		GhosttyTerminalData.GHOSTTY_TERMINAL_DATA_PWD,
+	);
 }
 
 export function resize(
@@ -313,7 +256,9 @@ export function resize(
 ): Result<void, VtError> {
 	const wide = try gridSide(cols, VtError.ResizeFailed);
 	const tall = try gridSide(rows, VtError.ResizeFailed);
-	if (cellWidth < 0 || cellHeight < 0) { return Result.err(VtError.CellSizeInvalid); }
+	if (cellWidth < 0 || cellHeight < 0) {
+		return Result.err(VtError.CellSizeInvalid);
+	}
 	const r = ghostty_terminal_resize(
 		vt.terminal,
 		wide,
@@ -328,22 +273,38 @@ export function resize(
 }
 
 function dark(this c: Rgb): boolean {
-	return 0.2126 * (c.r as float64) + 0.7152 * (c.g as float64) + 0.0722 * (c.b as float64) < 128;
+	return (
+		0.2126 * (c.r as float64) +
+			0.7152 * (c.g as float64) +
+			0.0722 * (c.b as float64) <
+		128
+	);
 }
 
-export function setDefaultColors(this vt: Vt, fg: Rgb, bg: Rgb): Result<void, VtError> {
+export function setDefaultColors(
+	this vt: Vt,
+	fg: Rgb,
+	bg: Rgb,
+): Result<void, VtError> {
 	try applyColors(vt.terminal, fg, bg);
 	vt.effects.dark = bg.dark();
 	if (try modeOn(vt.terminal, MODE_COLOR_SCHEME_REPORT)) {
-		pushAll(vt.effects.replies, (vt.effects.dark ? "\x1b[?997;1n" : "\x1b[?997;2n").asBytes());
+		pushAll(
+			vt.effects.replies,
+			(vt.effects.dark ? "\x1b[?997;1n" : "\x1b[?997;2n").asBytes(),
+		);
 	}
 	return Result.ok(null);
 }
 
-export function setPalette(this vt: Vt, colors: Readonly<Span<Rgb>>): Result<void, VtError> {
+export function setPalette(
+	this vt: Vt,
+	colors: Readonly<Span<Rgb>>,
+): Result<void, VtError> {
 	const option = GhosttyTerminalOption.GHOSTTY_TERMINAL_OPT_COLOR_PALETTE;
 	let palette: Colors256;
-	const defaultKey = GhosttyTerminalData.GHOSTTY_TERMINAL_DATA_COLOR_PALETTE_DEFAULT;
+	const defaultKey =
+		GhosttyTerminalData.GHOSTTY_TERMINAL_DATA_COLOR_PALETTE_DEFAULT;
 	if (colors.length > 256) { return Result.err(VtError.PaletteTooLong); }
 	if (
 		!ok(unset(vt.terminal, option, null)) ||
@@ -359,13 +320,20 @@ export function setPalette(this vt: Vt, colors: Readonly<Span<Rgb>>): Result<voi
 	return Result.ok(null);
 }
 
-export function setScrollback(this vt: Vt, lines: int64): Result<void, VtError> {
+export function setScrollback(
+	this vt: Vt,
+	lines: int64,
+): Result<void, VtError> {
 	return applyScrollback(vt.terminal, lines);
 }
 
-export function setPullScrollback(this vt: Vt, pull: boolean): Result<void, VtError> {
+export function setPullScrollback(
+	this vt: Vt,
+	pull: boolean,
+): Result<void, VtError> {
 	let on = pull;
-	const option = GhosttyTerminalOption.GHOSTTY_TERMINAL_OPT_RESIZE_PULL_SCROLLBACK;
+	const option =
+		GhosttyTerminalOption.GHOSTTY_TERMINAL_OPT_RESIZE_PULL_SCROLLBACK;
 	try checked(terminalSet(vt.terminal, option, on), VtError.WriteFailed);
 	return Result.ok(null);
 }
@@ -387,8 +355,14 @@ export function dropClipboardRead(this vt: Vt): void {
 	vt.effects.readAsked = false;
 }
 
-export function answerClipboard(this vt: Vt, text: string, allow: boolean): Result<void, VtError> {
-	if (!vt.effects.answerRead(text, allow)) { return Result.err(VtError.ReadFailed); }
+export function answerClipboard(
+	this vt: Vt,
+	text: string,
+	allow: boolean,
+): Result<void, VtError> {
+	if (!vt.effects.answerRead(text, allow)) {
+		return Result.err(VtError.ReadFailed);
+	}
 	return Result.ok(null);
 }
 
@@ -398,14 +372,12 @@ export function holding(this vt: Vt): boolean {
 	return since !== null && performance.now() - since < e.holdLimitMs;
 }
 
-// A hold older than the limit ends here: the terminal has no clock, and a program that never
-// releases would freeze the screen (terminal.h, "Timeouts").
+// A hold older than the limit ends here: the terminal has no clock, and a
+// program that never releases would freeze the screen (terminal.h, "Timeouts").
 function releaseExpiredHold(this vt: Vt): Result<void, VtError> {
 	const e = vt.effects;
 	if (e.heldSinceMs === null) { return Result.ok(null); }
-	let mode: GhosttyTerminalModeConfig = { mode: MODE_SYNC_OUTPUT, value: false };
-	const modeOption = GhosttyTerminalOption.GHOSTTY_TERMINAL_OPT_MODE;
-	try checked(terminalSet(vt.terminal, modeOption, mode), VtError.WriteFailed);
+	try setMode(vt.terminal, MODE_SYNC_OUTPUT, false);
 	e.heldSinceMs = null;
 	return Result.ok(null);
 }
@@ -421,7 +393,10 @@ export function update(this vt: Vt): Result<void, VtError> {
 	}
 	if (vt.holding()) { return Result.ok(null); }
 	try vt.releaseExpiredHold();
-	try checked(ghostty_render_state_update(vt.state, vt.terminal), VtError.UpdateFailed);
+	try checked(
+		ghostty_render_state_update(vt.state, vt.terminal),
+		VtError.UpdateFailed,
+	);
 	return Result.ok(null);
 }
 
@@ -432,10 +407,18 @@ export function compressionActivity(this vt: Vt): Result<uint64, VtError> {
 }
 
 export function compressStep(this vt: Vt): Result<boolean, VtError> {
-	const incremental = GhosttyTerminalCompressionMode.GHOSTTY_TERMINAL_COMPRESSION_MODE_INCREMENTAL;
-	let result = GhosttyTerminalCompressionResult.GHOSTTY_TERMINAL_COMPRESSION_RESULT_UNSUPPORTED;
-	try checked(vtCompress(vt.terminal, incremental, result), VtError.WriteFailed);
-	return Result.ok(result == GhosttyTerminalCompressionResult.GHOSTTY_TERMINAL_COMPRESSION_RESULT_PENDING);
+	const incremental =
+		GhosttyTerminalCompressionMode.GHOSTTY_TERMINAL_COMPRESSION_MODE_INCREMENTAL;
+	let result =
+		GhosttyTerminalCompressionResult.GHOSTTY_TERMINAL_COMPRESSION_RESULT_UNSUPPORTED;
+	try checked(
+		vtCompress(vt.terminal, incremental, result),
+		VtError.WriteFailed,
+	);
+	return Result.ok(
+		result ==
+			GhosttyTerminalCompressionResult.GHOSTTY_TERMINAL_COMPRESSION_RESULT_PENDING,
+	);
 }
 
 export function size(this vt: Vt): Result<[int32, int32], VtError> {
@@ -465,6 +448,8 @@ export function free(this vt: Vt): void {
 	}
 	freeHandles(vt.terminal, vt.state, vt.iterator, vt.cells);
 	if (!closed.ok) {
-		throw new Error("Vt.free: the terminal's effect callbacks could not be unwired");
+		throw new Error(
+			"Vt.free: the terminal's effect callbacks could not be unwired",
+		);
 	}
 }

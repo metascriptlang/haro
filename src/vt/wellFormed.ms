@@ -1,3 +1,4 @@
+import { GhosttyString } from "../../vendor/ghostty/include/ghostty/vt.h";
 import { pushAll } from "./vtNative";
 
 const REPLACEMENT_CHARACTER = "\u{fffd}";
@@ -44,4 +45,11 @@ export function wellFormedPrefix(bytes: Readonly<Span<uint8>>, maxBytes: int32):
 
 export function wellFormed(bytes: Readonly<Span<uint8>>): string {
 	return wellFormedPrefix(bytes, (bytes.length as int32) * 3);
+}
+
+export function boundedText(
+	text: Readonly<GhosttyString>,
+	maxBytes: int32,
+): string {
+	return wellFormedPrefix(text.ptr[0..text.len], maxBytes);
 }

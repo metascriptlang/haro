@@ -80,6 +80,11 @@ export function settle(this reports: ProgramReports): void {
 	reports.endTurn(wasWorking);
 }
 
+export function refuse(this reports: ProgramReports, error: string): void {
+	reports.error = error;
+	reports.revision += 1;
+}
+
 export function replace(this reports: ProgramReports, report: ProgramReport): void {
 	const wasWorking = reports.rootWorking();
 	reports.store(report);

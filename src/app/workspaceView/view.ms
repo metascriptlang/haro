@@ -117,7 +117,6 @@ export interface WorkspaceView {
 	area: PaneAreaModel;
 	hooks: PaneHooks[];
 	closing: HostCommand | null;
-	keepsEnded: boolean;
 	quitting: boolean;
 	started: (first: RunningPane) => void;
 	attached: Attached | null;

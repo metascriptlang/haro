@@ -132,7 +132,6 @@ export function open(
 		area: PaneAreaModel.open(first.cols, first.rows),
 		hooks: [],
 		closing: null,
-		keepsEnded: recording !== null,
 		quitting: false,
 		started: (first: RunningPane): void => {},
 		attached,

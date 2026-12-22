@@ -126,6 +126,6 @@ export function shellExited(
 	const h = v.hostOf(id.host);
 	if (h === null || !h.inProcess) { return; }
 	const _metadata = v.learnMetadata(id);
-	if (v.keepsEnded) { return; }
+	if (v.launch.recording !== null) { return; }
 	v.sendTo(h, { kind: CommandKind.ClosePane, pane: id.pane });
 }

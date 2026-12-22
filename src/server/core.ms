@@ -92,7 +92,7 @@ when (!windows) {
 		}
 		held.fd = fd;
 		const _cut = ftruncateFd(fd, 0);
-		const _named = writeFd(fd, socket, socket.length as uint64);
+		const _named = writeFd(fd, socket, socket.byteLength as uint64);
 		return CoreLock.Taken;
 	}
 
@@ -128,4 +128,19 @@ export async function launchHolder(
 		await sleepAsync(HOLDER_POLL_MS);
 	}
 	return Result.err(`the holder did not listen at ${holder} within ${HOLDER_START_MS / 1000} s; ${log} says why`);
+}
+
+when (!windows) {
+	import { readFile, removeAll } from "std/fs";
+	import { tmpDir } from "std/os";
+
+	test "the core lock names the whole of a socket path that is not ASCII" {
+		const lockPath = join(tmpDir(), `haro-core-${Date.now()}.lock`);
+		const socket = "/tmp/đường dẫn/haro.sock";
+		assert takeCoreLock(lockPath, socket) == CoreLock.Taken;
+		releaseCoreLock();
+		const named = readFile(lockPath);
+		const _removed = removeAll(lockPath);
+		assert named.ok && named.value == socket, named.ok ? named.value : "";
+	}
 }

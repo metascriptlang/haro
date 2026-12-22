@@ -1,5 +1,5 @@
 import { Axis, PaneId, cellRect } from "../../../../workspace/tree";
-import { dragStep as snapshotDragStep } from "../../../../surface/frame";
+import { FrameLine, dragStep } from "../../../../surface/frame";
 import {
 	CommandKind,
 	Tab,
@@ -14,7 +14,6 @@ import {
 	FrameLayout,
 	Segment,
 	currentAt,
-	dragStep,
 	frameOf,
 	frameLayoutView,
 	lineBox,
@@ -231,9 +230,11 @@ test "every divider names the last pane before it, the middle one of four column
 test "dragging a divider moves it by whole cells, negative toward the start" {
 	const w = opened(1);
 	split(w, 1, Axis.SideBySide);
-	const l = frame(w).lines[0];
-	assert l.dragStep(40.9, { cols: 1, rows: 1 }) == 0;
-	const right = l.dragStep(43.2, { cols: 1, rows: 1 });
+	const retained = frame(w);
+	const l = retained.lines[0];
+	const line = (): FrameLine => retained.frameLayoutView().lines[0];
+	assert line().dragStep(40.9, { cols: 1, rows: 1 }) == 0;
+	const right = line().dragStep(43.2, { cols: 1, rows: 1 });
 	assert right == 3;
 	must(w, {
 		kind: CommandKind.MoveDivider,
@@ -243,9 +244,10 @@ test "dragging a divider moves it by whole cells, negative toward the start" {
 	});
 	assert l.currentAt({ cols: 1, rows: 1 }) == 43;
 	assert frame(w).lines[0].at == 43;
-	assert l.dragStep(41.0, { cols: 1, rows: 1 }) == -2;
-	assert frame(splitOnce(1, Axis.Stacked)).lines[0].dragStep(14.0, { cols: 1, rows: 1 }) == 2;
-	assert frame(splitOnce(1, Axis.Stacked)).lines[0].dragStep(3.5, { cols: 1, rows: 1 }) == -9;
+	assert line().dragStep(41.0, { cols: 1, rows: 1 }) == -2;
+	const stacked = frame(splitOnce(1, Axis.Stacked)).frameLayoutView().lines[0];
+	assert stacked.dragStep(14.0, { cols: 1, rows: 1 }) == 2;
+	assert stacked.dragStep(3.5, { cols: 1, rows: 1 }) == -9;
 }
 
 test "a public snapshot reads the current divider before a new layout is published" {
@@ -258,13 +260,13 @@ test "a public snapshot reads the current divider before a new layout is publish
 		const current = retained.frameLayoutView();
 		assert initial.lines[0].at == at;
 		assert current.lines[0].at == at + 3;
-		assert snapshotDragStep(current.lines[0], at + 1, { cols: 1, rows: 1 }) == -2;
-		assert snapshotDragStep(current.lines[0], at + 3, { cols: 1, rows: 1 }) == 0;
+		assert current.lines[0].dragStep(at + 1, { cols: 1, rows: 1 }) == -2;
+		assert current.lines[0].dragStep(at + 3, { cols: 1, rows: 1 }) == 0;
 	}
 }
 
 test "without divider cells a drag snaps to the nearest cell boundary" {
-	const l = frame(splitOnce(0, Axis.SideBySide)).lines[0];
+	const l = frame(splitOnce(0, Axis.SideBySide)).frameLayoutView().lines[0];
 	assert l.dragStep(41.4, { cols: 0, rows: 0 }) == 0;
 	assert l.dragStep(41.6, { cols: 0, rows: 0 }) == 1;
 }

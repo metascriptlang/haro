@@ -154,11 +154,9 @@ function linesOf(
 		const frames = tab.root.ancestors(id, whole, divider) ?? [];
 		for (let i = frames.length - 1; i >= 0; i--) {
 			const f = frames[i];
-			let known = false;
-			for (const l of lines) {
-				if (l.split === f.split) { known = true; }
+			if (lines.some((l: DividerLine): boolean => l.split === f.split)) {
+				continue;
 			}
-			if (known) { continue; }
 			const size = f.rect.along(f.split.axis);
 			lines.push({
 				split: f.split,
@@ -199,6 +197,55 @@ function cellAt(axis: Axis, along: int32, cross: int32): [int32, int32] {
 	return axis == Axis.SideBySide ? [along, cross] : [cross, along];
 }
 
+function bandSegments(
+	lines: DividerLine[],
+	line: int32,
+	band: int32,
+	titles: TitleSpot[],
+	focus: CellRect,
+	divider: DividerCells,
+): Segment[] {
+	const out: Segment[] = [];
+	const l = lines[line];
+	const axis = l.split.axis;
+	const from = crossStart(l.rect, axis);
+	const to = from + crossLength(l.rect, axis);
+	let first: int32 = -1;
+	let focusedRun = false;
+	let glyphs = "";
+	for (let cross = from; cross <= to; cross++) {
+		const [x, y] = cellAt(axis, band, cross);
+		const inside = cross < to && !titled(titles, x, y);
+		const focused = inside && borders(focus, axis, l.at, cross, divider);
+		if (first >= 0 && (!inside || focusedRun != focused)) {
+			const [sx, sy] = cellAt(axis, band, first);
+			const [px, py] = cellAt(axis, band, first - 1);
+			out.push({
+				axis: axis,
+				x: sx,
+				y: sy,
+				length: cross - first,
+				glyphs: glyphs,
+				focused: focusedRun,
+				line: line,
+				joinsBefore: first == from && ownerAt(lines, px, py, divider) >= 0,
+				joinsAfter: cross == to && ownerAt(lines, x, y, divider) >= 0,
+			});
+			first = -1;
+			glyphs = "";
+		}
+		if (!inside) { continue; }
+		if (first < 0) {
+			first = cross;
+			focusedRun = focused;
+		}
+		if (divider.along(axis) > 0) {
+			glyphs += glyphAt(lines, x, y, divider, axis);
+		}
+	}
+	return out;
+}
+
 function segmentsOf(
 	lines: DividerLine[],
 	titles: TitleSpot[],
@@ -206,44 +253,11 @@ function segmentsOf(
 	divider: DividerCells,
 ): Segment[] {
 	const out: Segment[] = [];
-	for (let li: int32 = 0; li < lines.length; li++) {
-		const l = lines[li];
-		const axis = l.split.axis;
-		const from = crossStart(l.rect, axis);
-		const to = from + crossLength(l.rect, axis);
-		const bands = Math.max(divider.along(axis), 1);
-		for (let band = l.at; band < l.at + bands; band++) {
-			let first: int32 = -1;
-			let focusedRun = false;
-			let glyphs = "";
-			for (let cross = from; cross <= to; cross++) {
-				const [x, y] = cellAt(axis, band, cross);
-				const inside = cross < to && !titled(titles, x, y);
-				const focused = inside && borders(focus, axis, l.at, cross, divider);
-				if (first >= 0 && (!inside || focusedRun != focused)) {
-					const [sx, sy] = cellAt(axis, band, first);
-					const [px, py] = cellAt(axis, band, first - 1);
-					out.push({
-						axis: axis,
-						x: sx,
-						y: sy,
-						length: cross - first,
-						glyphs: glyphs,
-						focused: focusedRun,
-						line: li,
-						joinsBefore: first == from && ownerAt(lines, px, py, divider) >= 0,
-						joinsAfter: cross == to && ownerAt(lines, x, y, divider) >= 0,
-					});
-					first = -1;
-					glyphs = "";
-				}
-				if (!inside) { continue; }
-				if (first < 0) {
-					first = cross;
-					focusedRun = focused;
-				}
-				if (divider.along(axis) > 0) { glyphs += glyphAt(lines, x, y, divider, axis); }
-			}
+	for (let i: int32 = 0; i < lines.length; i++) {
+		const bands = Math.max(divider.along(lines[i].split.axis), 1);
+		for (let band = lines[i].at; band < lines[i].at + bands; band++) {
+			const found = bandSegments(lines, i, band, titles, focus, divider);
+			for (const s of found) { out.push(s); }
 		}
 	}
 	return out;
@@ -291,17 +305,6 @@ export function frameOf(
 		segments: segmentsOf(lines, titles, focus, divider),
 		titles: titles,
 	};
-}
-
-export function dragStep(
-	this l: DividerLine,
-	pointerCells: float64,
-	divider: DividerCells,
-): int32 {
-	const target = divider.along(l.split.axis) > 0
-		? Math.floor(pointerCells) as int32
-		: Math.floor(pointerCells + 0.5) as int32;
-	return target - l.currentAt(divider);
 }
 
 export function frameLayoutView(this f: FrameLayout): FrameLayoutView {

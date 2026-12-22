@@ -5,7 +5,7 @@ import { JSON } from "std/core/json";
 import { RemoteHost } from "../config/config";
 import { parse } from "../config/parse";
 import { Dial } from "./link";
-import { stateDir } from "../server/cli";
+import { stateDir } from "../server/statePaths";
 import { replaceFile } from "../server/replaceFile";
 
 export interface HostBook {

@@ -5,7 +5,7 @@ import { ChildProcess, ChildStream, env, spawn } from "std/process";
 import { ServerLink, attach } from "../../src/client/link";
 import { run } from "../../src/client/serverProcess";
 import { platformOf, serverIn, versionOf } from "../../src/client/ssh";
-import { resourceRootOf } from "../../src/server/haroServer";
+import { resourceRootOf } from "../../src/server/commands/resources";
 import { Message, MessageKind } from "../../src/server/protocol";
 import { connectToUnix } from "../../src/server/transport";
 import { Axis, PaneId } from "../../src/workspace/tree";

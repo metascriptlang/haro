@@ -3,7 +3,7 @@ import { dirname, join } from "std/fs/path";
 import { tmpDir } from "std/os";
 import { JSON, JsonKind } from "std/core/json";
 import { ViewStore } from "../surface/surface";
-import { stateDir } from "../server/cli";
+import { stateDir } from "../server/statePaths";
 
 interface Entries {
 	keys: string[];

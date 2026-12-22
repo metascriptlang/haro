@@ -81,7 +81,7 @@ export async function startHeld(
 		return null;
 	}
 	h.panes.push(pane);
-	await h.contextChanged(pane);
+	h.drain(pane);
 	return null;
 }
 

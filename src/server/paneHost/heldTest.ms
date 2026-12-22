@@ -12,10 +12,25 @@ when (!windows) {
 	import { ProgramState } from "../../vt/programStatus";
 	import { MAX_SCREEN_BYTES, ScreenFormat } from "../protocol";
 	import { screenText } from "../screenRig";
-	import { GoodbyeMode } from "../holderProtocol";
+	import {
+		GoodbyeMode,
+		HOLDER_VERSION,
+		HolderDecoder,
+		KIND_FOREGROUND,
+		KIND_HELLO,
+		KIND_SPAWN,
+		PreviousMode,
+		create as decoder,
+		encodeExited,
+		encodeForegroundIs,
+		encodeOutput,
+		encodeSpawned,
+		encodeWelcome,
+		push,
+	} from "../holderProtocol";
 	import { Holder, start, stop } from "../holderServer";
 	import { HolderLink, askForeground, goodbye, open as openLink } from "../holderLink";
-	import { connectToUnix } from "../transport";
+	import { CloseReason, Connection, connectToUnix, listenUnix } from "../transport";
 	import { CoreLock, releaseCoreLock, takeCoreLock } from "../core";
 
 	@include("unistd.h");
@@ -164,6 +179,68 @@ when (!windows) {
 			await r.host.closeAll();
 			r.holder.stop();
 			cleanUp(r.socket);
+		}
+	}
+
+	// Answers every spawn as a busy moment would: in one write, that the program
+	// runs and what it did first.
+	function answerAtOnce(conn: Connection): void {
+		const frames = HolderDecoder.decoder();
+		conn.start((chunk: uint8[]): void => {
+			const got = frames.push(chunk);
+			if (!got.ok) { return; }
+			for (const f of got.value) {
+				if (f.kind == KIND_HELLO) {
+					const _welcomed = conn.send(encodeWelcome({
+						version: HOLDER_VERSION, instance: "fake", pid: 1, build: "fake",
+						draining: false, previous: PreviousMode.None, panes: [],
+					}));
+				} else if (f.kind == KIND_SPAWN) {
+					const did = f.pane == (1 as uint32)
+						? encodeOutput(f.pane, [..."first words\r\n".asBytes()])
+						: encodeExited(f.pane, { exit: { code: 3, signal: null } });
+					const _ran = conn.send([...encodeSpawned(f.pane, { pid: 9 }), ...did]);
+				} else if (f.kind == KIND_FOREGROUND) {
+					const _told = conn.send(encodeForegroundIs(f.pane, {
+						pgid: 0, busy: false, foreground: "", unseen: false,
+					}));
+				}
+			}
+		}, (why: CloseReason): void => {});
+	}
+
+	test "what a held program prints, or that it exits, in the same moment it starts reaches its pane" {
+		const socket = socketIn();
+		const listening = listenUnix(socket, {
+			accepted: (c: Connection): void => { answerAtOnce(c); },
+			failed: (): void => {},
+		});
+		assert listening.ok;
+		const conn = await connectToUnix(socket, 2000);
+		assert conn.ok;
+		const link = await HolderLink.openLink(conn.value, (line: string): void => {}, socket);
+		assert link.ok;
+		const seen = new Seen();
+		const host = PaneHost.open(
+			{ command: "quiet", shellScripts: null, startIn: tmpDir(), originCwd: false },
+			sinkOf(seen), async (): Promise<Result<HolderLink, string>> => link);
+		const ws = Workspace.create({ cols: 1, rows: 1 });
+		assert ws.ok;
+		try {
+			for (let i = 0; i < 2; i++) {
+				const events = ws.value.apply({ kind: CommandKind.NewTab }, COLS, ROWS);
+				assert events.ok;
+				for (const e of events.value) { assert (await host.applyEvent(e)) === null, seen.fatal; }
+			}
+			assert await until((): boolean => (seen.printed.get(1) ?? "").includes("first words")),
+				`the pane shows nothing: ${seen.fatal}`;
+			assert await until((): boolean => seen.exits == "2:3 "), `exits ${seen.exits}`;
+		} finally {
+			link.value.relink = null;
+			await host.closeAll();
+			conn.value.close();
+			listening.value.close();
+			cleanUp(socket);
 		}
 	}
 

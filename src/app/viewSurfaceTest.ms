@@ -19,8 +19,9 @@ import {
 } from "./components/features/confirm/confirmModel";
 import { ConfirmClose } from "./components/features/confirm/confirmClose";
 import {
-	HostAsk, HostDialog, HostDialogModel, askForget, askPick, hostDialogView, open,
-} from "./components/features/hosts/hostDialog";
+	HostAsk, HostDialogModel, askForget, askPick, hostDialogView, open,
+} from "./components/features/hosts/hostDialogModel";
+import { HostDialog } from "./components/features/hosts/hostDialog";
 import {
 	Notice, NoticeModel, dismissNotice, noticeView, open, showNotice,
 } from "./components/features/notice/notice";

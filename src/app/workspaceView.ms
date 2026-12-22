@@ -154,7 +154,7 @@ import {
 	shut,
 	steppedPick,
 	visible,
-} from "./components/features/hosts/hostDialog";
+} from "./components/features/hosts/hostDialogModel";
 import { dismissNotice, noticeView } from "./components/features/notice/notice";
 
 const START_COLS: int32 = 80;

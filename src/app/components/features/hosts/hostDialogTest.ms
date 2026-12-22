@@ -8,8 +8,9 @@ import {
 import { AppCommand, AppCommandKind, HostDialogView } from "../../../../surface/surface";
 import { eventNodes, mockSurface, namedButton } from "../../../surfaceTestSupport";
 import {
-	HostAsk, HostDialog, HostDialogModel, askAdd, hostDialogView, open, shut,
-} from "./hostDialog";
+	HostAsk, HostDialogModel, askAdd, hostDialogView, open, shut,
+} from "./hostDialogModel";
+import { HostDialog } from "./hostDialog";
 
 test "host inputs dispatch edits and submission reads command-owned drafts and errors" {
 	const model = HostDialogModel.open();

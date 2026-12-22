@@ -27,7 +27,7 @@ import { CommandDone, writeText } from "../vt/vt";
 import { Action, KeyEntry } from "../input/bindings";
 import { AppCommandKind } from "../command/command";
 import { Step, Unit } from "../select/select";
-import { HostAsk } from "./components/features/hosts/hostDialog";
+import { HostAsk } from "./components/features/hosts/hostDialogModel";
 import { Closing, ask } from "./components/features/confirm/confirmModel";
 import { vtBuild } from "../vt/snapshot";
 import { Axis, Pane, PaneId, Placed, TabId, panes } from "../workspace/tree";

@@ -329,11 +329,6 @@ export async function closed(shell: Shell): Promise<void> {
 	await shell.shutdown();
 }
 
-export async function closeThen(shell: Shell, then: () => void): Promise<void> {
-	await closed(shell);
-	then();
-}
-
 export async function localCwd(shell: Shell): Promise<string | null> {
 	const uri = await shell.pwd();
 	if (uri === null) { return null; }

@@ -1,4 +1,4 @@
-import { Shell, closeThen, closed } from "./shell";
+import { Shell, closed } from "./shell";
 import { portOf } from "./shellPort";
 import { defaults } from "../config/config";
 import { IoFrame, settingsOf } from "./io";
@@ -118,15 +118,6 @@ test "relight repaints the cursor's row in the ink it is given" {
 	assert rows.rows[0].y == 0;
 	assert rows.rows[0].line.text.startsWith("hello");
 	await closed(shell);
-}
-
-test "closeThen runs its continuation once, after the shell is shut down" {
-	const shell = new Shell({ command: "", cwd: null, recording: "x" });
-	portOf(shell).fit(20, 3, 0, 0);
-	let ran = 0;
-	await closeThen(shell, (): void => { ran += 1; });
-	assert ran == 1;
-	assert (await shell.frame()) === null;
 }
 
 test "a shell shut down twice is closed once, and every call after it does nothing" {

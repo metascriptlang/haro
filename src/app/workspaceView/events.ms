@@ -105,7 +105,7 @@ export async function applyEvents(
 		const refusal = await h.panes.applyEvent(e);
 		if (e.kind == EventKind.PaneOpened) { v.paneOpened(h, e.pane, refusal); }
 	}
-	if (v.refitAll) { v.refitPanes(); }
+	if (v.area.refitAll) { v.refitPanes(); }
 	h.markSides();
 	v.showPending(h);
 	v.redraw();

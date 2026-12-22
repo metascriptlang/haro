@@ -20,7 +20,7 @@ import { registerChromeFont } from "../components/ui/chromeText";
 import { paneOf } from "../panes";
 import { CHROME_FONT_FAMILY } from "../theme";
 import { run } from "./commands";
-import { fitAll, laidOut } from "./fit";
+import { fitAll, laidOut, toggleSidebar } from "./fit";
 import { detachPanes } from "./hostLink";
 import { connect } from "./lifecycle";
 import { LinkState } from "./linkedHost";
@@ -101,17 +101,17 @@ test "a resize refits selected sessions before any server answers and preserves 
 	const backgroundCols = local.w.sessionWith(background)?.cols ?? 0;
 	const backgroundRows = local.w.sessionWith(background)?.rows ?? 0;
 	assert backgroundCols > 0 && backgroundRows > 0;
-	v.cols = 160;
-	v.rows = 48;
+	v.area.cols = 160;
+	v.area.rows = 48;
 	v.fitAll();
 	assert local.w.sessionWith(background)?.cols == backgroundCols;
 	assert local.w.sessionWith(background)?.rows == backgroundRows;
-	const wide = v.cols;
+	const wide = v.area.cols;
 	for (const h of [local, b]) {
 		const selected = h.w.activeSession();
 		assert selected !== null &&
-			selected.cols == v.cols &&
-			selected.rows == v.rows;
+			selected.cols == v.area.cols &&
+			selected.rows == v.area.rows;
 		for (const tab of h.w.tabs) {
 			const owner = h.w.sessionWith(tab.session);
 			if (owner === null) { throw new Error("tab has no session"); }
@@ -192,8 +192,7 @@ test "a shown sidebar takes the pane area's spare width, so the pane area holds 
 		registerChromeFont();
 		v.font.setFontFamily(CHROME_FONT_FAMILY);
 		v.sidebarTakesSpare = (): boolean => true;
-		v.setSidebarToggled(true);
-		flush();
+		assert v.sidebar.shown();
 		const area = (width: number): NeonEvent => {
 			const e = neonEvent("layout");
 			e.width = width;
@@ -202,19 +201,18 @@ test "a shown sidebar takes the pane area's spare width, so the pane area holds 
 		};
 		v.laidOut(area(803.25));
 		const cell = v.font.metrics.cellWidth();
-		const spare = v.spare();
-		const cols = v.cols;
+		const spare = v.area.spare();
+		const cols = v.area.cols;
 		assert cell > 0 && spare >= 0 && spare < cell, `${spare} of ${cell}`;
 		v.laidOut(area(803.25 - spare));
-		assert v.cols == cols && Math.abs(v.spare() - spare) < 0.001,
-			`${v.cols}/${cols} ${v.spare()}/${spare}`;
+		assert v.area.cols == cols && Math.abs(v.area.spare() - spare) < 0.001,
+			`${v.area.cols}/${cols} ${v.area.spare()}/${spare}`;
 		assert Math.abs(803.25 - spare - 2 * v.inset() - cols * cell) < 0.001,
 			`spare ${spare} inset ${v.inset()} cols ${cols} cell ${cell} ` +
 				`ratio ${PixelRatio.get()}`;
-		v.setSidebarToggled(false);
-		flush();
+		v.toggleSidebar();
 		v.laidOut(area(803.25 + 268));
-		assert v.spare() == 0;
+		assert v.area.spare() == 0;
 	} finally {
 		await closeAll(t);
 	}

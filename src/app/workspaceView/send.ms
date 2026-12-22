@@ -31,7 +31,7 @@ async function applyCommand(
 	h: LinkedHost,
 	c: WorkspaceCommand,
 ): Promise<void> {
-	const applied = h.w.apply(c, v.cols, v.rows);
+	const applied = h.w.apply(c, v.area.cols, v.area.rows);
 	if (!applied.ok) {
 		v.refused(c, applied.error);
 		return;
@@ -65,7 +65,7 @@ export function sendTo(
 		return;
 	}
 	if (c.kind == CommandKind.Fit) {
-		link.fit(v.cols, v.rows);
+		link.fit(v.area.cols, v.area.rows);
 	} else {
 		link.command(c);
 	}

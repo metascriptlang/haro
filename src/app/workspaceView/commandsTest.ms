@@ -240,13 +240,15 @@ test "the surface reads live queries and runs the same window dispatch" {
 			},
 		]);
 		flush();
-		assert v.sidebarShown();
-		v.setSidebarWanted(false);
+		assert v.sidebar.shown();
+		let hidden = defaults();
+		hidden.sidebarVisible = false;
+		v.setConfig(hidden);
 		flush();
-		assert !v.sidebarShown();
-		v.setSidebarWanted(true);
+		assert !v.sidebar.shown();
+		v.setConfig(defaults());
 		flush();
-		assert v.sidebarShown();
+		assert v.sidebar.shown();
 		const h = v.surface();
 		h.run({ kind: AppCommandKind.ResizeSidebar, cols: 31 });
 		let accented = defaults();
@@ -263,10 +265,10 @@ test "the surface reads live queries and runs the same window dispatch" {
 		assert h.notice(missing) === null;
 		h.run({ kind: AppCommandKind.DismissNotice, pane: missing });
 		assert h.notice(missing) === null;
-		const shown = v.sidebarShown();
+		const shown = v.sidebar.shown();
 		h.run({ kind: AppCommandKind.ToggleSidebar });
 		flush();
-		assert v.sidebarShown() != shown;
+		assert v.sidebar.shown() != shown;
 		v.run({ kind: AppCommandKind.ConfirmClose });
 		assert !v.quitting;
 		v.confirm.ask({ what: Closing.Pane, program: "vim", count: 1 }, 8, 800);

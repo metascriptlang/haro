@@ -32,7 +32,7 @@ function frameView(this v: WorkspaceView): FrameView {
 		layout: v.layout().frameLayoutView(),
 		look: { ...v.look() },
 		inset: v.inset(),
-		spare: v.spare(),
+		spare: v.area.spare(),
 	};
 }
 
@@ -66,9 +66,9 @@ export function surface(this v: WorkspaceView): HaroSurface {
 			return v.host.titleBar();
 		}),
 		hosts: v.tabs,
-		sidebarCols: v.sidebarCols,
-		sidebarLeft: v.sidebarLeft,
-		sidebarShown: v.sidebarShown,
+		sidebarCols: v.sidebar.cols,
+		sidebarLeft: v.sidebar.left,
+		sidebarShown: v.sidebar.shown,
 		metrics: v.font.metrics,
 		frame: accessor((): FrameView => v.frameView()),
 		closePrompt: accessor((): ClosePrompt => v.confirm.closePrompt()),

@@ -64,7 +64,7 @@ async function askClose(
 	}
 	v.closing = then;
 	const asked: CloseAsk = { what, program: "", count: ids.length as int32 };
-	v.confirm.ask(asked, v.font.metrics.cellWidth(), v.areaWidth);
+	v.confirm.ask(asked, v.font.metrics.cellWidth(), v.area.width);
 	flush();
 }
 

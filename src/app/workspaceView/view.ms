@@ -33,8 +33,10 @@ import { PaneMenuModel } from "../components/features/workspace/paneMenuModel";
 import { AgentFinderModel } from "../components/features/agents/agentFinderModel";
 import { ConfirmModel } from "../components/features/confirm/confirmModel";
 import { HostDialogModel } from "../components/features/hosts/hostDialogModel";
+import { SidebarModel } from "../components/features/sidebar/sidebarModel";
 import { LinkedHost } from "./linkedHost";
 import { LayoutTweaksModel } from "./layoutTweaksModel";
+import { PaneAreaModel } from "./paneAreaModel";
 
 export interface WindowHost {
 	titleBar: () => TitleStrip;
@@ -108,23 +110,11 @@ export interface WorkspaceView {
 	setLayout: Setter<FrameLayout>;
 	tabs: Accessor<SidebarHost[]>;
 	setTabs: Setter<SidebarHost[]>;
-	sidebarShown: Accessor<boolean>;
-	setSidebarWanted: Setter<boolean>;
-	setSidebarToggled: Setter<boolean | null>;
-	sidebarCols: Accessor<int32>;
-	setSidebarCols: Setter<int32>;
-	sidebarLeft: Accessor<boolean>;
+	sidebar: SidebarModel;
 	look: Accessor<FrameLook>;
 	theme: Accessor<ViewTheme>;
 	inset: Accessor<float64>;
-	areaWidth: number;
-	areaHeight: number;
-	spare: Accessor<number>;
-	setSpare: Setter<number>;
-	spareMeasured: number;
-	cols: int32;
-	rows: int32;
-	refitAll: boolean;
+	area: PaneAreaModel;
 	hooks: PaneHooks[];
 	closing: HostCommand | null;
 	keepsEnded: boolean;

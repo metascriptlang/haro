@@ -1,9 +1,9 @@
-import { accessor, createSignal } from "../../../../neon/src/core/signal";
+import { createSignal } from "../../../../neon/src/core/signal";
 import { createEffect } from "../../../../neon/src/core/effect";
 import { createMemo } from "../../../../neon/src/core/memo";
 import { flush } from "../../../../neon/src/core/runtime";
 import { Cleanup } from "../../../../neon/src/core/types";
-import { Config, SidebarSide, dividerCellsOf } from "../../config/config";
+import { Config, dividerCellsOf } from "../../config/config";
 import { HostId, HostPane } from "../../workspace/hosted";
 import { CommandKind } from "../../workspace/workspace";
 import { Attached, Dial, ServerLink } from "../../client/link";
@@ -37,6 +37,11 @@ import {
 	open,
 } from "../components/features/confirm/confirmModel";
 import { HostDialogModel, open } from "../components/features/hosts/hostDialogModel";
+import {
+	SidebarModel,
+	configChanged,
+	open,
+} from "../components/features/sidebar/sidebarModel";
 import { closeWindow } from "./closing";
 import { desktopFor } from "./desktop";
 import { relayout } from "./fit";
@@ -44,6 +49,7 @@ import { attachHost, dialHost } from "./hostLink";
 import { pushHost } from "./hostList";
 import { LayoutTweaksModel, open } from "./layoutTweaksModel";
 import { emptyFrame, lookOf, newPaneCwdOf, themeOf } from "./look";
+import { PaneAreaModel, open } from "./paneAreaModel";
 import { focusedHooks, wakeInProcessPanes } from "./paneHooks";
 import { sendTo } from "./send";
 import { badgeOf } from "./sidebarHosts";
@@ -76,12 +82,6 @@ export function open(
 	const [tabs, setTabs] = createSignal<SidebarHost[]>([]);
 	const [tabRename, setTabRename] = createSignal<TabRenameView | null>(null);
 	const [shown, setShown] = createSignal<HostId>(0 as HostId);
-	const [wanted, setWanted] = createSignal<boolean>(started.sidebarVisible);
-	const [toggled, setToggled] = createSignal<boolean | null>(null);
-	const [sidebarCols, setSidebarCols] = createSignal<int32>(
-		started.sidebarWidth as int32,
-	);
-	const [spare, setSpare] = createSignal<number>(0);
 	const [config, setConfig] = createSignal<Config>(started, { equals: false });
 	const store = openViewStore(host.viewStore, host.report.note);
 	const v: WorkspaceView = {
@@ -125,25 +125,11 @@ export function open(
 		setLayout,
 		tabs,
 		setTabs,
-		sidebarShown: accessor((): boolean => toggled() ?? wanted()),
-		setSidebarWanted: setWanted,
-		setSidebarToggled: setToggled,
-		sidebarCols,
-		setSidebarCols,
-		sidebarLeft: createMemo<boolean>(
-			(): boolean => config().sidebarPosition == SidebarSide.Left,
-		),
+		sidebar: SidebarModel.open(config),
 		look: createMemo<FrameLook>((): FrameLook => lookOf(config())),
 		theme: createMemo<ViewTheme>((): ViewTheme => themeOf(config())),
 		inset: createMemo<float64>((): float64 => config().padding),
-		areaWidth: 0,
-		areaHeight: 0,
-		spare,
-		setSpare,
-		spareMeasured: 0,
-		cols: first.cols,
-		rows: first.rows,
-		refitAll: false,
+		area: PaneAreaModel.open(first.cols, first.rows),
 		hooks: [],
 		closing: null,
 		keepsEnded: recording !== null,
@@ -159,13 +145,9 @@ export function open(
 function reconfigure(this v: WorkspaceView, change: ConfigChange): void {
 	if (change.outcome === ConfigOutcome.Refused) { return; }
 	const c = change.config;
-	if (c.sidebarWidth != v.config().sidebarWidth) {
-		v.setSidebarCols(c.sidebarWidth as int32);
-	}
+	v.sidebar.configChanged(v.config(), c);
 	v.setConfig(c);
 	v.launch.cwd = newPaneCwdOf(c);
-	v.setSidebarWanted(c.sidebarVisible);
-	v.setSidebarToggled(null);
 	for (const h of v.hosts) { h.w.dividerCells = dividerCellsOf(c); }
 	flush();
 	v.font.reconfigured(c, change.family);

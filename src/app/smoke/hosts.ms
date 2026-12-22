@@ -37,7 +37,7 @@ export async function smokeHosts(
 ): Promise<void> {
 	const t: Tally = { failed: 0 };
 	t.checked(
-		await until((): boolean => v.cols > 0 && modelOf(v, 1) !== null),
+		await until((): boolean => v.area.cols > 0 && modelOf(v, 1) !== null),
 		"the window attached to the local server and shows its pane 1",
 	);
 	await typedMarker(t, v, 1, "local-1");

@@ -40,8 +40,8 @@ export function redraw(this v: WorkspaceView): void {
 	}
 	const f = frameOf(
 		tab,
-		v.cols,
-		v.rows,
+		v.area.cols,
+		v.area.rows,
 		h.w.dividerCells,
 		(id: PaneId): string => v.paneTitle(h, id),
 	);
@@ -62,7 +62,7 @@ export function showHost(this v: WorkspaceView, h: LinkedHost): void {
 }
 
 export function refitPanes(this v: WorkspaceView): void {
-	v.refitAll = false;
+	v.area.refitAll = false;
 	for (const h of v.hosts) {
 		for (const tab of h.w.tabs) {
 			for (const p of h.placedPanes(tab)) { h.panes.refit(p.pane.id, p.rect); }

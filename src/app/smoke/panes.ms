@@ -52,10 +52,10 @@ async function splitting(t: Tally, v: WorkspaceView): Promise<void> {
 		left !== null &&
 			top !== null &&
 			below !== null &&
-			left.cols + divider.cols + top.cols == v.cols &&
-			top.rows + divider.rows + below.rows == v.rows &&
+			left.cols + divider.cols + top.cols == v.area.cols &&
+			top.rows + divider.rows + below.rows == v.area.rows &&
 			below.x == top.x,
-		`three panes tile ${v.cols}x${v.rows} cells around their dividers`,
+		`three panes tile ${v.area.cols}x${v.area.rows} cells around their dividers`,
 	);
 	t.checked(v.layout().segments.length > 0, "the frame draws dividers");
 	const _settled = await pause(1500);
@@ -79,7 +79,7 @@ async function zooming(t: Tally, v: WorkspaceView): Promise<void> {
 	);
 	const zoomed = rectOf(v, 3);
 	t.checked(
-		zoomed !== null && zoomed.cols == v.cols && zoomed.rows == v.rows,
+		zoomed !== null && zoomed.cols == v.area.cols && zoomed.rows == v.area.rows,
 		"the zoomed pane fills the tab",
 	);
 	act(v, Action.TogglePaneZoom);
@@ -147,8 +147,8 @@ async function closingBusy(t: Tally, v: WorkspaceView): Promise<void> {
 	);
 	const grown = rectOf(v, 2);
 	t.checked(
-		grown !== null && grown.rows == v.rows,
-		`pane 2 grows to the tab's ${v.rows} rows once the pane below it closes`,
+		grown !== null && grown.rows == v.area.rows,
+		`pane 2 grows to the tab's ${v.area.rows} rows once the pane below it closes`,
 	);
 	const m2 = modelOf(v, 2);
 	t.checked(
@@ -171,7 +171,7 @@ export async function smokePanes(
 ): Promise<void> {
 	const t: Tally = { failed: 0 };
 	t.checked(
-		await until((): boolean => v.cols > 0 && v.primary().panes.cellWidth > 0),
+		await until((): boolean => v.area.cols > 0 && v.primary().panes.cellWidth > 0),
 		"the window laid out a grid of cells",
 	);
 	const _prompt = await pause(1500);

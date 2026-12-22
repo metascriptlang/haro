@@ -69,7 +69,7 @@ export async function smokeAttach(
 	t.checked(
 		await until(
 			(): boolean =>
-				v.cols > 0 && v.primary().panes.cellWidth > 0 && modelOf(v, 1) !== null,
+				v.area.cols > 0 && v.primary().panes.cellWidth > 0 && modelOf(v, 1) !== null,
 		),
 		"the window attached and shows the server's first pane",
 	);

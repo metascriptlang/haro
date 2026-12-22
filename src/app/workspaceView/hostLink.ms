@@ -154,7 +154,7 @@ export async function attachHost(
 		if (h === v.primary()) { link.command({ kind: CommandKind.NewTab }); }
 		v.showHosts();
 	}
-	link.fit(v.cols, v.rows);
+	link.fit(v.area.cols, v.area.rows);
 	v.listenTo(h, link);
 	resumeInput(h, link);
 }
@@ -207,8 +207,8 @@ export async function dialHost(
 		dial,
 		uploading,
 		vtBuild(),
-		v.cols,
-		v.rows,
+		v.area.cols,
+		v.area.rows,
 		ATTACH_TIMEOUT_MS,
 	);
 	h.dialing = false;

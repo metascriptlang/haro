@@ -496,3 +496,30 @@ test "inherited state crosses the handshake framed" {
 	const back = JSON.parse<Inherited>((unframed(bytes) as uint8[]).asString());
 	assert back.ok && back.value.args.join(" ") == "run --detach" && back.value.limits[0].hard == 9223372036854775807 as uint64;
 }
+
+test "the job's plist is exactly this text" {
+	const p = plist("/x/haro-server", "/home", "/l/s.log", "l.1", "/tmp/d/r", 18);
+	assert p.ok && p.value ==
+		`<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>` +
+		`<key>Label</key><string>l.1</string>` +
+		`<key>ProgramArguments</key><array><string>/x/haro-server</string>` +
+		`<string>--haro-launchd</string></array>` +
+		`<key>EnvironmentVariables</key><dict>` +
+		`<key>HARO_LAUNCHD_DETACH</key><string>/tmp/d/r</string></dict>` +
+		`<key>WorkingDirectory</key><string>/home</string>` +
+		`<key>StandardInPath</key><string>/dev/null</string>` +
+		`<key>StandardOutPath</key><string>/dev/null</string>` +
+		`<key>StandardErrorPath</key><string>/l/s.log</string>` +
+		`<key>ProcessType</key><string>Interactive</string>` +
+		`<key>RunAtLoad</key><false/><key>KeepAlive</key><false/>` +
+		`<key>AbandonProcessGroup</key><true/>` +
+		`<key>Umask</key><integer>18</integer></dict></plist>`,
+		p.ok ? p.value : p.error;
+}
+
+test "the handshake frame is a little-endian u32 length, then its bytes" {
+	assert framed([104, 105]).join(" ") == "2 0 0 0 104 105";
+	const long = framed("x".repeat(0x010203).asBytes());
+	assert long.slice(0, 4).join(" ") == "3 2 1 0";
+	assert unframed([2, 0, 0, 0, 104, 105, 9])?.join(" ") == "104 105";
+}

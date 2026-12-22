@@ -508,3 +508,26 @@ test "the fallback pane runs ssh with every argument quoted for the shell" {
 	assert command.endsWith("'--' 'me@box'");
 	assert quoted("it's") == "'it'\\''s'";
 }
+
+test "the remote install and the proxy run exactly these commands" {
+	assert unpackScript() ==
+		`set -e; d="$HOME/.haro"; mkdir -p "$d"; ` +
+		`t=$(mktemp -d "$d/.upload-XXXXXX"); trap 'rm -rf "$t"' EXIT; ` +
+		`tar -xzf - -C "$t"; p="$t/haro-server"; ` +
+		`if [ -d "$t/Haro Server.app" ]; then ` +
+		`p="$t/Haro Server.app/Contents/MacOS/haro-server"; fi; ` +
+		`"$p" install "$t" "$d"`;
+	assert proxyCommand(null) == "~/'.haro/bin/haro-server' proxy";
+	assert proxyCommand("/run/h/s.sock") ==
+		"env HARO_SOCKET='/run/h/s.sock' ~/'.haro/bin/haro-server' proxy " +
+		"--state-dir '/run/h'";
+	const args = sshArgs("me@box", "uname -sm");
+	assert args[0] == "ssh" && args.slice(-3).join(" ") == "-- me@box uname -sm";
+	const options = args.slice(1, -3).filter((a: string): boolean =>
+		!a.startsWith("ControlPath="));
+	assert options.join(" ") == "-o BatchMode=yes -o ConnectTimeout=10 " +
+		"-o ControlMaster=auto -o -o ControlPersist=300 " +
+		"-o ServerAliveInterval=15 -o ServerAliveCountMax=3";
+	assert args.some((a: string): boolean =>
+		a.startsWith("ControlPath=") && a.endsWith("/.haro/ssh/%C"));
+}

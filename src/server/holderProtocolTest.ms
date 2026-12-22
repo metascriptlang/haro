@@ -561,3 +561,70 @@ test "coalesced frames from independent pushes produce same result as single pus
 		assert sameBytes(allAtOnce[i].payload, oneByOne[i].payload), `frame ${i} payload mismatch`;
 	}
 }
+
+function frameText(bytes: uint8[]): string {
+	const header = bytes.slice(0, HOLDER_HEADER_BYTES).join(" ");
+	return `${header}|${bytes.slice(HOLDER_HEADER_BYTES).asString()}`;
+}
+
+test "a frame is its kind, then its pane and length as little-endian u32, then its bytes" {
+	assert frameText(encodeInput(0x04030201 as uint32, [104, 105])) == "3 1 2 3 4 2 0 0 0|hi";
+	assert frameText(encodeOutput(1 as uint32, [104, 105])) == "103 1 0 0 0 2 0 0 0|hi";
+	assert frameText(encodeTail(1 as uint32, [104, 105])) == "102 1 0 0 0 2 0 0 0|hi";
+	assert frameText(encodeRelease(7 as uint32)) == "6 7 0 0 0 0 0 0 0|";
+	assert frameText(encodeForeground(7 as uint32)) == "8 7 0 0 0 0 0 0 0|";
+	assert frameText(encodeDrain()) == "9 0 0 0 0 0 0 0 0|";
+	assert frameText(encodeBye()) == "107 0 0 0 0 0 0 0 0|";
+	const long = encodeInput(1 as uint32, "x".repeat(0x010203).asBytes());
+	assert long.slice(0, HOLDER_HEADER_BYTES).join(" ") == "3 1 0 0 0 3 2 1 0";
+}
+
+test "a server's control frames keep the exact text version 1 writes" {
+	assert frameText(encodeHello({ version: 1 })) == `1 0 0 0 0 13 0 0 0|{"version":1}`;
+	assert frameText(encodeSpawn(5 as uint32, {
+		commandLine: "sh", cols: 80, rows: 24, cwd: null, cellWidth: 8,
+		cellHeight: 16, shellScripts: "/s", env: ["A=1"],
+	})) == "2 5 0 0 0 115 0 0 0|" +
+		`{"commandLine":"sh","cols":80,"rows":24,"cwd":null,"cellWidth":8,` +
+		`"cellHeight":16,"shellScripts":"/s","env":["A=1"]}`;
+	assert frameText(encodeResize(5 as uint32, {
+		cols: 80, rows: 24, cellWidth: 8, cellHeight: 16,
+	})) == `4 5 0 0 0 51 0 0 0|{"cols":80,"rows":24,"cellWidth":8,"cellHeight":16}`;
+	assert frameText(encodeSignal(5 as uint32, { signal: 15 })) ==
+		`5 5 0 0 0 13 0 0 0|{"signal":15}`;
+	assert frameText(encodeGoodbye({ mode: GoodbyeMode.Handover })) ==
+		`7 0 0 0 0 19 0 0 0|{"mode":"Handover"}`;
+	assert frameText(encodeGoodbye({ mode: GoodbyeMode.Shutdown })) ==
+		`7 0 0 0 0 19 0 0 0|{"mode":"Shutdown"}`;
+}
+
+test "a holder's control frames keep the exact text version 1 writes" {
+	const welcome = encodeWelcome({
+		version: 1, instance: "i", pid: 7 as uint32, build: "b",
+		draining: false, previous: PreviousMode.Crash,
+		panes: [
+			{ id: 1 as uint32, pid: 2 as uint32, cols: 80, rows: 24, exit: null },
+			{
+				id: 2 as uint32, pid: 3 as uint32, cols: 80, rows: 24,
+				exit: { code: 0 as int32 | null, signal: null },
+			},
+		],
+	});
+	assert welcome.slice(HOLDER_HEADER_BYTES).asString() ==
+		`{"version":1,"instance":"i","pid":7,"build":"b","draining":false,` +
+		`"previous":"Crash","panes":[` +
+		`{"id":1,"pid":2,"cols":80,"rows":24,"exit":null},` +
+		`{"id":2,"pid":3,"cols":80,"rows":24,"exit":{"code":0,"signal":null}}]}`;
+	assert welcome[0] == KIND_WELCOME;
+	assert frameText(encodeSpawned(1 as uint32, { pid: 9 as uint32 })) ==
+		`104 1 0 0 0 9 0 0 0|{"pid":9}`;
+	assert frameText(encodeSpawnFailed(1 as uint32, { error: "no" })) ==
+		`105 1 0 0 0 14 0 0 0|{"error":"no"}`;
+	assert frameText(encodeExited(1 as uint32, {
+		exit: { code: null, signal: 9 as int32 | null },
+	})) == `106 1 0 0 0 33 0 0 0|{"exit":{"code":null,"signal":9}}`;
+	assert frameText(encodeForegroundIs(1 as uint32, {
+		pgid: 4, busy: true, foreground: "vi", unseen: false,
+	})) == `108 1 0 0 0 55 0 0 0|` +
+		`{"pgid":4,"busy":true,"foreground":"vi","unseen":false}`;
+}

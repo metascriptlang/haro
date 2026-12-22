@@ -224,15 +224,14 @@ async function stop(this p: Panes, id: PaneId): Promise<void> {
 }
 
 export async function apply(this p: Panes, e: WorkspaceEvent): Promise<TermError | null> {
-	if (e.kind == EventKind.PaneOpened) {
-		return await p.start(e.pane, e.origin, e.rect);
-	}
-	if (e.kind == EventKind.PaneResized) {
-		p.refit(e.pane, e.rect);
-	} else if (e.kind == EventKind.PaneClosed) {
-		await p.stop(e.pane);
-	} else if (e.kind == EventKind.FocusChanged) {
-		p.focused = e.pane;
+	match (e.kind) {
+		EventKind.PaneOpened => {
+			return await p.start(e.pane, e.origin, e.rect);
+		},
+		EventKind.PaneResized => { p.refit(e.pane, e.rect); },
+		EventKind.PaneClosed => { await p.stop(e.pane); },
+		EventKind.FocusChanged => { p.focused = e.pane; },
+		_ => {},
 	}
 	return null;
 }

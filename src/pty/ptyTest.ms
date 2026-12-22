@@ -3,26 +3,20 @@ import {
 	NativePty,
 	busy,
 	close,
-	comSpecCommand,
 	exitCode,
-	envBlock,
 	exitSignal,
 	foreground,
-	jobRunning,
-	mergedEnv,
-	newestProgram,
-	nulSeparated,
 	open,
-	procArgs,
 	read,
 	readsUnseen,
 	resize,
-	sortedByName,
 	spawn,
 	toPty,
 	wait,
 	write,
 } from "./pty";
+import { jobRunning, newestProgram, nulSeparated, procArgs } from "./processes";
+import { comSpecCommand, envBlock, mergedEnv, sortedByName } from "./childEnv";
 import { ensureDir, normalize, remove, removeAll, writeFile } from "std/fs";
 import { tmpDir } from "std/os";
 import { bash5OnPath, drainText, withPty } from "./ptyRig";

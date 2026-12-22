@@ -1,7 +1,12 @@
 import { MouseButton } from "./mouseButton";
 import { KeyEvent } from "../keys/keys";
 import { CellInk } from "../grid/lines";
-import { NativePty, argvOf, open as openNative, toPty as asNativePty } from "../pty/pty";
+import {
+	NativePty,
+	open as openNative,
+	toPty as asNativePty,
+} from "../pty/pty";
+import { argvOf } from "../pty/processes";
 import { Replay, ofText, toPty } from "../pty/replay";
 import { Pty, PtyError } from "../pty/transport";
 import { RemotePty, Seed, asPty, dropInbound, empty, exited, feed, held, takeTyped } from "../pty/remote";

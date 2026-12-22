@@ -107,7 +107,7 @@ const SERVER_TAILNET_PORT: int32 = 7681;
 const MAX_PORT: int64 = 65535;
 
 when (windows) {
-	import { defaultCommand } from "../pty/pty";
+	import { defaultCommand } from "../pty/childEnv";
 
 	function defaultShell(): string {
 		return defaultCommand();

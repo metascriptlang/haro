@@ -27,7 +27,7 @@ export async function privateServer(what: string): Promise<PrivateServer> {
 	when (windows) {
 		fail(`${what}: a Haro server does not run on Windows yet`);
 	} else {
-		const dir = join(tmpDir(), `haro-${what}-${Date.now()}`);
+		const dir = join(tmpDir(), `${what}-${Date.now()}`);
 		const path = join(dir, "haro.sock");
 		const _chosen = env.set("HARO_SOCKET", path);
 		const started = await connectLocal(path);

@@ -11,7 +11,6 @@ import {
 	holderSocketRefusal,
 	launchHolder,
 	linkHolders,
-	takeCoreLock,
 } from "../core";
 import { HolderLink } from "../holderLink";
 import { HolderStart } from "../paneHost";
@@ -21,6 +20,10 @@ import { socketPath } from "../transport";
 import { resourceRoot } from "./resources";
 import { leaveSession } from "./session";
 import { logIn, logged, stateDirOf } from "./stateLog";
+
+when (!windows) {
+	import { takeCoreLock } from "../core";
+}
 
 when (macos) {
 	import { DIRECT_ENV } from "../launchd/inherited";

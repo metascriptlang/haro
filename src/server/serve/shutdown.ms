@@ -1,4 +1,3 @@
-import { releaseCoreLock } from "../core";
 import { closeAll, endHeld, handover } from "../paneHost";
 import { MessageKind, pausesInput } from "../protocol";
 import { save } from "../trace";
@@ -7,6 +6,10 @@ import { Client } from "./client";
 import { sendTo } from "./delivery";
 import { keepNow } from "./keep";
 import { Server, log } from "./server";
+
+when (!windows) {
+	import { releaseCoreLock } from "../core";
+}
 
 const FLUSH_ON_EXIT_MS: int32 = 2000;
 const PAUSE_MS: float64 = 2000;

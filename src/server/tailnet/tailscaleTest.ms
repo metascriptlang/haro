@@ -13,33 +13,34 @@ import {
 	tailnetSelf,
 } from "./tailscale";
 
-test "a slow whois runs off the loop, so the loop keeps turning while it answers" {
-	when (windows) { return; }
-	const dir = `${cwd()}/out/slowWhois`;
-	assert ensureDir(dir).ok;
-	const script = `${dir}/tailscale`;
-	assert writeFile(
-		script,
-		`#!/bin/sh\nsleep 1\ncat '${cwd()}/${TESTDATA}whoisOwn.json'\n`,
-	).ok;
-	assert chmod(script, 0o755).ok;
-	let ticks = 0;
-	const timer = setInterval((): void => { ticks += 1; }, 10);
-	const started = performance.now();
-	const r = await admittedVia(
-		[script],
-		"100.100.1.2:5000",
-		ME,
-		TailnetAllow.Owner,
-	);
-	clearInterval(timer);
-	assert r.ok, r.ok ? "" : r.error.detail;
-	assert performance.now() - started >= 900;
-	assert ticks >= 20, `${ticks}`;
-	const began = performance.now();
-	const hung = await runCliPolled(["/bin/sh"], ["-c", "sleep 10"], 200);
-	assert faultOf(hung) == TailnetFault.Timeout;
-	assert performance.now() - began < 5000;
+when (!windows) {
+	test "a slow whois runs off the loop, so the loop keeps turning while it answers" {
+		const dir = `${cwd()}/out/slowWhois`;
+		assert ensureDir(dir).ok;
+		const script = `${dir}/tailscale`;
+		assert writeFile(
+			script,
+			`#!/bin/sh\nsleep 1\ncat '${cwd()}/${TESTDATA}whoisOwn.json'\n`,
+		).ok;
+		assert chmod(script, 0o755).ok;
+		let ticks = 0;
+		const timer = setInterval((): void => { ticks += 1; }, 10);
+		const started = performance.now();
+		const r = await admittedVia(
+			[script],
+			"100.100.1.2:5000",
+			ME,
+			TailnetAllow.Owner,
+		);
+		clearInterval(timer);
+		assert r.ok, r.ok ? "" : r.error.detail;
+		assert performance.now() - started >= 900;
+		assert ticks >= 20, `${ticks}`;
+		const began = performance.now();
+		const hung = await runCliPolled(["/bin/sh"], ["-c", "sleep 10"], 200);
+		assert faultOf(hung) == TailnetFault.Timeout;
+		assert performance.now() - began < 5000;
+	}
 }
 
 test "a non-tailnet remote is refused before asking Tailscale" {
@@ -59,23 +60,24 @@ test "no CLI at any candidate is CliMissing naming each" {
 	assert faultOf(status) == TailnetFault.CliMissing;
 }
 
-test "a CLI that fails reports its stderr, and one that hangs times out" {
-	when (windows) { return; }
-	const failed = runCli(
-		["/bin/sh"],
-		["-c", "echo peer not found >&2; exit 1"],
-		5000,
-	);
-	assert faultOf(failed) == TailnetFault.CliFailed;
-	assert !failed.ok && failed.error.detail == "peer not found";
-	const stopped = statusVia(["false"]);
-	assert faultOf(stopped) == TailnetFault.NotRunning;
-	const started = performance.now();
-	const hung = runCli(["/bin/sh"], ["-c", "sleep 10"], 200);
-	assert faultOf(hung) == TailnetFault.Timeout;
-	assert performance.now() - started < 5000;
-	const said = runCli(["/bin/sh"], ["-c", "echo '{\"a\":1}'"], 5000);
-	assert said.ok && said.value == '{"a":1}\n';
+when (!windows) {
+	test "a CLI that fails reports its stderr, and one that hangs times out" {
+		const failed = runCli(
+			["/bin/sh"],
+			["-c", "echo peer not found >&2; exit 1"],
+			5000,
+		);
+		assert faultOf(failed) == TailnetFault.CliFailed;
+		assert !failed.ok && failed.error.detail == "peer not found";
+		const stopped = statusVia(["false"]);
+		assert faultOf(stopped) == TailnetFault.NotRunning;
+		const started = performance.now();
+		const hung = runCli(["/bin/sh"], ["-c", "sleep 10"], 200);
+		assert faultOf(hung) == TailnetFault.Timeout;
+		assert performance.now() - started < 5000;
+		const said = runCli(["/bin/sh"], ["-c", "echo '{\"a\":1}'"], 5000);
+		assert said.ok && said.value == '{"a":1}\n';
+	}
 }
 
 test "live: this host's Tailscale answers or says it is not running" {

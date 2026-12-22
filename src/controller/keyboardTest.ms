@@ -196,7 +196,8 @@ test "a configured keybind sends its text, ahead of a built-in chord on the same
 		assert atBottomOf(t);
 		assert handled(settled(clip, c, t, c.keyDown(t, key("KeyC", CTRL | SHIFT))));
 		assert sink.sent == "\x1b[13;2uc";
-		assert !handled(settled(clip, c, t, c.keyDown(t, key("Enter", CTRL))));
+		const unbound = key("Enter", CTRL | ALT);
+		assert !handled(settled(clip, c, t, c.keyDown(t, unbound)));
 	}).ok;
 }
 
@@ -553,16 +554,24 @@ test "the font size and config chords are handed to the window as asks, and a fu
 	}).ok;
 }
 
+when (macos) {
+	const FOCUS_LEFT = key("KeyH", CTRL);
+	const FOCUS_RIGHT = key("KeyL", CTRL);
+} else {
+	const FOCUS_LEFT = key("ArrowLeft", CTRL | ALT);
+	const FOCUS_RIGHT = key("ArrowRight", CTRL | ALT);
+}
+
 test "a focus move toward a side with no pane reaches the program, and its release follows it" {
 	assert onTerm("ready", (t: Term, sink: Sink): void => {
 		const c = Controls.open();
 		const clip = boardOf("");
 		c.openSides = (0 as BitSet<Direction>) | Direction.Right;
-		assert !handled(settled(clip, c, t, c.keyDown(t, key("KeyH", CTRL))));
-		assert !c.keyUp(key("KeyH", CTRL));
+		assert !handled(settled(clip, c, t, c.keyDown(t, FOCUS_LEFT)));
+		assert !c.keyUp(FOCUS_LEFT);
 		assert clip.actions == "";
-		assert handled(settled(clip, c, t, c.keyDown(t, key("KeyL", CTRL))));
-		assert c.keyUp(key("KeyL", CTRL));
+		assert handled(settled(clip, c, t, c.keyDown(t, FOCUS_RIGHT)));
+		assert c.keyUp(FOCUS_RIGHT);
 		assert clip.actions == "FocusPaneRight ", clip.actions;
 	}).ok;
 }

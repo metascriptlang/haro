@@ -38,7 +38,7 @@ function frameView(this v: WorkspaceView): FrameView {
 }
 
 function agentFinderView(this v: WorkspaceView): AgentFinderView | null {
-	const f = v.agentFinder();
+	const f = v.agentFinder.finding();
 	return f === null ? null : { ...f };
 }
 

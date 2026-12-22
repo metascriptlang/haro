@@ -13,6 +13,7 @@ import {
 import { paneHeaderSlot } from "./guestSlots";
 import { PaneFrame } from "./paneFrame";
 import { paneHeaderHeight } from "./paneGeometry";
+import { show } from "./paneMenuModel";
 import { PaneCursors, PaneView } from "./paneView";
 
 function HostPanes(props: {
@@ -24,7 +25,7 @@ function HostPanes(props: {
 	const h = props.haro;
 	const running = (at: HostPane): RunningPane | null => v.paneAt(at);
 	const openMenu = (at: HostPane, x: number, y: number): void => {
-		v.setPaneMenu({ at, x, y, active: h.frame().layout.focused });
+		v.paneMenu.show({ at, x, y, active: h.frame().layout.focused });
 	};
 	return <PaneFrame haro={h} contextMenu={openMenu}
 		remainderAtLeft={(): boolean => !h.sidebarShown() || h.sidebarLeft()}

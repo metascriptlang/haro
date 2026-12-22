@@ -89,14 +89,14 @@ test "layout commands change the shown layout, keep the change in the view store
 		px: null,
 		weight: 2,
 	});
-	const shown = tweakedLayout(root, v.layoutTweaks());
+	const shown = tweakedLayout(root, v.layoutTweaks.all());
 	const panel = shown.children![1];
 	assert panel.hidden == false && panel.active == "inbox",
 		JSON.stringify(panel);
 	assert shown.children![0].weight == 2 && shown.children![0].px === null;
 	assert (v.store.get("layout.tweaks") ?? "").includes("inbox");
 	h.run({ kind: AppCommandKind.ShowLayoutNode, id: "panel", shown: false });
-	assert tweakedLayout(root, v.layoutTweaks()).children![1].hidden == true;
+	assert tweakedLayout(root, v.layoutTweaks.all()).children![1].hidden == true;
 	h.run({ kind: AppCommandKind.ToggleLayoutNode, id: "nowhere" });
 	assert notes.lines.some(
 		(line: string): boolean =>
@@ -507,12 +507,12 @@ test "choosing an agent on another machine shows that machine, focuses the agent
 	if (other === null) { return; }
 	v.run({ kind: AppCommandKind.FindAgent });
 	flush();
-	assert v.agentFinder() !== null;
+	assert v.agentFinder.visible();
 	v.run({
 		kind: AppCommandKind.ChooseAgent,
 		pane: { host: b.id, pane: other.id },
 	});
-	assert v.agentFinder() === null;
+	assert !v.agentFinder.visible();
 	assert v.shownHost().id == b.id;
 	assert await until((): boolean => v.layout().focused == other.id);
 	assert t.notes.fatal == "";

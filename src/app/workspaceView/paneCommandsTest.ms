@@ -21,6 +21,7 @@ import { paneOf } from "../panes";
 import { run, windowAction } from "./commands";
 import { attachTo, detachPanes } from "./hostLink";
 import { connect, open } from "./lifecycle";
+import { show } from "../components/features/workspace/paneMenuModel";
 import { dismissPaneMenu, swapPane } from "./paneCommands";
 import { redraw } from "./redraw";
 import { sidebarHosts } from "./sidebarHosts";
@@ -387,10 +388,10 @@ test "a pane menu keeps keyboard focus on redraw and swaps live panes by identit
 			mockNode("view") as unknown as HostNode,
 			(): boolean => true,
 		);
-		v.setPaneMenu({ at: at, active: 2 as PaneId, x: 50, y: 80 });
+		v.paneMenu.show({ at: at, active: 2 as PaneId, x: 50, y: 80 });
 		flush();
 		v.redraw();
-		assert takes == 0 && v.paneMenu() !== null;
+		assert takes == 0 && v.paneMenu.visible();
 		v.dismissPaneMenu();
 		assert takes > 0;
 		v.swapPane(at, 2 as PaneId);

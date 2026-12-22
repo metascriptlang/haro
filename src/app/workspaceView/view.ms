@@ -5,9 +5,8 @@ import { HostId, HostPane } from "../../workspace/hosted";
 import { WorkspaceCommand, focusedPane } from "../../workspace/workspace";
 import { Attached } from "../../client/link";
 import { HostBook } from "../../client/hostBook";
-import { HaroLayout, LayoutTweak } from "../../surface/viewLayout";
+import { HaroLayout } from "../../surface/viewLayout";
 import {
-	AgentFinderView,
 	SidebarHost,
 	TabRenameView,
 	TitleStrip,
@@ -29,10 +28,12 @@ import {
 } from "../components/features/terminal/paneModel";
 import { FrameLayout } from "../components/features/workspace/frameLayout";
 import { FrameLook } from "../components/features/workspace/paneFrame";
-import { PaneMenuTarget } from "../components/features/workspace/paneMenu";
+import { PaneMenuModel } from "../components/features/workspace/paneMenuModel";
+import { AgentFinderModel } from "../components/features/agents/agentFinderModel";
 import { ConfirmModel } from "../components/features/confirm/confirmModel";
 import { HostDialogModel } from "../components/features/hosts/hostDialogModel";
 import { LinkedHost } from "./linkedHost";
+import { LayoutTweaksModel } from "./layoutTweaksModel";
 import { Chrome } from "./look";
 
 export interface WindowHost {
@@ -90,18 +91,15 @@ export interface WorkspaceView {
 	font: CellFont;
 	confirm: ConfirmModel;
 	hostDialog: HostDialogModel;
-	paneMenu: Accessor<PaneMenuTarget | null>;
-	setPaneMenu: Setter<PaneMenuTarget | null>;
+	paneMenu: PaneMenuModel;
 	tabRename: Accessor<TabRenameView | null>;
 	setTabRename: Setter<TabRenameView | null>;
-	agentFinder: Accessor<AgentFinderView | null>;
-	setAgentFinder: Setter<AgentFinderView | null>;
+	agentFinder: AgentFinderModel;
 	guestPopupOpen: () => boolean;
 	layoutRoot: () => HaroLayout | null;
 	sidebarTakesSpare: () => boolean;
 	shot: FrameShot;
-	layoutTweaks: Accessor<LayoutTweak[]>;
-	setLayoutTweaks: Setter<LayoutTweak[]>;
+	layoutTweaks: LayoutTweaksModel;
 	notify: (title: string, body: string) => void;
 	openLink: (uri: string, at: HostPane) => void;
 	kept: RemoteHost[];

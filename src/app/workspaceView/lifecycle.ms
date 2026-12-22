@@ -7,9 +7,8 @@ import { HostId, HostPane } from "../../workspace/hosted";
 import { CommandKind } from "../../workspace/workspace";
 import { Attached, Dial, ServerLink } from "../../client/link";
 import { openable, refusalText } from "../../term/link";
-import { HaroLayout, LayoutTweak } from "../../surface/viewLayout";
+import { HaroLayout } from "../../surface/viewLayout";
 import {
-	AgentFinderView,
 	SidebarHost,
 	TabRenameView,
 } from "../../surface/surface";
@@ -23,7 +22,14 @@ import {
 } from "../components/features/terminal/paneModel";
 import { FrameLayout } from "../components/features/workspace/frameLayout";
 import { FrameLook } from "../components/features/workspace/paneFrame";
-import { PaneMenuTarget } from "../components/features/workspace/paneMenu";
+import {
+	PaneMenuModel,
+	open,
+} from "../components/features/workspace/paneMenuModel";
+import {
+	AgentFinderModel,
+	open,
+} from "../components/features/agents/agentFinderModel";
 import {
 	ConfirmModel,
 	open,
@@ -34,7 +40,7 @@ import { desktopFor } from "./desktop";
 import { relayout } from "./fit";
 import { attachHost, dialHost } from "./hostLink";
 import { pushHost } from "./hostList";
-import { storedTweaks } from "./layoutTweaks";
+import { LayoutTweaksModel, open } from "./layoutTweaksModel";
 import { Chrome, chromeOf, emptyFrame, lookOf, newPaneCwdOf } from "./look";
 import { focusedHooks, wakeInProcessPanes } from "./paneHooks";
 import { sendTo } from "./send";
@@ -66,11 +72,7 @@ export function open(
 	const first = emptyFrame(dividerCellsOf(started));
 	const [layout, setLayout] = createSignal<FrameLayout>(first);
 	const [tabs, setTabs] = createSignal<SidebarHost[]>([]);
-	const [paneMenu, setPaneMenu] = createSignal<PaneMenuTarget | null>(null);
 	const [tabRename, setTabRename] = createSignal<TabRenameView | null>(null);
-	const [agentFinder, setAgentFinder] = createSignal<AgentFinderView | null>(
-		null,
-	);
 	const [shown, setShown] = createSignal<HostId>(0 as HostId);
 	const [wanted, setWanted] = createSignal<boolean>(started.sidebarVisible);
 	const [toggled, setToggled] = createSignal<boolean | null>(null);
@@ -79,7 +81,7 @@ export function open(
 	const [inset, setInset] = createSignal<number>(started.padding);
 	const [spare, setSpare] = createSignal<number>(0);
 	const [config, setConfig] = createSignal<Config>(started, { equals: false });
-	const [layoutTweaks, setLayoutTweaks] = createSignal<LayoutTweak[]>([]);
+	const store = openViewStore(host.viewStore, host.report.note);
 	const v: WorkspaceView = {
 		host,
 		config,
@@ -102,24 +104,21 @@ export function open(
 		font: CellFont.open(started, host.fontFamily),
 		confirm: ConfirmModel.open(),
 		hostDialog: HostDialogModel.open(),
-		paneMenu,
-		setPaneMenu,
+		paneMenu: PaneMenuModel.open(),
 		tabRename,
 		setTabRename,
-		agentFinder,
-		setAgentFinder,
+		agentFinder: AgentFinderModel.open(),
 		guestPopupOpen: (): boolean => false,
 		layoutRoot: (): HaroLayout | null => null,
 		sidebarTakesSpare: (): boolean => false,
 		shot: notDrawnYet,
-		layoutTweaks,
-		setLayoutTweaks,
+		layoutTweaks: LayoutTweaksModel.open(store, host.report.note),
 		notify: host.notify,
 		openLink: (uri: string, at: HostPane): void => {
 			openChecked(host, uri);
 		},
 		kept: [],
-		store: openViewStore(host.viewStore, host.report.note),
+		store,
 		layout,
 		setLayout,
 		tabs,
@@ -150,7 +149,6 @@ export function open(
 	};
 	const primary = v.pushHost(label, dial, link === null && dial === null);
 	primary.link = link;
-	v.setLayoutTweaks(v.storedTweaks());
 	return v;
 }
 

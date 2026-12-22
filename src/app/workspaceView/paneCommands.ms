@@ -11,6 +11,7 @@ import {
 	typeText,
 } from "../components/features/terminal/paneActions";
 import { PaneModel, notify } from "../components/features/terminal/paneModel";
+import { dismiss } from "../components/features/workspace/paneMenuModel";
 import { displayName } from "./linkedHost";
 import { giveKeyboardToPane, showHost } from "./redraw";
 import { send, sendTo } from "./send";
@@ -94,7 +95,7 @@ export function moveDivider(
 }
 
 export function dismissPaneMenu(this v: WorkspaceView): void {
-	v.setPaneMenu(null);
+	v.paneMenu.dismiss();
 	flush();
 	v.giveKeyboardToPane();
 }

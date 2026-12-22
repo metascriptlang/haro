@@ -66,7 +66,7 @@ function relayoutOnScaleChange(v: WorkspaceView): void {
 
 function returnKeyboardWhenMenuCloses(v: WorkspaceView): void {
 	createEffect(
-		(): boolean => v.paneMenu() !== null,
+		(): boolean => v.paneMenu.visible(),
 		(open: boolean, was: boolean | null): Cleanup | null => {
 			if (!open && was === true) { v.giveKeyboardToPane(); }
 			return null;
@@ -104,7 +104,7 @@ export function App(
 
 	const guestLayouts = (): HaroLayout[] => {
 		const root = views?.layout();
-		return root === null ? [] : [tweakedLayout(root, v.layoutTweaks())];
+		return root === null ? [] : [tweakedLayout(root, v.layoutTweaks.all())];
 	};
 	const terminals = (): NeonNode =>
 		<TerminalArea view={v} haro={h} views={views} />;
@@ -134,7 +134,7 @@ export function App(
 			</ForUnkeyed>
 			{toasts}
 			{popups}
-			<PaneMenu haro={h} menu={v.paneMenu}
+			<PaneMenu haro={h} menu={v.paneMenu.target}
 				dismiss={(): void => { v.dismissPaneMenu(); }}
 				custom={views?.names().includes("terminalMenu")
 					? guestMenu : null} />

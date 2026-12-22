@@ -8,6 +8,7 @@ import {
 import { SelectOp } from "../../select/select";
 import { CommandKind } from "../../workspace/workspace";
 import { dismissNotice } from "../components/features/notice/noticeModel";
+import { dismiss } from "../components/features/workspace/paneMenuModel";
 import {
 	chooseAgent,
 	dismissAgentFinder,
@@ -104,7 +105,7 @@ export function run(this v: WorkspaceView, c: AppCommand): void {
 		AppCommandKind.ZoomPane => v.zoomPane(c.pane),
 		AppCommandKind.MoveDivider => v.moveDivider(c.host, c.pane, c.axis, c.by),
 		AppCommandKind.SwapPanes => v.swapPane(c.pane, c.target),
-		AppCommandKind.DismissPaneMenu => v.setPaneMenu(null),
+		AppCommandKind.DismissPaneMenu => v.paneMenu.dismiss(),
 		AppCommandKind.PaneAction => v.performIn(c.pane, c.action),
 		AppCommandKind.SendText => v.sendText(c.pane, c.text),
 		AppCommandKind.SelectAt => v.selectIn(c.pane, "select", {

@@ -1,14 +1,13 @@
 import { PaneTitle } from "../../config/config";
-import { PaneId, Placed } from "../../workspace/tree";
-import { HostId } from "../../workspace/hosted";
+import { PaneId } from "../../workspace/tree";
 import { activeTab } from "../../workspace/workspace";
 import { paneOf, refit } from "../panes";
 import { placeCursor } from "../components/features/terminal/paneLayout";
+import { frameOf } from "../components/features/workspace/frameLayout";
 import {
-	FrameLayout,
-	frameOf,
-} from "../components/features/workspace/frameLayout";
-import { PaneMenuTarget } from "../components/features/workspace/paneMenu";
+	dismiss,
+	dismissUnlessShown,
+} from "../components/features/workspace/paneMenuModel";
 import { visible } from "../components/features/hosts/hostDialogModel";
 import {
 	LinkedHost,
@@ -30,23 +29,12 @@ function paneTitle(this v: WorkspaceView, h: LinkedHost, id: PaneId): string {
 	return v.config().paneTitle == PaneTitle.None ? "" : h.paneLabelOf(id);
 }
 
-function menuTargetGone(
-	menu: PaneMenuTarget,
-	shown: HostId,
-	f: FrameLayout,
-): boolean {
-	return (
-		menu.at.host != shown ||
-		!f.panes.some((p: Placed): boolean => p.pane.id == menu.at.pane)
-	);
-}
-
 export function redraw(this v: WorkspaceView): void {
 	const h = v.hostWithTabs();
 	if (h !== null && !v.isShown(h)) { v.show(h.id); }
 	const tab = h?.w.activeTab() ?? null;
 	if (h === null || tab === null) {
-		v.setPaneMenu(null);
+		v.paneMenu.dismiss();
 		v.showHosts();
 		return;
 	}
@@ -57,8 +45,7 @@ export function redraw(this v: WorkspaceView): void {
 		h.w.dividerCells,
 		(id: PaneId): string => v.paneTitle(h, id),
 	);
-	const menu = v.paneMenu();
-	if (menu !== null && menuTargetGone(menu, h.id, f)) { v.setPaneMenu(null); }
+	v.paneMenu.dismissUnlessShown(h.id, f);
 	v.setLayout(f);
 	v.showHosts();
 	for (const p of f.panes) { h.panes.paneOf(p.pane.id)?.model.placeCursor(); }
@@ -88,8 +75,8 @@ export function builtInOwnsKeyboard(this v: WorkspaceView): boolean {
 		v.confirm.visible() ||
 		v.hostDialog.visible() ||
 		v.tabRename() !== null ||
-		v.paneMenu() !== null ||
-		v.agentFinder() !== null
+		v.paneMenu.visible() ||
+		v.agentFinder.visible()
 	);
 }
 

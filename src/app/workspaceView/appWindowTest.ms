@@ -326,7 +326,7 @@ export const views: HaroViews = { terminalMenu: Menu };
 			vh.pointerDown(x, y, 2);
 			vh.pointerUp(x, y, 2);
 			layout();
-			const target = v.paneMenu();
+			const target = v.paneMenu.target();
 			assert target !== null &&
 				target.at.host == clicked.host &&
 				target.at.pane == clicked.pane &&
@@ -340,7 +340,7 @@ export const views: HaroViews = { terminalMenu: Menu };
 		escape.code = "Escape";
 		vh.keyDown(escape);
 		layout();
-		assert v.paneMenu() === null;
+		assert !v.paneMenu.visible();
 		open();
 		const item = viewText(vh.snapshot(), label);
 		assert item !== null;
@@ -350,7 +350,7 @@ export const views: HaroViews = { terminalMenu: Menu };
 		vh.pointerDown(x, y, 1);
 		vh.pointerUp(x, y, 1);
 		layout();
-		assert v.paneMenu() === null, errors.join("\n");
+		assert !v.paneMenu.visible(), errors.join("\n");
 		assert await until((): boolean => treeIds(v) == "2,1");
 		assert v.paneAt(clicked)!.model.grid === grid;
 		open();

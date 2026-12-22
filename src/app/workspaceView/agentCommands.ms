@@ -8,13 +8,18 @@ import {
 	foundSessions,
 	nextDoneAgent,
 } from "../../surface/finder";
-import { steppedPick } from "../components/features/hosts/hostDialogModel";
+import {
+	dismiss,
+	filterBy,
+	show,
+	step,
+} from "../components/features/agents/agentFinderModel";
 import { focusPane } from "./paneCommands";
 import { giveKeyboardToPane } from "./redraw";
 import { WorkspaceView } from "./view";
 
 export function dismissAgentFinder(this v: WorkspaceView): void {
-	v.setAgentFinder(null);
+	v.agentFinder.dismiss();
 	flush();
 	v.giveKeyboardToPane();
 }
@@ -24,23 +29,21 @@ function agentsMatching(this v: WorkspaceView, filter: string): FoundAgent[] {
 }
 
 export function toggleAgentFinder(this v: WorkspaceView): void {
-	if (v.agentFinder() !== null) {
+	if (v.agentFinder.visible()) {
 		v.dismissAgentFinder();
 		return;
 	}
-	const picked = focusedAgentAt(v.agentsMatching(""));
-	v.setAgentFinder({ filter: "", picked });
+	v.agentFinder.show(focusedAgentAt(v.agentsMatching("")));
 }
 
 export function filterAgents(this v: WorkspaceView, filter: string): void {
-	if (v.agentFinder() !== null) { v.setAgentFinder({ filter, picked: 0 }); }
+	v.agentFinder.filterBy(filter);
 }
 
 export function stepAgent(this v: WorkspaceView, by: int32): void {
-	const f = v.agentFinder();
+	const f = v.agentFinder.finding();
 	if (f === null) { return; }
-	const count = v.agentsMatching(f.filter).length as int32;
-	v.setAgentFinder({ ...f, picked: steppedPick(f.picked, by, count) });
+	v.agentFinder.step(by, v.agentsMatching(f.filter).length as int32);
 }
 
 export function chooseAgent(this v: WorkspaceView, at: HostPane): void {

@@ -39,13 +39,13 @@ export function Overridable(props: {
 	}
 	return <For each={programsFor(v, props.name)} fallback={props.fallback()}>
 		{(program: GuestProgram): NeonNode => <View style={props.box ?? ROW_BOX}>
-				{GuestSlot({
-		program,
-		view: "mountView",
-		args: [hostString(props.name), hostString(props.input ?? "{}")],
-		fallback: props.fallback(),
-	})}
-			</View>}
+			{GuestSlot({
+				program,
+				view: "mountView",
+				args: [hostString(props.name), hostString(props.input ?? "{}")],
+				fallback: props.fallback(),
+			})}
+		</View>}
 	</For>;
 }
 

@@ -14,6 +14,7 @@ import {
 	AppCommand, AppCommandKind, FrameView, HostId, HostPane, PaneId, ICON_CLOSE,
 } from "../../../../surface/surface";
 import { eventNodes, mockSurface } from "../../../surfaceTestSupport";
+import { close, reload } from "../../../views/reload";
 import { UserViews, ViewSources } from "../../../views/userViews";
 import { paneHeaderSlot } from "./guestSlots";
 import { PaneFrame } from "./paneFrame";

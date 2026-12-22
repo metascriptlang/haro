@@ -1,9 +1,11 @@
-import { argv, exit } from "std/process";
+import { exit } from "std/process";
 import { NativePty, spawn } from "../src/pty/pty";
 import { Pty, PtyError } from "../src/pty/transport";
 import { send } from "../src/session/session";
 import { Term, drain, openTerm, shutdown } from "../src/controller/term";
 import { pumpFrame } from "../src/controller/termFrame";
+import { flagNumber } from "./flags";
+import { percentile } from "./stats";
 
 const COLS: int32 = 120;
 const ROWS: int32 = 40;
@@ -54,14 +56,6 @@ function nextGap(ref seed: uint32): float64 {
 	seed = seed * 1664525 + 1013904223;
 	const spread = ((seed >> 8) % 9000) as float64;
 	return 2.0 + spread / 1000.0;
-}
-
-function percentile(values: Vec<float64>, p: float64): float64 {
-	if (values.length == 0) { return 0; }
-	let sorted = values.slice();
-	sorted.sort((a: float64, b: float64): number => a - b);
-	const at = Math.min(sorted.length - 1, (p * sorted.length as float64) as int32);
-	return sorted[at];
 }
 
 function appLoop(
@@ -163,13 +157,6 @@ function interrupt(frameMs: float64): Result<void, string> {
 			describeWaits(waits));
 		return Result.ok(null);
 	});
-}
-
-function flagNumber(flag: string, fallback: float64): float64 {
-	for (let i = 1; i + 1 < argv.length; i++) {
-		if (argv[i] == flag) { return parseFloat(argv[i + 1]); }
-	}
-	return fallback;
 }
 
 function run(): Result<void, string> {

@@ -206,7 +206,7 @@ no frame for a layout-only change until neon `2104058`.
   workspace saves each pane's context; after a handover the next server puts the reports, ended turns and
   seen turns back into the adopted pane. It does so after the first fit, because the vt session is made
   at the first fit with its seed and `vtOf()` is null before it. A shell prompt settles every unfinished
-  report (`src/vt/vtEffects.ms` `semanticPrompt`), which a foreground agent never meets. After a crash only
+  report (`src/vt/programEffects.ms` `semanticPrompt`), which a foreground agent never meets. After a crash only
   the holder's tail speaks for a pane's status.
 - `views.ms` reload, msc `181110e5e`, rtx, ReleaseSafe test build, one small component, tree
   `5797bf4a42b777953cf47896ed4d2a3f4267ee00`: first load 5.8 s, warm save 1.2-1.5 s, RSS up 28-54 MB per

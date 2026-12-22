@@ -1,4 +1,3 @@
-import { argv } from "std/process";
 import { List, createList } from "../../neon/src/core/list";
 import { RowSlot, Styles, applyFrame, applyRows, spansOf } from "../src/app/frame";
 import { Decor, SELECTION, Shown, empty, fitShown, relitRows } from "../src/controller/rows";
@@ -11,6 +10,7 @@ import {
 	buildWorkload,
 	bytesOf,
 } from "./workloads";
+import { argAfter, hasFlag } from "./flags";
 
 const CHUNK_BYTES: int32 = 65536;
 const DEFAULT_REPS: int32 = 7;
@@ -254,20 +254,6 @@ function describe(w: Workload, stage: Stage, m: Measured): string {
 	);
 }
 
-function flagValue(flag: string): string | null {
-	for (let i = 1; i + 1 < argv.length; i++) {
-		if (argv[i] == flag) { return argv[i + 1]; }
-	}
-	return null;
-}
-
-function hasFlag(flag: string): boolean {
-	for (const arg of argv) {
-		if (arg == flag) { return true; }
-	}
-	return false;
-}
-
 const MAX_OPTION_DIGITS = 9;
 
 function countOf(flag: string, text: string | null, fallback: int32): Result<int32, string> {
@@ -283,11 +269,11 @@ function countOf(flag: string, text: string | null, fallback: int32): Result<int
 }
 
 function intOption(flag: string, fallback: int32): Result<int32, string> {
-	return countOf(flag, flagValue(flag), fallback);
+	return countOf(flag, argAfter(flag, 1), fallback);
 }
 
 function selectedWorkloads(): string[] {
-	const only = flagValue("--only");
+	const only = argAfter("--only", 1);
 	if (only === null) { return WORKLOAD_NAMES; }
 	return only.split(",");
 }

@@ -96,6 +96,20 @@ async function statusSeen(window: ChildProcess): Promise<boolean> {
 	);
 }
 
+async function resumesSeen(
+	window: ChildProcess,
+	program: string,
+): Promise<boolean> {
+	return await heard(
+		window,
+		(m: Message): boolean =>
+			m.kind == MessageKind.Layout && m.contexts.some(
+				(p: PaneContext): boolean =>
+					p.pane == (1 as PaneId) && p.resumes == program,
+			),
+	);
+}
+
 function exitOf(program: string, args: string[]): int64 {
 	const started = spawn(program, args);
 	if (!started.ok) { return -1; }
@@ -356,6 +370,41 @@ async function checkRestart(
 	return after;
 }
 
+function hooked(c: Check, json: string): int64 {
+	const started = spawn(c.bin, ["agent", "claude", "--hook", "--pane", "1"]);
+	if (!started.ok) { return -1; }
+	const child = started.value;
+	const _sent = child.write(json, 5000);
+	child.closeStdin();
+	const status = child.wait(30000);
+	return status.ok ? status.value.code : -1;
+}
+
+async function checkResume(c: Check): Promise<void> {
+	const began = `{"session_id":"a1-b2","hook_event_name":"SessionStart"}`;
+	const ran = hooked(c, began);
+	const told = c.proxy();
+	c.check(
+		"an agent's session hook records the command that opens it again",
+		ran == 0 && await resumesSeen(told, "claude"),
+	);
+	const _toldKilled = told.kill();
+	const left =
+		`{"session_id":"a1-b2","hook_event_name":"SessionEnd","reason":"logout"}`;
+	const forgot = hooked(c, left);
+	const after = c.proxy();
+	c.check(
+		"an agent the person ended is not opened again",
+		forgot == 0 && await resumesSeen(after, ""),
+	);
+	const _afterKilled = after.kill();
+	const unknown = c.server(["agent", "vim", "--pane", "1"]);
+	c.check(
+		"an agent with no script is refused by name",
+		unknown.code == 2 && unknown.out.includes("vim is not an agent"),
+	);
+}
+
 async function checkStop(
 	c: Check,
 	first: string,
@@ -459,6 +508,7 @@ async function main(): Promise<int32> {
 		checkResponsibility(c, first, holder, handed.split("\n")[0]);
 	}
 	const next = await checkRestart(c, first, holder, handed);
+	await checkResume(c);
 	await checkStop(c, next, holder);
 	await checkCrash(c, next);
 	if (c.fails > 0) {

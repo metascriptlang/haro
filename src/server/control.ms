@@ -214,22 +214,44 @@ export async function askFocus(socket: string, from: PaneId, direction: Directio
 		Result.err(`could not send the focus request to ${socket}`);
 }
 
-export async function askAgent(
+export async function askForeground(
 	socket: string,
 	pane: PaneId,
-	agent: string,
-	session: string,
-	args: string,
+): Promise<Result<string[], string>> {
+	const a = try await greeted(socket);
+	const bytes = encode({ kind: MessageKind.AskForeground, pane: pane }, a.version);
+	const asked = bytes.ok && a.conn.send(bytes.value);
+	if (asked) {
+		const _answered = await a.waitFor((): boolean => a.found(MessageKind.Foreground) !== null || a.closed, ANSWER_MS);
+	}
+	const answer = a.found(MessageKind.Foreground);
+	a.conn.close();
+	if (!bytes.ok) { return Result.err(tooOldToResume(a, socket)); }
+	if (answer === null || answer.kind != MessageKind.Foreground) {
+		return Result.err(`the server at ${socket} did not say what pane ${pane as int32} runs`);
+	}
+	return Result.ok([...answer.words]);
+}
+
+function tooOldToResume(a: Asker, socket: string): string {
+	return `the server at ${socket} speaks protocol ${a.version}, too old to record a resume command; it records one after its next start`;
+}
+
+// An empty command forgets the one the server holds for the pane.
+export async function askResume(
+	socket: string,
+	pane: PaneId,
+	command: string[],
 ): Promise<Result<void, string>> {
 	const a = try await greeted(socket);
-	const bytes = encode({ kind: MessageKind.Agent, pane: pane, agent: agent, session: session, args: args }, a.version);
+	const bytes = encode({ kind: MessageKind.Resume, pane: pane, command: command }, a.version);
 	if (!bytes.ok) {
 		a.conn.close();
-		return Result.err(`the server at ${socket} speaks protocol ${a.version}, too old to record an agent; it records one after its next start`);
+		return Result.err(tooOldToResume(a, socket));
 	}
 	if (!a.conn.send(bytes.value)) {
 		a.conn.close();
-		return Result.err(`could not send the agent record to ${socket}`);
+		return Result.err(`could not send the resume command to ${socket}`);
 	}
 	a.say({ kind: MessageKind.AskStatus });
 	const answered = await a.waitFor((): boolean =>
@@ -238,10 +260,10 @@ export async function askAgent(
 	const confirmed = a.found(MessageKind.Status) !== null;
 	a.conn.close();
 	if (refused !== null && refused.kind == MessageKind.Refused) {
-		return Result.err(`the server at ${socket} did not record the agent: ${refused.reason}`);
+		return Result.err(`the server at ${socket} did not record the resume command: ${refused.reason}`);
 	}
 	return answered && confirmed ? Result.ok(null) :
-		Result.err(`the server at ${socket} did not confirm the agent record`);
+		Result.err(`the server at ${socket} did not confirm the resume command`);
 }
 
 export function otherVersionAdvice(socket: string, reason: string, peer: PeerProgram | null): string {

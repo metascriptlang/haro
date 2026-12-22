@@ -11,6 +11,7 @@ export enum Verb {
 	Logs,
 	Proxy,
 	Focus,
+	Resume,
 	Agent,
 	Version,
 	Help,
@@ -34,6 +35,7 @@ export struct Invocation {
 	session: string;
 	agentArgs: string;
 	hook: boolean;
+	command: string[] | null;
 	socket: string | null;
 }
 
@@ -49,10 +51,11 @@ commands:
   proxy    bridge stdin and stdout to the server, starting it when none answers (the window runs this over ssh)
   focus    focus the pane left, right, up or down of a pane: focus <direction> [--pane ID], the pane given by HARO_PANE_ID,
            which the server sets in every shell it starts (an editor runs this when its own window is at that edge)
-  agent    record the coding agent running in a pane, so a restarted server types its resume command there:
-           agent <claude|codex|agy|opencode|pi> [SESSION_ID] [--args FLAGS] [--pane ID]; agent clear [--pane ID] forgets it;
-           with --hook it reads the agent's session hook JSON on stdin (a Claude Code SessionStart and SessionEnd hook:
-           "$HARO_SERVER_BIN" agent claude --hook) and does nothing outside a Haro pane
+  resume   record the command that opens a pane's program again, so a restarted server types it there:
+           resume [--pane ID] -- COMMAND [ARGUMENT...]; resume clear [--pane ID] forgets it
+  agent    record the resume command of the coding agent running in a pane, by the script assets/agents holds for it:
+           agent <name> [SESSION_ID] [--args FLAGS] [--pane ID]; an agent's session hooks run
+           "$HARO_SERVER_BIN" agent <name> --hook, which reads their JSON on stdin and does nothing outside a Haro pane
   version  this binary's version, protocol version and libghostty-vt build
   install  install the server from <carried-directory> into <haro-directory>; prints the canonical executable path
   hold     keep the server's terminals running while it restarts: hold --socket PATH, the holder's own socket
@@ -72,6 +75,7 @@ const VERBS: string[] = [
 	"logs",
 	"proxy",
 	"focus",
+	"resume",
 	"agent",
 	"version",
 	"help",
@@ -85,7 +89,8 @@ const ALLOW_IDENTIFIED = "--tailnet-allow-identified";
 const STATE_DIR = "--state-dir";
 const PANE = "--pane";
 const ARGS = "--args";
-const HOOK = "--hook";
+export const HOOK = "--hook";
+const COMMAND = "--";
 const DETACH = "--detach";
 const SOCKET = "--socket";
 const MAX_PORT: int32 = 65535;
@@ -100,6 +105,7 @@ function verbOf(word: string): Verb | null {
 		"logs" => Verb.Logs,
 		"proxy" => Verb.Proxy,
 		"focus" => Verb.Focus,
+		"resume" => Verb.Resume,
 		"agent" => Verb.Agent,
 		"version" => Verb.Version,
 		"--version" => Verb.Version,
@@ -145,7 +151,7 @@ function takesTailnet(verb: Verb): boolean {
 }
 
 function takesPane(verb: Verb): boolean {
-	return verb == Verb.Focus || verb == Verb.Agent;
+	return verb == Verb.Focus || verb == Verb.Agent || verb == Verb.Resume;
 }
 
 function takesStateDir(verb: Verb): boolean {
@@ -196,10 +202,14 @@ function positional(
 		return Result.ok(true);
 	}
 	if (got.verb == Verb.Agent && got.agent === null) {
-		got.agent = word == "clear" ? "" : word;
+		got.agent = word;
 		return Result.ok(true);
 	}
-	if (got.verb == Verb.Agent && got.agent != "" && got.session == "") {
+	if (got.verb == Verb.Resume && got.command === null && word == "clear") {
+		got.command = [];
+		return Result.ok(true);
+	}
+	if (got.verb == Verb.Agent && got.session == "") {
 		got.session = word;
 		return Result.ok(true);
 	}
@@ -225,6 +235,13 @@ function option(
 		got.allow = TailnetAllow.Identified;
 		return Result.ok(null);
 	}
+	if (arg == COMMAND && verb == Verb.Resume && got.command === null) {
+		const command = words.args.slice(words.at);
+		if (command.length == 0) { return Result.err(`${COMMAND} needs a command`); }
+		words.at = words.args.length as int32;
+		got.command = command;
+		return Result.ok(null);
+	}
 	if (arg == HOOK && verb == Verb.Agent) {
 		got.hook = true;
 		return Result.ok(null);
@@ -235,7 +252,7 @@ function option(
 		return Result.ok(null);
 	}
 	if (arg == PANE) {
-		if (!takesPane(verb)) { return words.belongs(PANE, "focus or agent"); }
+		if (!takesPane(verb)) { return words.belongs(PANE, "focus, resume or agent"); }
 		got.pane = try paneIdOf(try words.next(`${PANE} needs a pane id`));
 		return Result.ok(null);
 	}
@@ -279,7 +296,10 @@ function lacks(this got: Invocation): string | null {
 				: haroDir == "" ? "install needs a haro-directory" : null
 		},
 		Verb.Agent => got.agent === null
-			? "agent needs the agent's name, or clear"
+			? "agent needs the agent's name"
+			: null,
+		Verb.Resume => got.command === null
+			? `resume needs ${COMMAND} and a command, or clear`
 			: null,
 		Verb.Hold => got.socket === null ? `hold needs ${SOCKET} PATH` : null,
 		_ => null,
@@ -308,6 +328,7 @@ export function parseArgs(args: string[]): Result<Invocation, string> {
 		session: "",
 		agentArgs: "",
 		hook: false,
+		command: null,
 		socket: null,
 	};
 	const words: Words = { command: args[0], args: args, at: 1 };

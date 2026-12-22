@@ -2,8 +2,8 @@ import { vtBuild } from "../../vt/vt";
 import { PaneContext } from "../../workspace/paneContext";
 import { CellRect, DividerCells, PaneId, panes } from "../../workspace/tree";
 import { Workspace, layout, sessionWith } from "../../workspace/workspace";
-import { AgentRecord } from "../agents";
 import { HostLaunch, PaneHost, contexts } from "../paneHost";
+import { ResumeRecord } from "../resume";
 import { TailnetListen } from "../tailnet";
 import { Trace, tracing } from "../trace";
 import { Connection, Listener } from "../transport";
@@ -64,7 +64,7 @@ export class Server {
 	jobs: (() => Promise<void>)[] = [];
 	typed: Typed[] = [];
 	keeping: number | null = null;
-	agents: AgentRecord[] = [];
+	resumes: ResumeRecord[] = [];
 	emptied: boolean = false;
 	unseen: PaneId[] = [];
 	working: boolean = false;
@@ -146,10 +146,10 @@ export function liveContexts(this s: Server, live: PaneId[]): PaneContext[] {
 		if (!live.includes(context.pane)) {
 			continue;
 		}
-		const record = s.agents.find(
-			(r: AgentRecord): boolean => r.pane == context.pane,
+		const record = s.resumes.find(
+			(r: ResumeRecord): boolean => r.pane == context.pane,
 		);
-		out.push({ ...context, resumes: record?.agent ?? "" });
+		out.push({ ...context, resumes: record?.command[0] ?? "" });
 	}
 	return out;
 }

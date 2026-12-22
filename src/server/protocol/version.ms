@@ -1,7 +1,7 @@
 import { HARO_BUILD, HARO_RELEASE } from "../buildVersion";
 import { Message, MessageKind } from "./message";
 
-export const PROTOCOL_VERSION: uint32 = 15;
+export const PROTOCOL_VERSION: uint32 = 16;
 export const OLDEST_PROTOCOL: uint32 = 4;
 const EVERY_PROTOCOL: uint32 = 0;
 const SPLIT_SIDE_PROTOCOL: uint32 = 5;
@@ -15,6 +15,7 @@ const BUILT_AT_PROTOCOL: uint32 = 12;
 const HANDOVER_PROTOCOL: uint32 = 13;
 const PAUSE_PROTOCOL: uint32 = 14;
 const RELEASE_PROTOCOL: uint32 = 15;
+const RESUME_PROTOCOL: uint32 = 16;
 
 export function introducedIn(kind: MessageKind): uint32 {
 	return match (kind) {
@@ -23,6 +24,8 @@ export function introducedIn(kind: MessageKind): uint32 {
 		MessageKind.Sync => UPSTREAM_PROTOCOL,
 		MessageKind.Restart => HANDOVER_PROTOCOL,
 		MessageKind.Pause | MessageKind.Paused => PAUSE_PROTOCOL,
+		MessageKind.Resume | MessageKind.AskForeground | MessageKind.Foreground =>
+			RESUME_PROTOCOL,
 		_ => EVERY_PROTOCOL,
 	};
 }

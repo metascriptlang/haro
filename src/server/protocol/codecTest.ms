@@ -55,7 +55,7 @@ test "each decode table lists its enum in ordinal order" {
 	for (let i: int32 = 0; i < MESSAGE_KINDS.length; i++) {
 		assert MESSAGE_KINDS[i] as int32 == i;
 	}
-	assert MESSAGE_KINDS.length == (MessageKind.Paused as int32) + 1;
+	assert MESSAGE_KINDS.length == (MessageKind.Foreground as int32) + 1;
 	for (let i: int32 = 0; i < COMMAND_KINDS.length; i++) {
 		assert COMMAND_KINDS[i] as int32 == i;
 	}

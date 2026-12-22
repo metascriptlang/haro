@@ -329,6 +329,13 @@ export function messages(): Message[] {
 		{ kind: MessageKind.Restart },
 		{ kind: MessageKind.Pause },
 		{ kind: MessageKind.Paused },
+		{
+			kind: MessageKind.Resume,
+			pane: pane(4),
+			command: ["claude", "--resume", "a1-b2", "\u{e9}"],
+		},
+		{ kind: MessageKind.AskForeground, pane: pane(4) },
+		{ kind: MessageKind.Foreground, pane: pane(4), words: ["-zsh"] },
 	];
 }
 

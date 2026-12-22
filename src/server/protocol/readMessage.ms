@@ -200,5 +200,19 @@ export function message(
 		MessageKind.Restart => Result.ok({ kind: MessageKind.Restart }),
 		MessageKind.Pause => Result.ok({ kind: MessageKind.Pause }),
 		MessageKind.Paused => Result.ok({ kind: MessageKind.Paused }),
+		MessageKind.Resume => {
+			const id = try r.pane();
+			const command = try r.texts();
+			Result.ok({ kind: MessageKind.Resume, pane: id, command: command })
+		},
+		MessageKind.AskForeground => {
+			const id = try r.pane();
+			Result.ok({ kind: MessageKind.AskForeground, pane: id })
+		},
+		MessageKind.Foreground => {
+			const id = try r.pane();
+			const words = try r.texts();
+			Result.ok({ kind: MessageKind.Foreground, pane: id, words: words })
+		},
 	};
 }

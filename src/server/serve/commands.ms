@@ -11,9 +11,9 @@ import {
 	activeSession,
 	apply,
 } from "../../workspace/workspace";
-import { AgentRecord } from "../agents";
 import { apply as applyEvent } from "../paneHost";
 import { MessageKind } from "../protocol";
+import { ResumeRecord } from "../resume";
 import { forgetKeptWorkspace } from "../workspaceFile";
 import { Client, PaneView } from "./client";
 import { broadcast } from "./delivery";
@@ -77,7 +77,7 @@ export async function run(
 }
 
 function forget(this s: Server, pane: PaneId): void {
-	s.agents = s.agents.filter((r: AgentRecord): boolean => !(r.pane == pane));
+	s.resumes = s.resumes.filter((r: ResumeRecord): boolean => !(r.pane == pane));
 	s.lost = s.lost.filter((l: LostPane): boolean => !(l.pane == pane));
 	s.typed = s.typed.filter((t: Typed): boolean => !(t.pane == pane));
 	s.unseen = s.unseen.filter((p: PaneId): boolean => !(p == pane));

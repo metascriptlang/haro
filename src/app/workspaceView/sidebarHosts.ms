@@ -6,7 +6,7 @@ import { Pane, PaneId, panes } from "../../workspace/tree";
 import { HostId, HostTab } from "../../workspace/hosted";
 import { PaneContext } from "../../workspace/paneContext";
 import { Session, Tab, activeTab } from "../../workspace/workspace";
-import { programName } from "../../server/agents";
+import { programName } from "../../server/resume";
 import {
 	PaneScroll,
 	SidebarHost,

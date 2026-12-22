@@ -53,6 +53,9 @@ export enum MessageKind {
 	Restart,
 	Pause,
 	Paused,
+	Resume,
+	AskForeground,
+	Foreground,
 }
 
 export struct Message = match (kind: MessageKind) {
@@ -113,6 +116,9 @@ export struct Message = match (kind: MessageKind) {
 	MessageKind.Restart => {},
 	MessageKind.Pause => {},
 	MessageKind.Paused => {},
+	MessageKind.Resume => { pane: PaneId, command: string[] },
+	MessageKind.AskForeground => { pane: PaneId },
+	MessageKind.Foreground => { pane: PaneId, words: string[] },
 };
 
 export enum ProtocolError {

@@ -41,6 +41,9 @@ export const MESSAGE_KINDS: MessageKind[] = [
 	MessageKind.Restart,
 	MessageKind.Pause,
 	MessageKind.Paused,
+	MessageKind.Resume,
+	MessageKind.AskForeground,
+	MessageKind.Foreground,
 ];
 
 export interface Decoder {

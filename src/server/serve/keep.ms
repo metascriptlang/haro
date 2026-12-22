@@ -1,5 +1,5 @@
 import { PaneId } from "../../workspace/tree";
-import { AgentRecord } from "../agents";
+import { ResumeRecord } from "../resume";
 import { writeKeptWorkspace } from "../workspaceFile";
 import { Server, liveContexts, log, paneIds } from "./server";
 
@@ -25,7 +25,9 @@ export function keepNow(this s: Server): void {
 		tabs: s.workspace.tabs,
 		active: s.workspace.active,
 		contexts: s.liveContexts(live),
-		agents: s.agents.filter((r: AgentRecord): boolean => live.includes(r.pane)),
+		resumes: s.resumes.filter((r: ResumeRecord): boolean =>
+			live.includes(r.pane),
+		),
 	});
 	if (!wrote.ok) { s.log(`the workspace was not kept: ${wrote.error}`); }
 }

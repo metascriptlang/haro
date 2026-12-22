@@ -70,10 +70,10 @@ test "a serving option on a command that does not serve is refused naming both" 
 test "no command, an unknown command and an unknown option are refused" {
 	assert refusal([]) ==
 		"no command: one of run, start, status, stop, logs, proxy, focus, " +
-			"agent, version, help, install, hold, restart";
+			"resume, agent, version, help, install, hold, restart";
 	assert refusal(["serve"]) ==
 		"unknown command serve: one of run, start, status, stop, logs, proxy, focus, " +
-			"agent, version, help, install, hold, restart";
+			"resume, agent, version, help, install, hold, restart";
 	assert refusal(["proxy", "--listen-tailnet"]) ==
 		"--listen-tailnet belongs to run or start, not proxy";
 	assert refusal(["run", "--listen"]) == "unknown option --listen for run";
@@ -158,10 +158,10 @@ test "focus takes a direction and an optional pane id, and refuses anything else
 	assert refusal(["focus", "left", "right"]) ==
 		"unknown option right for focus";
 	assert refusal(["status", "--pane", "2"]) ==
-		"--pane belongs to focus or agent, not status";
+		"--pane belongs to focus, resume or agent, not status";
 }
 
-test "agent records a name, a session and flags, and clear forgets" {
+test "agent takes a name, a session and flags" {
 	const got = parseArgs([
 		"agent",
 		"claude",
@@ -180,11 +180,25 @@ test "agent records a name, a session and flags, and clear forgets" {
 			got.value.pane !== null &&
 			got.value.pane == (4 as PaneId);
 	}
-	const cleared = parseArgs(["agent", "clear"]);
-	assert cleared.ok && cleared.value.agent == "";
-	assert refusal(["agent"]) == "agent needs the agent's name, or clear";
+	assert refusal(["agent"]) == "agent needs the agent's name";
 	assert refusal(["focus", "left", "--args", "x"]) ==
 		"--args belongs to agent, not focus";
+}
+
+test "resume takes the words behind -- as they are, and clear forgets" {
+	const got = parseArgs(
+		["resume", "--pane", "4", "--", "work", "--pane", "", "clear", "--"],
+	);
+	assert got.ok && got.value.verb == Verb.Resume, got.ok ? "" : got.error;
+	assert got.value.pane !== null && got.value.pane == (4 as PaneId);
+	assert got.value.command?.join("|") == "work|--pane||clear|--";
+	const cleared = parseArgs(["resume", "clear", "--pane", "4"]);
+	assert cleared.ok && cleared.value.command?.length == 0;
+	assert refusal(["resume"]) == "resume needs -- and a command, or clear";
+	assert refusal(["resume", "--"]) == "-- needs a command";
+	assert refusal(["resume", "work"]) == "unknown option work for resume";
+	assert refusal(["resume", "clear", "--", "work"]) ==
+		"unknown option -- for resume";
 }
 
 test "install parses two positional directories" {

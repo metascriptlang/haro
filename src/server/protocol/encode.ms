@@ -121,6 +121,15 @@ function payload(this w: Writer, m: Message): void {
 		MessageKind.Restart => {},
 		MessageKind.Pause => {},
 		MessageKind.Paused => {},
+		MessageKind.Resume => {
+			w.pane(m.pane);
+			w.texts(m.command);
+		},
+		MessageKind.AskForeground => w.pane(m.pane),
+		MessageKind.Foreground => {
+			w.pane(m.pane);
+			w.texts(m.words);
+		},
 	}
 }
 

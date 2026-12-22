@@ -1,85 +1,54 @@
-import { PaneContext } from "../../workspace/paneContext";
 import { PaneId } from "../../workspace/tree";
-import {
-	AgentRecord,
-	agentArgv,
-	flagsOf,
-	recordRefusal,
-	resumeCommand,
-	runsShell,
-} from "../agents";
-import { contexts, foreground, write } from "../paneHost";
+import { foreground, write } from "../paneHost";
+import { ResumeRecord, commandRefusal, runsShell, typedLine } from "../resume";
 import { keepSoon } from "./keep";
 import { broadcastLayouts } from "./layouts";
 import { Server, hostOf, log, paneIds } from "./server";
 
-// null when the agent running in the pane was started for one answer, so there
-// is nothing to resume.
-function runningFlags(
+// An empty command forgets the one recorded. Returns why the record was
+// refused, or "".
+export function recordResume(
 	this s: Server,
 	pane: PaneId,
-	agent: string,
-): string | null {
-	const context = s
-		.hostOf()
-		.contexts()
-		.find((c: PaneContext): boolean => c.pane == pane);
-	const argv = agentArgv(agent, context?.foreground ?? []);
-	return argv === null ? "" : flagsOf(agent, argv);
-}
-
-export function recordAgent(
-	this s: Server,
-	pane: PaneId,
-	agent: string,
-	session: string,
-	args: string,
+	command: string[],
 ): string {
 	const id = pane as int32;
 	if (!s.paneIds().includes(pane)) {
-		s.log(`agent record for pane ${id} dropped: no such pane`);
+		s.log(`resume command for pane ${id} dropped: no such pane`);
 		return `pane ${id} does not exist`;
 	}
-	s.agents = s.agents.filter((r: AgentRecord): boolean => !(r.pane == pane));
-	if (agent == "") {
-		s.keepSoon();
-		return "";
-	}
-	const flags = args == "" ? s.runningFlags(pane, agent) : args;
-	if (flags === null) {
-		s.log(`agent record for pane ${id} skipped: a one-shot ${agent} run`);
-		s.keepSoon();
-		return "";
-	}
-	const refusal = recordRefusal(agent, session, flags);
+	s.resumes = s.resumes.filter((r: ResumeRecord): boolean => !(r.pane == pane));
+	const refusal = command.length == 0 ? "" : commandRefusal(command);
 	if (refusal != "") {
-		s.log(`agent record for pane ${id} refused: ${refusal}`);
-		return refusal;
+		s.log(`resume command for pane ${id} refused: ${refusal}`);
+	} else if (command.length > 0) {
+		s.resumes.push({ pane: pane, command: [...command] });
 	}
-	s.agents.push({ pane: pane, agent: agent, session: session, args: flags });
 	s.keepSoon();
-	return "";
+	return refusal;
 }
 
-export function resumeSoon(this s: Server, records: AgentRecord[]): void {
+export function resumeSoon(this s: Server, records: ResumeRecord[]): void {
 	if (!s.setup.resumeAgents || records.length == 0) { return; }
 	const waiting = [...records];
 	setTimeout((): void => {
-		const _resumed = s.resumeAgents(waiting);
+		const _resumed = s.resumePanes(waiting);
 	}, s.setup.resumeAfterMs);
 }
 
-async function resumeAgents(
+async function resumePanes(
 	this s: Server,
-	waiting: AgentRecord[],
+	waiting: ResumeRecord[],
 ): Promise<void> {
 	let resumed: int32 = 0;
 	for (const r of waiting) {
 		if (s.stopping) { return; }
 		const running = await s.hostOf().foreground(r.pane);
+		const line = typedLine(r.command);
 		if (
-			!s.agents.some(
-				(x: AgentRecord): boolean => x.pane == r.pane && x.session == r.session,
+			!s.resumes.some(
+				(x: ResumeRecord): boolean =>
+					x.pane == r.pane && typedLine(x.command) == line,
 			)
 		) {
 			continue;
@@ -91,11 +60,9 @@ async function resumeAgents(
 			s.log(`pane ${r.pane as int32} not resumed: ${why}`);
 			continue;
 		}
-		const command = resumeCommand(r);
-		if (command === null) { continue; }
-		if (s.hostOf().write(r.pane, [...`${command}\r`.asBytes()])) {
+		if (s.hostOf().write(r.pane, [...`${line}\r`.asBytes()])) {
 			resumed += 1;
-			s.log(`pane ${r.pane as int32} resumed: ${command}`);
+			s.log(`pane ${r.pane as int32} resumed: ${line}`);
 		}
 	}
 	if (resumed > 0) { s.broadcastLayouts(); }

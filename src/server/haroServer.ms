@@ -4,7 +4,7 @@ import { vtBuild } from "../vt/vt";
 import { Invocation, USAGE, Verb, parseArgs } from "./cli";
 import { hold } from "./commands/hold";
 import { install } from "./commands/install";
-import { agent, focus } from "./commands/pane";
+import { agent, focus, resume } from "./commands/pane";
 import { run } from "./commands/run";
 import { bridged, logs, restart, status, stop } from "./commands/running";
 import { start } from "./commands/start";
@@ -50,6 +50,7 @@ async function perform(inv: Invocation, fromLaunchd: boolean): Promise<int32> {
 		Verb.Start => await start(inv, say),
 		Verb.Proxy => await bridged(inv),
 		Verb.Focus => await focus(inv),
+		Verb.Resume => await resume(inv),
 		Verb.Agent => await agent(inv),
 		Verb.Version => told(versionLine(vtBuild())),
 		Verb.Status => await status(),

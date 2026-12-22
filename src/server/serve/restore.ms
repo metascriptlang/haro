@@ -6,9 +6,9 @@ import {
 	focusedPane,
 	restored,
 } from "../../workspace/workspace";
-import { AgentRecord } from "../agents";
+import { ResumeRecord } from "../resume";
 import { readKeptWorkspace, setAside } from "../workspaceFile";
-import { resumeSoon } from "./agentRecords";
+import { resumeSoon } from "./resumes";
 import { run } from "./commands";
 import { reopenPane } from "./lostPanes";
 import { Server, hostOf, log, paneIds } from "./server";
@@ -60,8 +60,8 @@ export async function reopenKept(this s: Server): Promise<void> {
 		await s.run({ kind: CommandKind.ClosePane, pane: pane });
 	}
 	const live = s.paneIds();
-	s.agents = kept.agents.filter((r: AgentRecord): boolean =>
+	s.resumes = kept.resumes.filter((r: ResumeRecord): boolean =>
 		live.includes(r.pane),
 	);
-	s.resumeSoon(s.agents);
+	s.resumeSoon(s.resumes);
 }

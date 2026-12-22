@@ -109,7 +109,10 @@ test "commands retain their wire format except at their negotiated version bound
 			m.kind == MessageKind.Sync ||
 			m.kind == MessageKind.Restart ||
 			m.kind == MessageKind.Pause ||
-			m.kind == MessageKind.Paused
+			m.kind == MessageKind.Paused ||
+			m.kind == MessageKind.Resume ||
+			m.kind == MessageKind.AskForeground ||
+			m.kind == MessageKind.Foreground
 		) {
 			continue;
 		}

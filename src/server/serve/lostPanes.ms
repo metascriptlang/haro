@@ -2,10 +2,10 @@ import { TermError } from "../../controller/term";
 import { PaneContext } from "../../workspace/paneContext";
 import { PaneId } from "../../workspace/tree";
 import { CommandKind } from "../../workspace/workspace";
-import { AgentRecord } from "../agents";
+import { ResumeRecord } from "../resume";
 import { contexts, reopen } from "../paneHost";
 import { MessageKind } from "../protocol";
-import { resumeSoon } from "./agentRecords";
+import { resumeSoon } from "./resumes";
 import { run } from "./commands";
 import { broadcast, screenReplaced } from "./delivery";
 import {
@@ -103,5 +103,5 @@ async function restartLost(this s: Server, pane: PaneId): Promise<void> {
 	}
 	const where = cwd == "" ? "its start folder" : cwd;
 	s.log(`pane ${pane as int32} restarted in ${where}`);
-	s.resumeSoon(s.agents.filter((r: AgentRecord): boolean => r.pane == pane));
+	s.resumeSoon(s.resumes.filter((r: ResumeRecord): boolean => r.pane == pane));
 }

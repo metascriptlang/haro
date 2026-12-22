@@ -13,7 +13,8 @@ import {
 import { PaneContext, empty } from "../workspace/paneContext";
 import { CommandKind, DEFAULT_DIVIDER_CELLS, Session, Tab, Workspace, apply, create as createWorkspace } from "../workspace/workspace";
 import { Axis, Pane, PaneId, TabId, panes } from "../workspace/tree";
-import { AgentRecord } from "./agents";
+import { recordedCommand } from "./agentRecord";
+import { ResumeRecord } from "./resume";
 import { replaceFile } from "./replaceFile";
 import { append } from "../pty/bytes";
 
@@ -24,7 +25,7 @@ export struct KeptWorkspace {
 	tabs: Tab[];
 	active: TabId | null;
 	contexts: PaneContext[];
-	agents: AgentRecord[];
+	resumes: ResumeRecord[];
 }
 
 function versionBytes(version: uint32): uint8[] {
@@ -44,9 +45,9 @@ export function keptBytes(kept: KeptWorkspace): Result<uint8[], string> {
 	for (let i = 0; i < MAGIC.length; i++) { bytes.push(MAGIC.charCodeAt(i) as uint8); }
 	bytes.append(versionBytes(PROTOCOL_VERSION));
 	bytes.append(frame.value);
-	for (const r of kept.agents) {
-		const record = encode({ kind: MessageKind.Agent, pane: r.pane, agent: r.agent, session: r.session, args: r.args });
-		if (!record.ok) { return Result.err(`an agent record did not encode: ${record.error.toString()}`); }
+	for (const r of kept.resumes) {
+		const record = encode({ kind: MessageKind.Resume, pane: r.pane, command: r.command });
+		if (!record.ok) { return Result.err(`a resume command did not encode: ${record.error.toString()}`); }
 		bytes.append(record.value);
 	}
 	return Result.ok(bytes);
@@ -73,13 +74,19 @@ export function keptFrom(bytes: uint8[]): Result<KeptWorkspace, string> {
 	}
 	const m = messages.value[0];
 	if (m.kind != MessageKind.Layout) { return Result.err("it does not start with a layout"); }
-	const agents: AgentRecord[] = [];
+	const resumes: ResumeRecord[] = [];
 	for (let i = 1; i < messages.value.length; i++) {
 		const a = messages.value[i];
-		if (a.kind != MessageKind.Agent) { return Result.err(`it holds a ${a.kind.toString()} after its layout`); }
-		agents.push({ pane: a.pane, agent: a.agent, session: a.session, args: a.args });
+		if (a.kind == MessageKind.Resume) {
+			resumes.push({ pane: a.pane, command: [...a.command] });
+		} else if (a.kind == MessageKind.Agent) {
+			const command = recordedCommand(a.agent, a.session, a.args);
+			if (command !== null) { resumes.push({ pane: a.pane, command: command }); }
+		} else {
+			return Result.err(`it holds a ${a.kind.toString()} after its layout`);
+		}
 	}
-	return Result.ok({ sessions: m.sessions, tabs: m.tabs, active: m.active, contexts: m.contexts, agents: agents });
+	return Result.ok({ sessions: m.sessions, tabs: m.tabs, active: m.active, contexts: m.contexts, resumes: resumes });
 }
 
 export function readKeptWorkspace(path: string): Result<KeptWorkspace | null, string> {
@@ -121,8 +128,8 @@ test "a kept workspace reads back as written, a missing file holds none, and a d
 	assert w.apply({ kind: CommandKind.Split, pane: 1 as PaneId, axis: Axis.SideBySide, before: false }, 80, 24).ok;
 	let context = PaneContext.empty(2 as PaneId);
 	context.cwd = "/tmp/kept \"dir\"";
-	const record: AgentRecord = { pane: 2 as PaneId, agent: "claude", session: "a1-b2", args: "--model opus" };
-	assert writeKeptWorkspace(path, { sessions: w.sessions, tabs: w.tabs, active: w.active, contexts: [context], agents: [record] }).ok;
+	const record: ResumeRecord = { pane: 2 as PaneId, command: ["work", "--resume", "a1-b2"] };
+	assert writeKeptWorkspace(path, { sessions: w.sessions, tabs: w.tabs, active: w.active, contexts: [context], resumes: [record] }).ok;
 	const back = readKeptWorkspace(path);
 	assert back.ok;
 	if (!back.ok) { return; }
@@ -132,8 +139,8 @@ test "a kept workspace reads back as written, a missing file holds none, and a d
 	assert kept.tabs.length == 1 && kept.sessions.length == 1;
 	assert kept.tabs[0].root.panes().map((p: Pane): int32 => p.id as int32).join(",") == "1,2";
 	assert kept.contexts.length == 1 && kept.contexts[0].cwd == "/tmp/kept \"dir\"";
-	assert kept.agents.length == 1 && kept.agents[0].pane == (2 as PaneId) && kept.agents[0].session == "a1-b2" &&
-		kept.agents[0].args == "--model opus";
+	assert kept.resumes.length == 1 && kept.resumes[0].pane == (2 as PaneId) &&
+		kept.resumes[0].command.join(" ") == "work --resume a1-b2";
 	assert writeFileBytes(path, [104, 97, 114, 111]).ok;
 	const damaged = readKeptWorkspace(path);
 	assert !damaged.ok;
@@ -141,4 +148,23 @@ test "a kept workspace reads back as written, a missing file holds none, and a d
 	assert aside != "" && exists(aside) && !exists(path);
 	forgetKeptWorkspace(path);
 	const _removed = removeAll(dir);
+}
+
+test "a workspace kept before protocol 16 resumes the agent it recorded" {
+	const made = Workspace.create(DEFAULT_DIVIDER_CELLS);
+	assert made.ok;
+	const w = made.value;
+	assert w.apply({ kind: CommandKind.NewTab }, 80, 24).ok;
+	const layout = encode({
+		kind: MessageKind.Layout, sessions: w.sessions, tabs: w.tabs, active: w.active, contexts: [],
+	}, 15);
+	const agent = encode({
+		kind: MessageKind.Agent, pane: 1 as PaneId, agent: "claude", session: "a1-b2", args: "--model opus",
+	}, 15);
+	assert layout.ok && agent.ok;
+	const head: uint8[] = [...MAGIC.asBytes(), ...versionBytes(15)];
+	const kept = keptFrom([...head, ...layout.value, ...agent.value]);
+	assert kept.ok, kept.ok ? "" : kept.error;
+	assert kept.value.resumes.length == 1 &&
+		kept.value.resumes[0].command.join(" ") == "claude --model opus --resume a1-b2";
 }

@@ -1,7 +1,8 @@
 import { pid } from "std/process";
 import { PaneId, panes } from "../../workspace/tree";
 import { CommandKind, WorkspaceCommand } from "../../workspace/workspace";
-import { busy, looked, write } from "../paneHost";
+import { recordedCommand } from "../agentRecord";
+import { busy, foreground, looked, write } from "../paneHost";
 import {
 	Message,
 	MessageKind,
@@ -11,12 +12,12 @@ import {
 	screenFormat,
 } from "../protocol";
 import { follow, received as traceReceived, wrote } from "../trace";
-import { recordAgent } from "./agentRecords";
 import { Client } from "./client";
 import { run } from "./commands";
 import { screenTo, sendTo, tellUnseen, unseenChanged } from "./delivery";
 import { broadcastLayouts, sendLayout } from "./layouts";
 import { Server, enqueue, hostOf, log, paneIds } from "./server";
+import { recordResume } from "./resumes";
 import { restartAfterPause, stop } from "./shutdown";
 
 export function data(this s: Server, c: Client, chunk: uint8[]): void {
@@ -74,12 +75,13 @@ function received(this s: Server, c: Client, m: Message): void {
 		MessageKind.Looked => {
 			if (s.hostOf().looked(m.pane, m.turns)) { s.broadcastLayouts(); }
 		},
-		MessageKind.Agent => {
-			const refusal = s.recordAgent(m.pane, m.agent, m.session, m.args);
-			if (refusal != "") {
-				s.sendTo(c, { kind: MessageKind.Refused, reason: refusal });
-			}
-		},
+		MessageKind.Resume => s.answerResume(c, m.pane, m.command),
+		MessageKind.Agent => s.answerResume(
+			c,
+			m.pane,
+			recordedCommand(m.agent, m.session, m.args) ?? [],
+		),
+		MessageKind.AskForeground => s.answerForeground(c, m.pane),
 		MessageKind.Sync => { const _synced = s.syncPane(m.pane); },
 		_ => s.refuse(c, `${m.kind.toString()} is a message only the server sends`),
 	}
@@ -94,6 +96,25 @@ function answerBusy(this s: Server, c: Client, pane: PaneId): void {
 		const busy = await s.hostOf().busy(pane);
 		s.sendTo(c, { kind: MessageKind.Busy, pane: pane, busy: busy });
 	});
+}
+
+function answerForeground(this s: Server, c: Client, pane: PaneId): void {
+	s.enqueue(async (): Promise<void> => {
+		const words = await s.hostOf().foreground(pane);
+		s.sendTo(c, { kind: MessageKind.Foreground, pane: pane, words: words });
+	});
+}
+
+function answerResume(
+	this s: Server,
+	c: Client,
+	pane: PaneId,
+	command: string[],
+): void {
+	const refusal = s.recordResume(pane, command);
+	if (refusal != "") {
+		s.sendTo(c, { kind: MessageKind.Refused, reason: refusal });
+	}
 }
 
 function answerStatus(this s: Server, c: Client): void {

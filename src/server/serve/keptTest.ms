@@ -12,8 +12,8 @@ import { vtBuild } from "../../vt/vt";
 import { PaneContext } from "../../workspace/paneContext";
 import { Axis, Pane, PaneId, panes } from "../../workspace/tree";
 import { CommandKind, Tab } from "../../workspace/workspace";
-import { AgentRecord } from "../agents";
-import { askAgent } from "../control";
+import { askResume } from "../control";
+import { ResumeRecord } from "../resume";
 import { MessageKind } from "../protocol";
 import { lostByExit } from "./lostPanes";
 import {
@@ -139,24 +139,22 @@ when (!windows) {
 		});
 		const second = 2 as PaneId;
 		assert await until((): boolean => opened(a, second)), logged.text;
-		const recorded = await askAgent(
+		const recorded = await askResume(
 			socket,
 			second,
-			"claude",
-			"s1",
-			"--model opus",
+			["claude", "--model", "opus", "--resume", "s1"],
 		);
 		assert recorded.ok;
-		assert s.agents.some(
-			(r: AgentRecord): boolean => r.pane == second && r.session == "s1",
-		), "askAgent returned before the server held the record";
-		const refused = await askAgent(socket, FIRST, "claude", "bad;id", "");
+		assert s.resumes.some(
+			(r: ResumeRecord): boolean => r.pane == second && r.command.includes("s1"),
+		), "askResume returned before the server held the record";
+		const refused = await askResume(socket, FIRST, ["claude", "bad\nid"]);
 		assert !refused.ok &&
-			refused.error.includes("did not record the agent"), refused.ok
+			refused.error.includes("did not record the resume command"), refused.ok
 			? "recorded"
 			: refused.error;
-		assert logged.text.includes("agent record for pane 1 refused"), logged.text;
-		const missing = await askAgent(socket, 999 as PaneId, "claude", "s2", "");
+		assert logged.text.includes("resume command for pane 1 refused"), logged.text;
+		const missing = await askResume(socket, 999 as PaneId, ["claude"]);
 		assert !missing.ok &&
 			missing.error.includes("pane 999 does not exist"), missing.ok
 			? "recorded"
@@ -216,7 +214,7 @@ when (!windows) {
 				lastCwd(a, FIRST).endsWith("/repo") &&
 					latestContext(a)?.branch == "main",
 			), `${lastCwd(a, FIRST)} ${latestContext(a)?.error} ${logged.text}`;
-			assert (await askAgent(socket, FIRST, "claude", "s1", "")).ok;
+			assert (await askResume(socket, FIRST, ["claude", "--resume", "s1"])).ok;
 			await stopped(s, ended);
 
 			assert remove(branch).ok;
@@ -291,7 +289,11 @@ when (!windows) {
 		assert await until((): boolean =>
 			lastCwd(a, FIRST).endsWith("/lost-folder"),
 		), `${lastCwd(a, FIRST)} ${logged.text}`;
-		const recorded = await askAgent(socket, FIRST, "claude", "s1", "");
+		const recorded = await askResume(
+			socket,
+			FIRST,
+			["claude", "--resume", "s1"],
+		);
 		assert recorded.ok;
 		const shots = screensOf(a, FIRST);
 		typed(a, "kill -9 $$\r");

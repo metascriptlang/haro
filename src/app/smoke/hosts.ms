@@ -1,7 +1,6 @@
 import { exit } from "std/process";
 import { FakeServer } from "../../client/fakeServer";
 import { Dial } from "../../client/link";
-import { Action } from "../../input/bindings";
 import { HostId } from "../../workspace/hosted";
 import { PaneId } from "../../workspace/tree";
 import {
@@ -14,7 +13,6 @@ import {
 	selectTab,
 	shownHost,
 	sidebarHosts,
-	windowAction,
 } from "../workspaceView";
 import { Tally, checked, containsText, report, until } from "./probe";
 import { modelOf, paneHas, typedMarker } from "./window";
@@ -98,10 +96,11 @@ export async function smokeHosts(
 		await until((): boolean => remote.state == LinkState.Connected),
 		"the host reconnects after its first backoff",
 	);
-	v.windowAction(Action.GotoTab1);
+	const local = v.primary();
+	v.selectTab({ host: local.id, tab: local.w.tabs[0].id });
 	t.checked(
-		await until((): boolean => v.shownHost().id == v.primary().id),
-		"goto tab 1 shows the local tab again",
+		await until((): boolean => v.shownHost().id == local.id),
+		"selecting the local tab shows its pane again",
 	);
 	await typedMarker(t, v, 1, "local-2");
 	const code = t.report("smoke-hosts");

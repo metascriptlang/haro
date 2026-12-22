@@ -1,13 +1,13 @@
-import { exists } from "std/fs";
-import { env } from "std/process";
+import { exists, readDir } from "std/fs";
+import { cwd, env } from "std/process";
 import { runPolled } from "../../process/polled";
-import { resumableAgents } from "../../server/agents";
 
 const EXEC_TIMEOUT_MS: int32 = 30000;
 const EXEC_TIMEOUT_CAP_MS: int32 = 600000;
 const EXEC_OUTPUT_BYTES: int32 = 8 * 1024 * 1024;
 const ENV_TIMEOUT_MS: int32 = 10000;
 const ENV_BYTES: int32 = 1024 * 1024;
+const RESUMED_AGENTS: string[] = ["claude", "codex", "agy", "opencode", "pi"];
 
 export struct ExecRequest {
 	command: string;
@@ -108,7 +108,7 @@ export struct KnownAgent {
 export async function knownAgentsFor(): Promise<Result<KnownAgent[], string>> {
 	const variables = try await userEnvironment();
 	return Result.ok(
-		resumableAgents().map(
+		RESUMED_AGENTS.map(
 			(agent: string): KnownAgent => ({
 				agent: agent,
 				run: [agent],
@@ -165,10 +165,15 @@ test "exec refuses a program it cannot find, a negative timeout, and caps a long
 }
 
 test "known agents are the ones Haro resumes, each saying whether the login PATH has it" {
+	const scripts = readDir(`${cwd()}/assets/agents`)
+		.filter((entry: string): boolean => entry.endsWith(".sh"))
+		.map((entry: string): string => entry.slice(0, entry.length - 3));
+	const named = [...RESUMED_AGENTS].sort().join(",");
+	assert named == scripts.sort().join(","), named;
 	const known = await knownAgentsFor();
 	assert known.ok, known.ok ? "" : known.error;
 	assert known.value.map((k: KnownAgent): string => k.agent).join(",") ==
-		resumableAgents().join(","), known.value
+		RESUMED_AGENTS.join(","), known.value
 		.map((k: KnownAgent): string => k.agent)
 		.join(",");
 	assert known.value.every(

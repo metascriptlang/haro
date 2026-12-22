@@ -33,10 +33,10 @@ import {
 	Hit,
 	holding,
 	refit,
-	selectBy,
 	takeAsks,
 	typed,
 } from "./controls";
+import { selectBy } from "./selectBy";
 import { SelectRequest } from "../select/select";
 import { cancel, clipboardAsked, clipboardText, confirm, drop } from "./clipboard";
 import { act, closeKey, closeWindow, keyDown, keyUp } from "./keyboard";

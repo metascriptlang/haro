@@ -1,6 +1,7 @@
 import { Marked, Point, SelectOp, SelectRequest, Step, Unit } from "../select/select";
 import { selectedText, selection } from "../vt/vt";
-import { Controls, selectBy } from "./controls";
+import { Controls } from "./controls";
+import { selectBy } from "./selectBy";
 import { Term, TermError, vtOf } from "./term";
 import { Sink, lines, offsetOf, onTerm } from "./terminalRig";
 

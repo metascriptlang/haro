@@ -14,7 +14,8 @@ import {
 } from "../vt/vt";
 import { Term, TermError, vtFailed, vtOf } from "./term";
 import { clearScreen, cooked } from "./termInput";
-import { Controls, holding, selectAll, typed } from "./controls";
+import { Controls, holding, typed } from "./controls";
+import { selectAll } from "./selectBy";
 import { answerHeld, copySelection, pasteFrom } from "./clipboard";
 
 const SUPER_ONLY: BitSet<KeyMod> = (0 as BitSet<KeyMod>).incl(KeyMod.Super);

@@ -5,7 +5,7 @@ import { NeonNode } from "../../../../../../neon/src/render/node";
 import { NeonEvent } from "../../../../../../neon/src/render/event";
 import { View, ViewHandle } from "../../../../../../neon/src/components/primitives";
 import { RowSlot } from "../../../frame";
-import { CellText } from "../../ui/cellText";
+import { CellMetrics, CellText } from "../../ui/cellText";
 import { Preedit } from "../../content/preedit";
 import {
 	committed,
@@ -21,22 +21,32 @@ import {
 import { laidOut } from "./paneLayout";
 import { PaneModel } from "./paneModel";
 
+function TerminalRow(props: {
+	slot: Accessor<RowSlot>;
+	metrics: CellMetrics;
+}): NeonNode {
+	return <View
+		style={{
+			flexDirection: "row",
+			height: props.metrics.rowHeight(),
+			overflow: "hidden",
+		}}>
+		<View style={{ position: "absolute", left: 0, top: 0 }}>
+			<CellText
+				metrics={props.metrics}
+				spans={props.slot().spans}
+				widths={props.slot().line.widths.slice()}
+			/>
+		</View>
+	</View>;
+}
+
 export function TerminalPane(props: {
 	model: PaneModel;
 	focused: Accessor<boolean>;
 }): NeonNode {
 	const m = props.model;
 	const metrics = m.metrics;
-	const row = (item: Accessor<RowSlot>): NeonNode => <View style={{
-		flexDirection: "row", height: metrics.rowHeight(), overflow: "hidden" }}>
-		<View style={{ position: "absolute", left: 0, top: 0 }}>
-			<CellText
-				metrics={metrics}
-				spans={item().spans}
-				widths={item().line.widths.slice()}
-			/>
-		</View>
-	</View>;
 	let mine: ViewHandle | null = null;
 	onCleanup((): void => {
 		if (m.grid === mine) { m.grid = null; }
@@ -76,7 +86,10 @@ export function TerminalPane(props: {
 		<View
 			style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}
 			onLayout={(e: NeonEvent): void => { m.laidOut(e); }}>
-			<ForList each={m.view.grid}>{row}</ForList>
+			<ForList each={m.view.grid}>
+				{(slot: Accessor<RowSlot>): NeonNode =>
+					<TerminalRow slot={slot} metrics={metrics} />}
+			</ForList>
 			<Preedit
 				model={m.preedit}
 				metrics={metrics}

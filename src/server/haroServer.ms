@@ -23,7 +23,7 @@ import { vtBuild } from "../vt/vt";
 import { socketPath } from "./transport";
 import { installMacosBundle, installPlainServer } from "../client/serverInstall";
 import { run as runCmd } from "../client/serverProcess";
-import { answersVersion, versionLine } from "../client/ssh";
+import { answersVersion, versionLine } from "../client/serverVersion";
 import { stamped } from "./logTime";
 
 when (!windows) {

@@ -6,10 +6,8 @@ import {
 	execPath,
 	spawn as spawnProcess,
 } from "std/process";
-import {
-	serverPath as remoteServerPath,
-	versionLine,
-} from "../../src/client/ssh";
+import { versionLine } from "../../src/client/serverVersion";
+import { serverPath as remoteServerPath } from "../../src/server/paths";
 import {
 	DelayRelay,
 	carriedBack,

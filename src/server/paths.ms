@@ -3,8 +3,14 @@ import { homeDir } from "std/os";
 
 export const BIN_SUBDIR = "bin";
 export const BIN_ENTRY = "haro-server";
-export const SERVER_PATH = `.haro/${BIN_SUBDIR}/${BIN_ENTRY}`;
+export const BUNDLE_SUBPATH = "Haro Server.app";
+export const BUNDLE_EXECUTABLE = "Contents/MacOS/haro-server";
+export const BUNDLED_SERVER = `${BUNDLE_SUBPATH}/${BUNDLE_EXECUTABLE}`;
+
+export function serverPath(): string {
+	return `.haro/${BIN_SUBDIR}/${BIN_ENTRY}`;
+}
 
 export function localServerPath(): string {
-	return join(homeDir(), SERVER_PATH);
+	return join(homeDir(), serverPath());
 }

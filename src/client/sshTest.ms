@@ -11,7 +11,10 @@ import { PaneId } from "../workspace/tree";
 import { CommandKind } from "../workspace/workspace";
 import { DialError, Failure, linkTo } from "./link";
 import { FakeServer, startFake } from "./fakeServer";
-import { NEEDS_KEY, serverPath, serverVersion, sshDial, versionLine } from "./ssh";
+import { HARO_BUILD } from "../server/buildVersion";
+import { serverPath } from "../server/paths";
+import { versionLine } from "./serverVersion";
+import { NEEDS_KEY, sshDial } from "./ssh";
 
 const EXECUTABLE: int32 = 0o755;
 const PLATFORMS: string[] = ["linux-x64", "linux-arm64", "macos-arm64", "macos-x64"];
@@ -187,7 +190,7 @@ test "a refused upload leaves a stale server and does not offer a fresh shell" {
 test "a host whose server of this build speaks another protocol gets this one uploaded over it" {
 	const r = rig(true);
 	defer done(r);
-	preinstall(r, "stale", answering(r, `haro-server ${serverVersion()} protocol 0 vt test`));
+	preinstall(r, "stale", answering(r, `haro-server ${HARO_BUILD} protocol 0 vt test`));
 	const got = await attachedOver(r, "stale");
 	assert got.ok, got.ok ? "" : got.error.why;
 	assert r.uploads == 1;

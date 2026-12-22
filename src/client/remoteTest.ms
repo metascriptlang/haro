@@ -6,7 +6,10 @@ import { seededVt } from "../pty/remote";
 import { Axis, PaneId, panes } from "../workspace/tree";
 import { CommandKind } from "../workspace/workspace";
 import { Linked, linkTo } from "./link";
-import { run, serverPath, sshArgs, sshDial } from "./ssh";
+import { serverPath } from "../server/paths";
+import { run } from "./socketChild";
+import { sshDial } from "./ssh";
+import { sshArgs } from "./sshCommand";
 import { Screen, screenParts } from "./wire";
 
 const WAIT_MS: float64 = 30000;

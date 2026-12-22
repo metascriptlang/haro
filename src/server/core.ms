@@ -1,3 +1,4 @@
+import { encodeHex } from "std/core/encoding";
 import { randomOctets } from "std/crypto/pure/random";
 import { readDir, remove } from "std/fs";
 import { dirname, join } from "std/fs/path";
@@ -52,44 +53,41 @@ export async function linkHolders(socket: string, say: (line: string) => void): 
 
 // Holders listen beside the server's socket, `haro.sock` -> `haro.holder.<8 hex>.sock`.
 export function holderSocketPath(socket: string): string {
-	const digits = "0123456789abcdef";
-	let tag = "";
-	for (const b of randomOctets(HOLDER_ID_DIGITS / 2)) {
-		tag += digits[(b >> 4) as int32];
-		tag += digits[(b & 0xf) as int32];
-	}
+	const tag = randomOctets(HOLDER_ID_DIGITS / 2).encodeHex();
 	return `${holderPrefix(socket)}${tag}.sock`;
 }
 
 when (!windows) {
-	@include("fcntl.h");
-	@include("sys/file.h");
+	import {
+		closeLockFile,
+		openLockFile,
+		tryLock,
+	} from "../process/fileLock";
+
 	@include("unistd.h");
 
-	extern const O_RDWR: int32 from "O_RDWR";
-	extern const O_CREAT: int32 from "O_CREAT";
-	extern const O_CLOEXEC: int32 from "O_CLOEXEC";
-	extern const LOCK_EX: int32 from "LOCK_EX";
-	extern const LOCK_NB: int32 from "LOCK_NB";
+	extern function ftruncateFd(
+		fd: int32,
+		length: int64,
+	): int32 from "ftruncate";
+	extern function writeFd(
+		fd: int32,
+		data: cstring,
+		count: uint64,
+	): int64 from "write";
 
-	extern function openFd(path: cstring, flags: int32, mode: int32): int32 from "open";
-	extern function closeFd(fd: int32): int32 from "close";
-	extern function flockFd(fd: int32, op: int32): int32 from "flock";
-	extern function ftruncateFd(fd: int32, length: int64): int32 from "ftruncate";
-	extern function writeFd(fd: int32, data: cstring, count: uint64): int64 from "write";
-
-	class LockFd { fd: int32 = -1; }
+	class LockFd { fd: int32 | null = null; }
 
 	const held = new LockFd();
 
 	// One core per server instance: the lock lives as long as this process, so a core killed with -9
 	// frees it. It names the socket the core serves.
 	export function takeCoreLock(lockPath: string, socket: string): CoreLock {
-		if (held.fd >= 0) { return CoreLock.Taken; }
-		const fd = openFd(lockPath, O_RDWR | O_CREAT | O_CLOEXEC, 0o600);
-		if (fd < 0) { return CoreLock.Failed; }
-		if (flockFd(fd, LOCK_EX | LOCK_NB) != 0) {
-			const _closed = closeFd(fd);
+		if (held.fd !== null) { return CoreLock.Taken; }
+		const fd = openLockFile(lockPath);
+		if (fd === null) { return CoreLock.Failed; }
+		if (!tryLock(fd).ok) {
+			closeLockFile(fd);
 			return CoreLock.Held;
 		}
 		held.fd = fd;
@@ -99,9 +97,10 @@ when (!windows) {
 	}
 
 	export function releaseCoreLock(): void {
-		if (held.fd < 0) { return; }
-		const _closed = closeFd(held.fd);
-		held.fd = -1;
+		const fd = held.fd;
+		if (fd === null) { return; }
+		closeLockFile(fd);
+		held.fd = null;
 	}
 }
 

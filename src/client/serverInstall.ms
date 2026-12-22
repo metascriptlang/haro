@@ -1,279 +1,294 @@
-import { chmod, ensureDir, exists, remove, removeAll, rename, symlink } from "std/fs";
+import { ensureDir, exists, remove, removeAll, rename, symlink } from "std/fs";
 import { join } from "std/fs/path";
-import { BIN_ENTRY, BIN_SUBDIR } from "../server/paths";
+import {
+	BIN_ENTRY,
+	BIN_SUBDIR,
+	BUNDLE_EXECUTABLE,
+	BUNDLE_SUBPATH,
+} from "../server/paths";
 import { run } from "./serverProcess";
 
-export { BIN_ENTRY, BIN_SUBDIR } from "../server/paths";
+export {
+	BIN_ENTRY,
+	BIN_SUBDIR,
+	BUNDLE_EXECUTABLE,
+	BUNDLE_SUBPATH,
+} from "../server/paths";
 
-export const BUNDLE_SUBPATH = "Haro Server.app";
-export const BUNDLE_EXECUTABLE = "Contents/MacOS/haro-server";
 export const ACTIVE_SUBDIR = "active";
 export const VERSIONS_SUBDIR = "versions";
 
+export type ServerCheck = (stagedExe: string) => Promise<boolean>;
+
+when (!windows) {
+	import {
+		closeLockFile,
+		lockWhenFree,
+		openLockFile,
+	} from "../process/fileLock";
+
+	const LOCK_POLL_MS: int32 = 1;
+
+	async function underInstallLock(
+		haroDir: string,
+		install: () => Promise<Result<string, string>>,
+	): Promise<Result<string, string>> {
+		if (!ensureDir(haroDir).ok) {
+			return Result.err(`cannot create ${haroDir}`);
+		}
+		const lockPath = join(haroDir, "install.lock");
+		const fd = openLockFile(lockPath);
+		if (fd === null) { return Result.err(`cannot open ${lockPath}`); }
+		try {
+			const locked = await lockWhenFree(fd, LOCK_POLL_MS);
+			if (!locked.ok) {
+				return Result.err(
+					`cannot acquire install lock at ${lockPath}: errno ${locked.error}`,
+				);
+			}
+			return await install();
+		} finally {
+			closeLockFile(fd);
+		}
+	}
+
+	function directoriesMade(haroDir: string, names: string[]): boolean {
+		return names.every((name: string): boolean =>
+			ensureDir(join(haroDir, name)).ok);
+	}
+
+	async function newSlot(haroDir: string): Promise<Result<string, string>> {
+		const template = join(join(haroDir, VERSIONS_SUBDIR), "XXXXXXXXXX");
+		const made = await run(["mktemp", "-d", template]);
+		if (!made.ok || made.value.code != 0) {
+			return Result.err("cannot create exclusive install slot");
+		}
+		const slot = made.value.out.trim();
+		return slot == "" ? Result.err("mktemp returned empty path") :
+			Result.ok(slot);
+	}
+
+	async function copied(
+		tool: string,
+		command: string[],
+	): Promise<Result<void, string>> {
+		const ran = await run(command);
+		if (ran.ok && ran.value.code == 0) { return Result.ok(null); }
+		return Result.err(`${tool} failed: ${ran.ok ? ran.value.err : ran.error}`);
+	}
+
+	function binEntry(haroDir: string): string {
+		return join(join(haroDir, BIN_SUBDIR), BIN_ENTRY);
+	}
+
+	// Renaming a fresh link over the entry leaves no moment without one.
+	function published(haroDir: string, slot: string, exe: string): boolean {
+		const tag = slot.slice(slot.lastIndexOf("/") + 1);
+		const link = join(join(haroDir, BIN_SUBDIR), `.tmp-${tag}`);
+		if (symlink(exe, link).ok && rename(link, binEntry(haroDir)).ok) {
+			return true;
+		}
+		const _removed = remove(link);
+		return false;
+	}
+}
+
 when (macos) {
 	@include("fcntl.h");
-	@include("sys/file.h");
-	@include("unistd.h");
-	@include("errno.h");
 	@include("stdio.h");
 
 	extern const AT_FDCWD: int32 from "AT_FDCWD";
-	extern const O_RDWR: int32 from "O_RDWR";
-	extern const O_CREAT: int32 from "O_CREAT";
-	extern const O_CLOEXEC: int32 from "O_CLOEXEC";
-	extern const LOCK_EX: int32 from "LOCK_EX";
-	extern const LOCK_NB: int32 from "LOCK_NB";
-	extern const EWOULDBLOCK: int32 from "EWOULDBLOCK";
-	extern const EAGAIN: int32 from "EAGAIN";
-	extern const EINTR: int32 from "EINTR";
-	extern const errno: int32 from "errno";
 
 	const RENAME_SWAP_FLAG: uint32 = 2;
 
-	extern function openFd(path: cstring, flags: int32, mode: int32): int32 from "open";
-	extern function closeFd(fd: int32): int32 from "close";
-	extern function flockFd(fd: int32, op: int32): int32 from "flock";
-	extern function renameatxNp(fromFd: int32, fromPath: cstring, toFd: int32, toPath: cstring, flags: uint32): int32 from "renameatx_np";
+	extern function renameatxNp(
+		fromFd: int32,
+		fromPath: cstring,
+		toFd: int32,
+		toPath: cstring,
+		flags: uint32,
+	): int32 from "renameatx_np";
+
+	function swapped(a: string, b: string): boolean {
+		return renameatxNp(AT_FDCWD, a, AT_FDCWD, b, RENAME_SWAP_FLAG) == 0;
+	}
+
+	async function signedAsServer(bundle: string): Promise<boolean> {
+		const v = await run([
+			"/usr/bin/codesign", "--verify", "--strict",
+			"-R", `=identifier "dev.haro.server"`,
+			bundle,
+		]);
+		return v.ok && v.value.code == 0;
+	}
+
+	async function stagedBundle(
+		source: string,
+		staged: string,
+		validate: ServerCheck,
+	): Promise<Result<void, string>> {
+		try await copied("ditto", ["/usr/bin/ditto", source, staged]);
+		const exe = join(staged, BUNDLE_EXECUTABLE);
+		if (!exists(exe)) {
+			return Result.err(
+				`staged bundle at ${staged} is missing its server executable`,
+			);
+		}
+		if (!(await signedAsServer(staged))) {
+			return Result.err(
+				"staged bundle failed signature check: expected identifier dev.haro.server",
+			);
+		}
+		if (!(await validate(exe))) {
+			return Result.err("staged server failed executable validation");
+		}
+		return Result.ok(null);
+	}
+
+	function activated(
+		staged: string,
+		active: string,
+		firstInstall: boolean,
+	): Result<void, string> {
+		if (firstInstall) {
+			return rename(staged, active).ok ? Result.ok(null) :
+				Result.err(`cannot activate first install at ${active}`);
+		}
+		return swapped(staged, active) ? Result.ok(null) :
+			Result.err(`atomic swap failed for ${active}`);
+	}
+
+	async function installBundle(
+		source: string,
+		haroDir: string,
+		validate: ServerCheck,
+	): Promise<Result<string, string>> {
+		const directories = [VERSIONS_SUBDIR, ACTIVE_SUBDIR, BIN_SUBDIR];
+		if (!directoriesMade(haroDir, directories)) {
+			return Result.err(
+				`cannot set up install directories under ${haroDir}`,
+			);
+		}
+		const slot = try await newSlot(haroDir);
+		const staged = join(slot, BUNDLE_SUBPATH);
+		const ready = await stagedBundle(source, staged, validate);
+		if (!ready.ok) {
+			const _slot = removeAll(slot);
+			return Result.err(ready.error);
+		}
+		const active = join(join(haroDir, ACTIVE_SUBDIR), BUNDLE_SUBPATH);
+		const firstInstall = !exists(active);
+		const activation = activated(staged, active, firstInstall);
+		if (!activation.ok) {
+			const _slot = removeAll(slot);
+			return Result.err(activation.error);
+		}
+		if (firstInstall) { const _slot = removeAll(slot); }
+
+		const bin = binEntry(haroDir);
+		if (published(haroDir, slot, join(active, BUNDLE_EXECUTABLE))) {
+			return Result.ok(bin);
+		}
+		if (firstInstall) {
+			const _active = removeAll(active);
+		} else if (swapped(active, staged)) {
+			const _slot = removeAll(slot);
+		} else {
+			return Result.err(
+				`cannot publish ${bin}; swap rollback failed: prior image at ${staged}, new active at ${active}`,
+			);
+		}
+		return Result.err(`cannot publish bin entry at ${bin}`);
+	}
 
 	export async function installMacosBundle(
 		carried: string,
 		haroDir: string,
-		validate: (stagedExe: string) => Promise<boolean>,
+		validate: ServerCheck,
 	): Promise<Result<string, string>> {
-		const sourceBundle = join(carried, BUNDLE_SUBPATH);
-		if (!exists(join(sourceBundle, BUNDLE_EXECUTABLE))) {
+		const source = join(carried, BUNDLE_SUBPATH);
+		if (!exists(join(source, BUNDLE_EXECUTABLE))) {
 			return Result.err(`no Haro Server.app at ${carried}`);
 		}
-
-		if (!ensureDir(haroDir).ok) { return Result.err(`cannot create ${haroDir}`); }
-
-		const lockPath = join(haroDir, "install.lock");
-		const fd = openFd(lockPath, O_RDWR | O_CREAT | O_CLOEXEC, 0o600);
-		if (fd < 0) { return Result.err(`cannot open ${lockPath}`); }
-		try {
-			while (true) {
-				if (flockFd(fd, LOCK_EX | LOCK_NB) == 0) { break; }
-				const e = errno;
-				if (e != EWOULDBLOCK && e != EAGAIN && e != EINTR) {
-					return Result.err(`cannot acquire install lock at ${lockPath}: errno ${e}`);
-				}
-				await sleepAsync(1);
-			}
-			return await installLocked(sourceBundle, haroDir, validate);
-		} finally {
-			const _c = closeFd(fd);
-		}
+		return await underInstallLock(haroDir,
+			(): Promise<Result<string, string>> =>
+				installBundle(source, haroDir, validate));
 	}
-
-	async function verifyBundleSignature(stagedBundle: string): Promise<string | null> {
-		const v = await run([
-			"/usr/bin/codesign", "--verify", "--strict",
-			"-R", `=identifier "dev.haro.server"`,
-			stagedBundle,
-		]);
-		return v.ok && v.value.code == 0 ? null : `staged bundle failed signature check: expected identifier dev.haro.server`;
-	}
-
-	async function installLocked(
-		sourceBundle: string,
-		haroDir: string,
-		validate: (stagedExe: string) => Promise<boolean>,
-	): Promise<Result<string, string>> {
-		const versionsDir = join(haroDir, VERSIONS_SUBDIR);
-		const activeDir = join(haroDir, ACTIVE_SUBDIR);
-		const activeBundlePath = join(activeDir, BUNDLE_SUBPATH);
-		const activeExe = join(activeBundlePath, BUNDLE_EXECUTABLE);
-		const binDir = join(haroDir, BIN_SUBDIR);
-		const binPath = join(binDir, BIN_ENTRY);
-
-		if (!ensureDir(versionsDir).ok || !ensureDir(activeDir).ok || !ensureDir(binDir).ok) {
-			return Result.err(`cannot set up install directories under ${haroDir}`);
-		}
-
-		const mkt = await run(["mktemp", "-d", join(versionsDir, "XXXXXXXXXX")]);
-		if (!mkt.ok || mkt.value.code != 0) { return Result.err(`cannot create exclusive install slot`); }
-		const slotDir = mkt.value.out.trim();
-		if (slotDir == "") { return Result.err(`mktemp returned empty path`); }
-
-		const stagedBundle = join(slotDir, BUNDLE_SUBPATH);
-
-		const copied = await run(["/usr/bin/ditto", sourceBundle, stagedBundle]);
-		if (!copied.ok || copied.value.code != 0) {
-			const _rm = removeAll(slotDir);
-			const why = copied.ok ? copied.value.err : copied.error;
-			return Result.err(`ditto failed: ${why}`);
-		}
-
-		if (!exists(join(stagedBundle, BUNDLE_EXECUTABLE))) {
-			const _rm = removeAll(slotDir);
-			return Result.err(`staged bundle at ${stagedBundle} is missing its server executable`);
-		}
-
-		const sigErr = await verifyBundleSignature(stagedBundle);
-		if (sigErr !== null) {
-			const _rm = removeAll(slotDir);
-			return Result.err(sigErr);
-		}
-
-		if (!(await validate(join(stagedBundle, BUNDLE_EXECUTABLE)))) {
-			const _rm = removeAll(slotDir);
-			return Result.err(`staged server failed executable validation`);
-		}
-
-		const firstInstall = !exists(activeBundlePath);
-		if (firstInstall) {
-			if (!rename(stagedBundle, activeBundlePath).ok) {
-				const _rm = removeAll(slotDir);
-				return Result.err(`cannot activate first install at ${activeBundlePath}`);
-			}
-			const _rm = removeAll(slotDir);
-		} else {
-			if (renameatxNp(AT_FDCWD, stagedBundle, AT_FDCWD, activeBundlePath, RENAME_SWAP_FLAG) != 0) {
-				const _rm = removeAll(slotDir);
-				return Result.err(`atomic swap failed for ${activeBundlePath}`);
-			}
-		}
-
-		const tmpLink = join(binDir, `.tmp-${slotDir.slice(slotDir.lastIndexOf("/") + 1)}`);
-		const linked = symlink(activeExe, tmpLink).ok && rename(tmpLink, binPath).ok;
-		if (!linked) {
-			const _rm = remove(tmpLink);
-			if (!firstInstall) {
-				const rollback = renameatxNp(AT_FDCWD, activeBundlePath, AT_FDCWD, join(slotDir, BUNDLE_SUBPATH), RENAME_SWAP_FLAG);
-				if (rollback == 0) {
-					const _rm2 = removeAll(slotDir);
-				} else {
-					return Result.err(
-						`cannot publish ${binPath}; swap rollback failed: prior image at ${join(slotDir, BUNDLE_SUBPATH)}, new active at ${activeBundlePath}`,
-					);
-				}
-			} else {
-				const _rm2 = removeAll(activeBundlePath);
-			}
-			return Result.err(`cannot publish bin entry at ${binPath}`);
-		}
-
-		return Result.ok(binPath);
-	}
-} else when (!macos) {
+} else {
 	export async function installMacosBundle(
 		_carried: string,
 		_haroDir: string,
-		_validate: (stagedExe: string) => Promise<boolean>,
+		_validate: ServerCheck,
 	): Promise<Result<string, string>> {
 		return Result.err("macOS bundle installer requires macOS");
 	}
 }
 
 when (!windows && !macos) {
-	@include("fcntl.h");
-	@include("sys/file.h");
-	@include("unistd.h");
-	@include("errno.h");
+	import { chmod } from "std/fs";
 
-	extern const O_RDWR: int32 from "O_RDWR";
-	extern const O_CREAT: int32 from "O_CREAT";
-	extern const O_CLOEXEC: int32 from "O_CLOEXEC";
-	extern const LOCK_EX: int32 from "LOCK_EX";
-	extern const LOCK_NB: int32 from "LOCK_NB";
-	extern const EWOULDBLOCK: int32 from "EWOULDBLOCK";
-	extern const EAGAIN: int32 from "EAGAIN";
-	extern const EINTR: int32 from "EINTR";
-	extern const errno: int32 from "errno";
+	async function stagedServer(
+		carried: string,
+		slot: string,
+		validate: ServerCheck,
+	): Promise<Result<void, string>> {
+		try await copied("cp", ["/bin/cp", "-a", `${carried}/.`, slot]);
+		const exe = join(slot, BIN_ENTRY);
+		if (!exists(exe)) {
+			return Result.err(
+				`staged binary at ${exe} is missing after copy`,
+			);
+		}
+		if (!chmod(exe, 0o755).ok) {
+			return Result.err(`cannot make ${exe} executable`);
+		}
+		if (!(await validate(exe))) {
+			return Result.err("staged server failed executable validation");
+		}
+		return Result.ok(null);
+	}
 
-	extern function openFd(path: cstring, flags: int32, mode: int32): int32 from "open";
-	extern function closeFd(fd: int32): int32 from "close";
-	extern function flockFd(fd: int32, op: int32): int32 from "flock";
+	async function installServer(
+		carried: string,
+		haroDir: string,
+		validate: ServerCheck,
+	): Promise<Result<string, string>> {
+		if (!directoriesMade(haroDir, [VERSIONS_SUBDIR, BIN_SUBDIR])) {
+			return Result.err(
+				`cannot set up install directories under ${haroDir}`,
+			);
+		}
+		const slot = try await newSlot(haroDir);
+		const ready = await stagedServer(carried, slot, validate);
+		if (!ready.ok) {
+			const _slot = removeAll(slot);
+			return Result.err(ready.error);
+		}
+		const bin = binEntry(haroDir);
+		if (!published(haroDir, slot, join(slot, BIN_ENTRY))) {
+			const _slot = removeAll(slot);
+			return Result.err(`cannot publish bin entry at ${bin}`);
+		}
+		return Result.ok(bin);
+	}
 
 	export async function installPlainServer(
 		carried: string,
 		haroDir: string,
-		validate: (stagedExe: string) => Promise<boolean>,
+		validate: ServerCheck,
 	): Promise<Result<string, string>> {
-		const sourceExe = join(carried, "haro-server");
-		if (!exists(sourceExe)) {
+		if (!exists(join(carried, BIN_ENTRY))) {
 			return Result.err(`no haro-server at ${carried}`);
 		}
-
-		if (!ensureDir(haroDir).ok) { return Result.err(`cannot create ${haroDir}`); }
-
-		const lockPath = join(haroDir, "install.lock");
-		const fd = openFd(lockPath, O_RDWR | O_CREAT | O_CLOEXEC, 0o600);
-		if (fd < 0) { return Result.err(`cannot open ${lockPath}`); }
-		try {
-			while (true) {
-				if (flockFd(fd, LOCK_EX | LOCK_NB) == 0) { break; }
-				const e = errno;
-				if (e != EWOULDBLOCK && e != EAGAIN && e != EINTR) {
-					return Result.err(`cannot acquire install lock at ${lockPath}: errno ${e}`);
-				}
-				await sleepAsync(1);
-			}
-			return await installPlainLocked(carried, haroDir, validate);
-		} finally {
-			const _c = closeFd(fd);
-		}
+		return await underInstallLock(haroDir,
+			(): Promise<Result<string, string>> =>
+				installServer(carried, haroDir, validate));
 	}
-
-	async function installPlainLocked(
-		carried: string,
-		haroDir: string,
-		validate: (stagedExe: string) => Promise<boolean>,
-	): Promise<Result<string, string>> {
-		const versionsDir = join(haroDir, VERSIONS_SUBDIR);
-		const binDir = join(haroDir, BIN_SUBDIR);
-		const binPath = join(binDir, BIN_ENTRY);
-
-		if (!ensureDir(versionsDir).ok || !ensureDir(binDir).ok) {
-			return Result.err(`cannot set up install directories under ${haroDir}`);
-		}
-
-		const mkt = await run(["mktemp", "-d", join(versionsDir, "XXXXXXXXXX")]);
-		if (!mkt.ok || mkt.value.code != 0) { return Result.err(`cannot create exclusive install slot`); }
-		const slotDir = mkt.value.out.trim();
-		if (slotDir == "") { return Result.err(`mktemp returned empty path`); }
-
-		const stagedExe = join(slotDir, "haro-server");
-
-		const copied = await run(["/bin/cp", "-a", `${carried}/.`, slotDir]);
-		if (!copied.ok || copied.value.code != 0) {
-			const _rm = removeAll(slotDir);
-			const why = copied.ok ? copied.value.err : copied.error;
-			return Result.err(`cp failed: ${why}`);
-		}
-
-		if (!exists(stagedExe)) {
-			const _rm = removeAll(slotDir);
-			return Result.err(`staged binary at ${stagedExe} is missing after copy`);
-		}
-
-		if (!chmod(stagedExe, 0o755).ok) {
-			const _rm = removeAll(slotDir);
-			return Result.err(`cannot make ${stagedExe} executable`);
-		}
-
-		if (!(await validate(stagedExe))) {
-			const _rm = removeAll(slotDir);
-			return Result.err(`staged server failed executable validation`);
-		}
-
-		const tmpLink = join(binDir, `.tmp-${slotDir.slice(slotDir.lastIndexOf("/") + 1)}`);
-		const linked = symlink(stagedExe, tmpLink).ok && rename(tmpLink, binPath).ok;
-		if (!linked) {
-			const _rm = remove(tmpLink);
-			const _rm2 = removeAll(slotDir);
-			return Result.err(`cannot publish bin entry at ${binPath}`);
-		}
-
-		return Result.ok(binPath);
-	}
-}
-
-when (windows || macos) {
+} else {
 	export async function installPlainServer(
 		_carried: string,
 		_haroDir: string,
-		_validate: (stagedExe: string) => Promise<boolean>,
+		_validate: ServerCheck,
 	): Promise<Result<string, string>> {
 		return Result.err("plain server installer requires Linux");
 	}

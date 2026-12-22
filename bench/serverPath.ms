@@ -184,8 +184,8 @@ function settle(this w: Watch): void {
 function watched(pty: Pty, w: Watch): Pty {
 	return {
 		...pty,
-		read: (buf: Span<uint8>): Result<int32, PtyError> => {
-			const got = pty.read(buf);
+		read: (ref buf: Vec<uint8>, n: int32): Result<int32, PtyError> => {
+			const got = pty.read(buf, n);
 			if (got.ok && got.value > 0) { w.scan(buf, got.value); }
 			return got;
 		},
@@ -1020,7 +1020,7 @@ function ceiling(rep: int32, file: string, fileBytes: float64): Result<void, str
 			if (pty.exitCode() !== null) { break; }
 			continue;
 		}
-		const got = pty.read(buf[0..buf.length]);
+		const got = pty.read(buf, buf.length);
 		if (!got.ok) { break; }
 		total += got.value as int64;
 	}

@@ -31,8 +31,8 @@ struct Waits {
 function counted(native: Pty, meter: Meter): Pty {
 	return {
 		...native,
-		read: (buf: Span<uint8>): Result<int32, PtyError> => {
-			const r = native.read(buf);
+		read: (ref buf: Vec<uint8>, n: int32): Result<int32, PtyError> => {
+			const r = native.read(buf, n);
 			if (r.ok && r.value > 0) {
 				const at = performance.now();
 				if (meter.bytes == 0) { meter.firstAt = at; }

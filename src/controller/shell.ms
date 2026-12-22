@@ -5,7 +5,6 @@ import { NativePty, argvOf, open as openNative, toPty as asNativePty } from "../
 import { Replay, ofText, toPty } from "../pty/replay";
 import { Pty, PtyError } from "../pty/transport";
 import { RemotePty, Seed, asPty, dropInbound, empty, exited, feed, held, takeTyped } from "../pty/remote";
-import { reseeded } from "../session/session";
 import { nativeSnapshot, snapshot } from "../vt/snapshot";
 import { Annotation, Decoration, FrameRows, none } from "./rows";
 import { Action } from "../input/bindings";
@@ -19,13 +18,9 @@ import { hostname } from "std/os";
 import { cwd, execPath } from "std/process";
 import { localServerPath } from "../server/paths";
 import { ProgramReport, clear, restore } from "../vt/programStatus";
+import { Drained, IoFrame, IoPort, Settings, Where } from "./io";
 import {
-	Drained,
 	Io,
-	IoFrame,
-	IoPort,
-	Settings,
-	Where,
 	act,
 	annotate,
 	autoscroll,
@@ -43,7 +38,6 @@ import {
 	focus,
 	frame,
 	key,
-	outOfOrder,
 	keyReleased,
 	move,
 	open,
@@ -58,7 +52,7 @@ import {
 	undecorate,
 	wheel,
 	write,
-} from "./io";
+} from "./terminalIo";
 import {
 	OpenPty,
 	TermError,
@@ -210,7 +204,9 @@ export actor Shell {
 		const remote = this.remote;
 		const io = this.io;
 		if (remote === null || io === null) { return; }
-		if (!remote.feed(first, last, bytes)) { io.outOfOrder(); }
+		if (!remote.feed(first, last, bytes)) {
+			io.fail(Where.Output, TermError.OutputOutOfOrder);
+		}
 		io.term.decor.ahead.heardOutput();
 	}
 
@@ -238,20 +234,7 @@ export actor Shell {
 		const io = this.io;
 		if (remote === null || io === null) { return; }
 		remote.dropInbound();
-		const t = io.term;
-		const s = t.session;
-		if (s === null) {
-			t.seed = seed;
-			return;
-		}
-		const next = s.reseeded(seed, t.cols, t.rows, t.cellWidth, t.cellHeight);
-		if (!next.ok) {
-			io.failures.push({ where: Where.Output, error: TermError.VtFailed, started: true });
-			return;
-		}
-		t.session = next.value;
-		const settings = io.settings;
-		if (settings !== null) { io.configure(settings); }
+		io.reseed(seed);
 	}
 
 	typed(): Vec<uint8> {

@@ -1,4 +1,16 @@
-import { Io, Where, compress, configure, frame, key, keyReleased, move, open, select, settingsOf, text } from "./io";
+import { Where, settingsOf } from "./io";
+import {
+	Io,
+	compress,
+	configure,
+	frame,
+	key,
+	keyReleased,
+	move,
+	open,
+	select,
+	text,
+} from "./terminalIo";
 import { Term, TermError } from "./term";
 import { SelectOp, SelectRequest, Step, Unit } from "../select/select";
 import { defaults } from "../config/config";

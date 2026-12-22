@@ -4,6 +4,7 @@ when (emcc) {
 	@link("../../out/wasm/libghostty-vt.a");
 } else when (windows) {
 	@link("../../out/ghostty/ghostty-vt-static.lib");
+	@passL("-lntdll");
 } else {
 	@link("../../out/ghostty/libghostty-vt.a");
 }

@@ -96,8 +96,8 @@ function plain(vt: Vt, all: Vec<Row>, col: int32, row: int32): Result<Link | nul
 		const to = Math.min(span.to, base + (walks[k].text.length as int32)) as int32;
 		if (from < to) { stretches.push({ row: first + k, from: from - base, to: to - base }); }
 	}
-	const found: Link | null = { uri: text.slice(span.from, span.to), stretches: stretches };
-	return Result.ok(found);
+	const uri = text.slice(span.from, span.to);
+	return Result.ok({ uri: uri, stretches: stretches });
 }
 
 export function linkUnder(this vt: Vt, col: int32, row: int32): Result<Link | null, VtError> {
@@ -107,8 +107,7 @@ export function linkUnder(this vt: Vt, col: int32, row: int32): Result<Link | nu
 	}
 	const hyperlink = try vt.linkAt(col, row);
 	if (hyperlink !== null) {
-		const found: Link | null = try osc8(vt, all, hyperlink, col, row);
-		return Result.ok(found);
+		return Result.ok(try osc8(vt, all, hyperlink, col, row));
 	}
 	return plain(vt, all, col, row);
 }

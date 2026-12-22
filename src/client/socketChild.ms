@@ -114,9 +114,7 @@ when (!windows) {
 	function socketPair(): [int32, int32] | null {
 		let pair: Vec<int32> = [-1, -1];
 		const ends = pair as Span<int32> as Ptr<int32>;
-		if (socketpair(AF_UNIX, SOCK_STREAM, 0, ends) != 0) {
-			return null;
-		}
+		if (socketpair(AF_UNIX, SOCK_STREAM, 0, ends) != 0) { return null; }
 		const _parent = fcntl(pair[0], F_SETFD, FD_CLOEXEC);
 		const _child = fcntl(pair[1], F_SETFD, FD_CLOEXEC);
 		return [pair[0], pair[1]];

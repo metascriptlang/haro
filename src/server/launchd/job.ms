@@ -61,9 +61,9 @@ export function plist(job: JobSpec): Result<string, string> {
 	return Result.ok(out);
 }
 
-// `launchctl list` rows are `<pid|-> <status> <label>`; a job of ours with no pid
-// that is a minute old has finished its one run and was left behind by a launcher
-// that died before removing it.
+// `launchctl list` rows are `<pid|-> <status> <label>`; a job of ours with no
+// pid that is a minute old has finished its one run and was left behind by a
+// launcher that died before removing it.
 export function staleLabels(list: string, nowMs: float64): string[] {
 	const out: string[] = [];
 	for (const line of list.split("\n")) {
@@ -139,7 +139,8 @@ test "the job's plist is exactly this text" {
 		umask: 18,
 	});
 	const text = p.ok ? p.value : p.error;
-	const wanted = `<?xml version="1.0" encoding="UTF-8"?>` +
+	const wanted =
+		`<?xml version="1.0" encoding="UTF-8"?>` +
 		`<plist version="1.0"><dict>` +
 		`<key>Label</key><string>l.1</string>` +
 		`<key>ProgramArguments</key><array><string>/x/haro-server</string>` +

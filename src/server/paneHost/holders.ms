@@ -58,9 +58,7 @@ export async function holder(
 
 function own(this h: PaneHost, link: HolderLink): void {
 	h.links.push(link);
-	link.relink = (why: string): void => {
-		h.relinks.push(h.relink(link, why));
-	};
+	link.relink = (why: string): void => { h.relinks.push(h.relink(link, why)); };
 }
 
 function endWaiting(this link: HolderLink): int32 {

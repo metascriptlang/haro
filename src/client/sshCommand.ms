@@ -20,9 +20,7 @@ export function proxyCommand(socket: string | null): string {
 	if (socket === null) { return `${serverCommand()} proxy`; }
 	const place = `HARO_SOCKET=${quoted(socket)}`;
 	const state = quoted(dirname(socket));
-	return (
-		`env ${place} ${serverCommand()} proxy --state-dir ${state}`
-	);
+	return `env ${place} ${serverCommand()} proxy --state-dir ${state}`;
 }
 
 function unpackScript(): string {

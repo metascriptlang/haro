@@ -89,7 +89,7 @@ export class ServerLink {
 		if (kept.length > 0) { this.handler(kept); }
 	}
 
-	answeredBusy(m: Message): boolean {
+	private answeredBusy(m: Message): boolean {
 		if (m.kind != MessageKind.Busy) { return false; }
 		const at = this.busyWaits.findIndex((w: BusyWait): boolean => w.pane == m.pane);
 		if (at < 0) { return true; }
@@ -99,7 +99,7 @@ export class ServerLink {
 		return true;
 	}
 
-	ponged(m: Message): boolean {
+	private ponged(m: Message): boolean {
 		if (m.kind != MessageKind.Pong) { return false; }
 		if (m.nonce != this.nonce || this.pingedAt < 0) { return true; }
 		const first = this.rttMs === null;
@@ -120,7 +120,7 @@ export class ServerLink {
 		if (this.pinging === null) { this.ping(); }
 	}
 
-	ping(): void {
+	private ping(): void {
 		this.pinging = null;
 		if (this.ended !== null) { return; }
 		if (this.pingedAt < 0) {
@@ -133,14 +133,14 @@ export class ServerLink {
 		this.pinging = setTimeout((): void => { this.ping(); }, PING_MS);
 	}
 
-	quiet(): void {
+	private quiet(): void {
 		const pinging = this.pinging;
 		if (pinging !== null) { clearTimeout(pinging); }
 		this.pinging = null;
 		this.onRtt = ignoreRtt;
 	}
 
-	unanswered(): void {
+	private unanswered(): void {
 		const waits = this.busyWaits;
 		this.busyWaits = [];
 		for (const w of waits) { w.answer(true); }
@@ -154,7 +154,7 @@ export class ServerLink {
 		});
 	}
 
-	end(why: string): void {
+	private end(why: string): void {
 		if (this.ended !== null) { return; }
 		this.ended = why;
 		this.quiet();

@@ -1,5 +1,5 @@
-import { ensureDir, exists, readFileBytes, remove, removeAll, rename, writeFileBytes } from "std/fs";
-import { dirname, join } from "std/fs/path";
+import { exists, readFileBytes, remove, removeAll, rename, writeFileBytes } from "std/fs";
+import { join } from "std/fs/path";
 import { tmpDir } from "std/os";
 import {
 	Decoder,
@@ -14,6 +14,7 @@ import { PaneContext, empty } from "../workspace/paneContext";
 import { CommandKind, DEFAULT_DIVIDER_CELLS, Session, Tab, Workspace, apply, create as createWorkspace } from "../workspace/workspace";
 import { Axis, Pane, PaneId, TabId, panes } from "../workspace/tree";
 import { AgentRecord } from "./agents";
+import { replaceFile } from "./replaceFile";
 import { append } from "../pty/bytes";
 
 const MAGIC = "haro-workspace\n";
@@ -94,14 +95,7 @@ export function readKeptWorkspace(path: string): Result<KeptWorkspace | null, st
 export function writeKeptWorkspace(path: string, kept: KeptWorkspace): Result<void, string> {
 	if (path == "") { return Result.ok(null); }
 	const bytes = try keptBytes(kept);
-	const made = ensureDir(dirname(path));
-	if (!made.ok) { return Result.err(`${dirname(path)} could not be made: ${made.error.toString()}`); }
-	const fresh = `${path}.new`;
-	const wrote = writeFileBytes(fresh, bytes);
-	if (!wrote.ok) { return Result.err(`${fresh} could not be written: ${wrote.error.toString()}`); }
-	const moved = rename(fresh, path);
-	if (!moved.ok) { return Result.err(`${path} could not be replaced: ${moved.error.toString()}`); }
-	return Result.ok(null);
+	return replaceFile(path, bytes);
 }
 
 export function setAside(path: string): string {

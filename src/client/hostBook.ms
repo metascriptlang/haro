@@ -1,10 +1,11 @@
-import { ensureDir, exists, readFile, removeAll, rename, writeFile } from "std/fs";
-import { dirname, join } from "std/fs/path";
+import { exists, readFile, removeAll, writeFile } from "std/fs";
+import { join } from "std/fs/path";
 import { tmpDir } from "std/os";
 import { JSON } from "std/core/json";
 import { RemoteHost, parse } from "../config/config";
 import { Dial } from "./link";
 import { stateDir } from "../server/cli";
+import { replaceFile } from "../server/replaceFile";
 
 export interface HostBook {
 	path: string;
@@ -33,14 +34,7 @@ function keptText(hosts: RemoteHost[]): string {
 
 export function writeKept(path: string, hosts: RemoteHost[]): Result<void, string> {
 	if (path == "") { return Result.ok(null); }
-	const made = ensureDir(dirname(path));
-	if (!made.ok) { return Result.err(`${dirname(path)} could not be made: ${made.error.toString()}`); }
-	const fresh = `${path}.new`;
-	const wrote = writeFile(fresh, keptText(hosts));
-	if (!wrote.ok) { return Result.err(`${fresh} could not be written: ${wrote.error.toString()}`); }
-	const moved = rename(fresh, path);
-	if (!moved.ok) { return Result.err(`${path} could not be replaced: ${moved.error.toString()}`); }
-	return Result.ok(null);
+	return replaceFile(path, keptText(hosts).asBytes());
 }
 
 test "kept hosts read back as written, a missing file holds none, and a bad entry is refused" {

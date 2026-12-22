@@ -97,7 +97,7 @@ function covers(this selected: RowSpan | null, from: int32, to: int32): boolean 
 	return selected !== null && selected.from <= to && from <= selected.to;
 }
 
-function isWideSpacer(this row: Row, i: int32): boolean {
+export function isWideSpacer(this row: Row, i: int32): boolean {
 	return row.cells[i].cp == 0 && i > 0 && row.cells[i - 1].flags.has(CellFlag.Wide);
 }
 
@@ -165,6 +165,57 @@ function noted(this run: LineRun, note: RowNote): LineRun {
 	};
 }
 
+function leadCell(this row: Row, cell: int32 | null): int32 | null {
+	if (cell === null || cell <= 0 || cell >= row.cells.length) { return cell; }
+	return row.isWideSpacer(cell) ? cell - 1 : cell;
+}
+
+function contentEnd(
+	this row: Row,
+	background: Rgb,
+	inkedAt: int32 | null,
+): int32 {
+	const count = row.cells.length as int32;
+	let end = count;
+	while (end > 0 && row.cells[end - 1].isEmpty(background)) { end--; }
+	return inkedAt !== null ? Math.max(end, Math.min(inkedAt + 1, count)) : end;
+}
+
+function colouredEnd(
+	this row: Row,
+	content: int32,
+	tint: RowTint | null,
+): int32 {
+	const count = row.cells.length as int32;
+	if (tint !== null && tint.bg !== null) { return count; }
+	const selected = row.selected;
+	if (selected === null) { return content; }
+	return Math.max(content, Math.min(selected.to + 1, count));
+}
+
+function appendNote(
+	this ref out: GridLine,
+	row: Row,
+	placed: Placed,
+	note: RowNote,
+	tint: RowTint | null,
+	selection: CellInk,
+): void {
+	let at = placed.at;
+	for (const g of placed.graphemes) {
+		let run = row.cells[at].lineRun();
+		if (tint !== null) { run = run.tinted(tint); }
+		run = run.noted(note);
+		if (row.selected.covers(at, at + g.cells - 1)) {
+			run = run.inked(selection);
+		}
+		out.text += g.text;
+		pushCell(out.widths, g.cells as uint8, g.text.byteLength() as int32);
+		pushUnits(out.runs, run, g.text.length as int32, at == placed.at);
+		at += g.cells;
+	}
+}
+
 export function cellOnRow(this cursor: Cursor | null, y: int32): int32 | null {
 	return cursor !== null && cursor.y == y ? cursor.x : null;
 }
@@ -182,19 +233,12 @@ export function line(
 	let runs: Vec<LineRun> = [];
 	let widths: Vec<uint8> = [];
 	let extraAt = 0;
-	const count = row.cells.length as int32;
-	const cursorAt = cursorCell !== null && cursorCell > 0 && cursorCell < count &&
-		row.isWideSpacer(cursorCell)
-		? cursorCell - 1
-		: cursorCell;
+	const cursorAt = row.leadCell(cursorCell);
 	const selected = row.selected;
-	let end = count;
-	while (end > 0 && row.cells[end - 1].isEmpty(background)) { end--; }
-	if (cursorInk !== null && cursorAt !== null) { end = Math.max(end, Math.min(cursorAt + 1, count)); }
-	const placedNote = note.placed(count, end);
-	if (selected !== null) { end = Math.max(end, Math.min(selected.to + 1, count)); }
-	if (tint !== null && tint.bg !== null) { end = count; }
-	if (placedNote !== null) { end = placedNote.at; }
+	const inkedAt = cursorInk !== null ? cursorAt : null;
+	const content = row.contentEnd(background, inkedAt);
+	const noteAt = note.placed(row.cells.length as int32, content);
+	const end = noteAt !== null ? noteAt.at : row.colouredEnd(content, tint);
 	for (let i = 0; i < end; i++) {
 		const cell = row.cells[i];
 		const extra = cell.extra as int32;
@@ -237,26 +281,17 @@ export function line(
 			pushUnits(runs, run, cp > 0xFFFF ? 2 : 1, split && k == 0);
 		}
 	}
-	if (placedNote !== null && note !== null) {
-		let at = placedNote.at;
-		for (const g of placedNote.graphemes) {
-			let run = row.cells[at].lineRun();
-			if (tint !== null) { run = run.tinted(tint); }
-			run = run.noted(note);
-			if (selected.covers(at, at + g.cells - 1)) { run = run.inked(selection); }
-			text += g.text;
-			pushCell(widths, g.cells as uint8, g.text.byteLength() as int32);
-			pushUnits(runs, run, g.text.length as int32, at == placedNote.at);
-			at += g.cells;
-		}
-	}
-	return Result.ok({
+	let built: GridLine = {
 		text: text,
 		runs: runs,
 		widths: widths,
 		cursorCell: cursorCell,
 		cursorInk: cursorInk,
-	});
+	};
+	if (noteAt !== null && note !== null) {
+		built.appendNote(row, noteAt, note, tint, selection);
+	}
+	return Result.ok(move built);
 }
 
 const SWAP: CellInk = { fg: null, bg: null };

@@ -1,4 +1,5 @@
 import { fromCodePoint } from "std/core/string";
+import { isWideSpacer } from "../grid/lines";
 import { Unit } from "../select/select";
 import {
 	CellFlag,
@@ -35,7 +36,7 @@ function walk(this row: Row, wrapped: boolean): Result<Walked, VtError> {
 	let extraAt = 0;
 	const last = (row.cells.length as int32) - 1;
 	for (let i = 0; i <= last; i++) {
-		const tail = i > 0 && row.cells[i - 1].flags.has(CellFlag.Wide) && row.cells[i].cp == 0;
+		const tail = row.isWideSpacer(i);
 		unitOf.push(tail ? unitOf[i - 1] : text.length as int32);
 		const cell = row.cells[i];
 		const extra = cell.extra as int32;

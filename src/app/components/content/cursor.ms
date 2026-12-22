@@ -21,7 +21,9 @@ import {
 	slotAt,
 } from "../../../term/cursor";
 import { Cell, outside } from "../../../term/cursorGeometry";
-import { Trail, particleAlpha, unit } from "../../../term/trail";
+import { alpha } from "../../../term/dust";
+import { unit } from "../../../term/random";
+import { Trail } from "../../../term/trail";
 import { CURSOR_TEXT, GLITCH_CYAN, GLITCH_RED } from "../../theme";
 import { CellMetrics } from "../ui/cellText";
 import { CursorEffects } from "../../../config/config";
@@ -209,12 +211,12 @@ function dustCells(this c: CursorModel): TileCell[] {
 	const side = c.metrics.cellWidth() * PARTICLE_SIDE;
 	const tile = whiteTile(side as float32, side as float32);
 	let cells: TileCell[] = [];
-	for (const p of c.trail.particles) {
+	for (const p of c.trail.dust.particles) {
 		cells.push({
 			x: (p.pos.x - side / 2) as float32,
 			y: (p.pos.y - side / 2) as float32,
 			tile: tile,
-			color: colorOf(c.tint, particleAlpha(p)),
+			color: colorOf(c.tint, p.alpha()),
 			scaleX: 1,
 			scaleY: 1,
 			rotation: 0,
@@ -291,7 +293,7 @@ function holdBlink(this c: CursorModel): void {
 }
 
 function draw(this c: CursorModel): () => float64 {
-	return (): float64 => c.trail.unit();
+	return (): float64 => c.trail.random.unit();
 }
 
 function startBurst(this c: CursorModel): void {
@@ -363,7 +365,7 @@ export function showCursor(this c: CursorModel, at: Cursor | null, look: CursorL
 
 export function useEffects(this c: CursorModel, effects: CursorEffects): void {
 	c.trail.smear = effects.trail;
-	c.trail.density = effects.dust;
+	c.trail.dust.density = effects.dust;
 	if (effects.glitch == c.glitchOn) { return; }
 	c.glitchOn = effects.glitch;
 	c.restartBlink();
@@ -538,11 +540,11 @@ test "each particle is a square a fifth of a cell wide that fades with its lifet
 	c.trail.moveTo(34, 44);
 	while (c.trail.animate(1.0 / 60, CursorShape.Block, 10, 20)) {}
 	c.trail.moveTo(34, 244);
-	while (c.trail.particles.length == 0) {
+	while (c.trail.dust.particles.length == 0) {
 		const _moving = c.trail.animate(1.0 / 60, CursorShape.Block, 10, 20);
 	}
 	const cells = c.dustCells();
-	assert cells.length == c.trail.particles.length;
+	assert cells.length == c.trail.dust.particles.length;
 	assert cells.length > 0;
 	assert cells[0].tile.w == 2;
 	assert cells[0].color.a <= 1;
@@ -685,7 +687,7 @@ test "a bar or underline cursor lands on its new cell in the step it moves, with
 		c.step(0);
 		c.trail.moveTo(234, 84);
 		c.step(16);
-		assert c.trail.resting() && c.trail.particles.length == 0, `${shape}`;
+		assert c.trail.resting() && c.trail.dust.particles.length == 0, `${shape}`;
 		assert c.frame === null, `${shape}`;
 		const at = c.trail.shownCorners();
 		assert at[0].x >= 234 && at[2].x <= 244 && at[0].y >= 84 && at[2].y <= 104, `${shape}`;

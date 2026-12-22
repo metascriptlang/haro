@@ -2,7 +2,7 @@ import { JSON, JsonKind, JsonValue } from "std/core/json";
 import { isAbsolute } from "std/fs/path";
 import { Rgb, SCROLLBACK_LINES } from "../vt/vt";
 import { Action, Keybind, Screen, actionNames, actionNamed, keybind } from "../input/bindings";
-import { PARTICLE_DENSITY } from "../term/trail";
+import { PARTICLE_DENSITY } from "../term/dust";
 import { KeyMod, OptionAsAlt, modSet } from "../keys/keys";
 import { destinationOf } from "../client/destination";
 import { Predicting } from "../controller/predict";

@@ -1,249 +1,75 @@
 import { CursorShape } from "../vt/vt";
-
-const ANIMATION_LENGTH: float64 = 0.15;
-const SHORT_ANIMATION_LENGTH: float64 = 0.04;
-const TRAIL_SIZE: float64 = 1.0;
-const BAR_FRACTION: float64 = 1.0 / 8;
-const PARTICLE_OPACITY: float64 = 200.0 / 255;
-const PARTICLE_LIFETIME: float64 = 0.5;
-export const PARTICLE_DENSITY: float64 = 4.0;
-const PARTICLE_SPEED: float64 = 10.0;
-const PARTICLE_CURL: float64 = 1.0;
-const TICK: float64 = 0.017;
-const ANTICIPATION: float64 = 0.2;
-const MAX_WINDUP: float64 = 2;
-const STOP_DISTANCE: float64 = 0.1;
-const REST_PIXELS: float64 = 0.5;
-const MAX_TICKS_PER_FRAME: int32 = 30;
-
-const PCG_MULTIPLIER: uint64 = 6364136223846793005;
-const PCG_STATE: uint64 = 9600629759793949339;
-const PCG_INCREMENT: uint64 = 13005396917011789751;
-
-export struct Point {
-	x: float64;
-	y: float64;
-}
-
-struct Feel {
-	stiffness: float64;
-	damping: float64;
-}
-
-const JUMP: Feel = { stiffness: 0.3, damping: 0.5 };
-const TYPING: Feel = { stiffness: 0.6, damping: 0.25 };
-
-struct Spring {
-	position: float64;
-	velocity: float64;
-}
-
-const AT_REST: Spring = { position: 0, velocity: 0 };
-
-interface Corner {
-	standard: Point;
-	relative: Point;
-	current: Point;
-	previous: Point;
-	x: Spring;
-	y: Spring;
-	length: float64;
-}
-
-export struct Particle {
-	pos: Point;
-	speed: Point;
-	rotation: float64;
-	lifetime: float64;
-}
+import {
+	ANIMATION_LENGTH,
+	Corner,
+	SHORT_ANIMATION_LENGTH,
+	alignment,
+	corner,
+	follow,
+	hopsShort,
+	jump,
+	relativeFor,
+	resting,
+	snap,
+} from "./corner";
+import {
+	Dust,
+	PARTICLE_LIFETIME,
+	PARTICLE_OPACITY,
+	PARTICLE_SPEED,
+	alpha,
+	clear,
+	empty,
+	spray,
+} from "./dust";
+import {
+	Head,
+	JUMP,
+	TYPING,
+	advance,
+	drawn,
+	landing,
+	place,
+	restingOn,
+	start,
+	windUp,
+} from "./head";
+import { Random, seeded } from "./random";
+import { Point, length, middle, minus, plus, point, times } from "./vector";
 
 export interface Trail {
 	corners: Corner[];
-	particles: Particle[];
+	head: Head;
+	dust: Dust;
+	random: Random;
 	destination: Point;
+	travel: Point;
+	shape: Point;
 	jumped: boolean;
 	placed: boolean;
 	typing: boolean;
-	travel: Point;
-	head: Point;
-	headFrom: Point;
-	headVelocity: Point;
-	lag: float64;
-	cell: Point;
-	shape: Point;
-	spawnedFrom: Point;
-	remainder: float64;
-	rng: uint64;
 	smear: boolean;
-	density: float64;
-}
-
-function point(x: float64, y: float64): Point {
-	return { x: x, y: y };
-}
-
-function plus(this a: Point, b: Point): Point {
-	return point(a.x + b.x, a.y + b.y);
-}
-
-function minus(this a: Point, b: Point): Point {
-	return point(a.x - b.x, a.y - b.y);
-}
-
-function times(this p: Point, by: float64): Point {
-	return point(p.x * by, p.y * by);
-}
-
-function length(this p: Point): float64 {
-	return Math.hypot(p.x, p.y);
-}
-
-function normalized(this p: Point): Point {
-	const l = p.length();
-	return point(p.x / l, p.y / l);
-}
-
-function rotated(this p: Point, by: float64): Point {
-	const sin = Math.sin(by);
-	const cos = Math.cos(by);
-	return point(p.x * cos - p.y * sin, p.x * sin + p.y * cos);
-}
-
-function middle(this points: Point[]): Point {
-	let sum = point(0, 0);
-	for (const p of points) {
-		sum = sum.plus(p);
-	}
-	return sum.times(1.0 / points.length);
-}
-
-function inCells(this p: Point, cell: Point): Point {
-	return point(p.x / cell.x, p.y / cell.y);
-}
-
-function inPixels(this p: Point, cell: Point): Point {
-	return point(p.x * cell.x, p.y * cell.y);
-}
-
-function lerp(from: float64, to: float64, t: float64): float64 {
-	return from + (to - from) * t;
-}
-
-function settle(this s: Spring, dt: float64, span: float64): Spring {
-	if (span <= dt) { return AT_REST; }
-	if (s.position == 0) { return s; }
-	const omega = 4 / span;
-	const a = s.position;
-	const b = s.position * omega + s.velocity;
-	const c = Math.exp(-omega * dt);
-	const position = (a + b * dt) * c;
-	if (Math.abs(position) < REST_PIXELS) { return AT_REST; }
-	return { position: position, velocity: c * (-a * omega - b * dt * omega + b) };
-}
-
-function relativeFor(this standard: Point, shape: CursorShape): Point {
-	return match (shape) {
-		CursorShape.Bar => point((standard.x + 0.5) * BAR_FRACTION - 0.5, standard.y),
-		CursorShape.Underline => point(standard.x, -((-standard.y + 0.5) * BAR_FRACTION - 0.5)),
-		CursorShape.Block | CursorShape.BlockHollow => standard,
-	};
-}
-
-function corner(x: float64, y: float64): Corner {
-	return {
-		standard: point(x, y),
-		relative: point(x, y),
-		current: point(0, 0),
-		previous: point(-1000, -1000),
-		x: AT_REST,
-		y: AT_REST,
-		length: 0,
-	};
-}
-
-function target(this c: Corner, center: Point, w: float64, h: float64): Point {
-	return point(center.x + c.relative.x * w, center.y + c.relative.y * h);
-}
-
-function alignment(this c: Corner, center: Point, w: float64, h: float64): float64 {
-	const to = c.target(center, w, h);
-	const travel = point(to.x - c.previous.x, to.y - c.previous.y).normalized();
-	const facing = c.relative.normalized();
-	return travel.x * facing.x + travel.y * facing.y;
-}
-
-function snap(this c: Corner, center: Point, w: float64, h: float64): void {
-	const to = c.target(center, w, h);
-	c.current = to;
-	c.previous = to;
-	c.x = AT_REST;
-	c.y = AT_REST;
-}
-
-function jump(this c: Corner, center: Point, w: float64, h: float64, aligned: float64): void {
-	const to = c.target(center, w, h);
-	const jx = (to.x - c.previous.x) / w;
-	const jy = (to.y - c.previous.y) / h;
-	if (Math.abs(jx) <= 2.001 && Math.abs(jy) <= 0.001) {
-		c.length = Math.min(ANIMATION_LENGTH, SHORT_ANIMATION_LENGTH);
-		return;
-	}
-	const leading = ANIMATION_LENGTH * Math.min(1, Math.max(0, 1 - TRAIL_SIZE));
-	c.length = lerp(ANIMATION_LENGTH, leading, aligned);
-}
-
-function follow(this c: Corner, center: Point, w: float64, h: float64, dt: float64): boolean {
-	const to = c.target(center, w, h);
-	if (to != c.previous) {
-		c.x = { position: to.x - c.current.x, velocity: c.x.velocity };
-		c.y = { position: to.y - c.current.y, velocity: c.y.velocity };
-		c.previous = to;
-	}
-	c.x = c.x.settle(dt, c.length);
-	c.y = c.y.settle(dt, c.length);
-	c.current = point(to.x - c.x.position, to.y - c.y.position);
-	return c.x.position != 0 || c.y.position != 0;
 }
 
 export function start(this typeof Trail): Trail {
 	return {
-		corners: [corner(-0.5, -0.5), corner(0.5, -0.5), corner(0.5, 0.5), corner(-0.5, 0.5)],
-		particles: [],
+		corners: [
+			corner(-0.5, -0.5),
+			corner(0.5, -0.5),
+			corner(0.5, 0.5),
+			corner(-0.5, 0.5),
+		],
+		head: Head.start(),
+		dust: Dust.empty(),
+		random: Random.seeded(),
 		destination: point(0, 0),
+		travel: point(0, 0),
+		shape: point(0, 0),
 		jumped: false,
 		placed: false,
 		typing: false,
-		travel: point(0, 0),
-		head: point(0, 0),
-		headFrom: point(0, 0),
-		headVelocity: point(0, 0),
-		lag: 0,
-		cell: point(1, 1),
-		shape: point(0, 0),
-		spawnedFrom: point(0, 0),
-		remainder: 0,
-		rng: PCG_STATE,
 		smear: true,
-		density: PARTICLE_DENSITY,
 	};
-}
-
-function next(this t: Trail): uint32 {
-	const old = t.rng;
-	t.rng = old * PCG_MULTIPLIER + PCG_INCREMENT;
-	const shifted = (((old >> 18) ^ old) >> 27) as uint32;
-	const rot = (old >> 59) as uint32;
-	return (shifted >> rot) | (shifted << ((0 - rot) & 31));
-}
-
-export function unit(this t: Trail): float64 {
-	return (t.next() as float64) / 4294967296;
-}
-
-function direction(this t: Trail): Point {
-	const x = t.unit();
-	const y = t.unit();
-	return point(x * 2 - 1, y * 2 - 1).normalized();
 }
 
 export function moveTo(this t: Trail, x: float64, y: float64): void {
@@ -253,122 +79,66 @@ export function moveTo(this t: Trail, x: float64, y: float64): void {
 	t.destination = point(x, y);
 }
 
-function reshape(this t: Trail, shape: CursorShape): boolean {
+function reshape(this t: Trail, shape: CursorShape): void {
 	const probe = point(0.5, -0.5).relativeFor(shape);
-	if (probe == t.shape) { return false; }
+	if (probe == t.shape) { return; }
 	t.shape = probe;
-	for (const c of t.corners) {
-		c.relative = c.standard.relativeFor(shape);
-	}
-	return true;
+	for (const c of t.corners) { c.relative = c.standard.relativeFor(shape); }
+	t.dust.remainder = 0;
 }
 
 function currents(this t: Trail): Point[] {
 	let points: Point[] = [];
-	for (const c of t.corners) {
-		points.push(c.current);
-	}
+	for (const c of t.corners) { points.push(c.current); }
 	return points;
 }
 
-function spray(this t: Trail, h: float64, dt: float64): boolean {
-	let i = 0;
-	while (i < t.particles.length) {
-		const p = t.particles[i];
-		if (p.lifetime - dt <= 0) {
-			t.particles[i] = t.particles[t.particles.length - 1];
-			const _dead = t.particles.pop();
-			continue;
-		}
-		t.particles[i] = {
-			pos: p.pos.plus(p.speed.times(dt)),
-			speed: p.speed.rotated(dt * p.rotation),
-			rotation: p.rotation,
-			lifetime: p.lifetime - dt,
-		};
-		i += 1;
+function land(this t: Trail, center: Point, cell: Point): void {
+	t.head.place(t.destination);
+	t.placed = true;
+	for (const c of t.corners) { c.snap(center, cell); }
+}
+
+function stretch(this t: Trail, center: Point, cell: Point): void {
+	const aligned: float64[] = [];
+	let lo = Infinity;
+	let hi = -Infinity;
+	for (const c of t.corners) {
+		const a = c.alignment(center, cell);
+		aligned.push(a);
+		if (a < lo) { lo = a; }
+		if (a > hi) { hi = a; }
 	}
-	const center = t.currents().middle();
-	if (center == t.spawnedFrom) { return t.particles.length > 0; }
-	const from = t.spawnedFrom;
-	const travel = center.minus(from);
-	const wanted = (travel.length() / h) * t.density + t.remainder;
-	const count = Math.floor(wanted) as int32;
-	t.remainder = wanted - (count as float64);
-	for (let n = 0; n < count; n++) {
-		const share = ((n + 1) as float64) / (count as float64);
-		const base = t.direction();
-		const along = t.unit();
-		const spin = t.unit();
-		t.particles.push({
-			pos: from.plus(travel.times(along)).plus(point(0, h * 0.5)),
-			speed: point(
-				base.x * 0.5 * 3 * PARTICLE_SPEED,
-				(0.4 + Math.abs(base.y)) * 3 * PARTICLE_SPEED,
-			),
-			rotation: (spin - 0.5) * (Math.PI / 2) * PARTICLE_CURL,
-			lifetime: share * PARTICLE_LIFETIME,
-		});
-	}
-	t.spawnedFrom = center;
-	return t.particles.length > 0;
-}
-
-function place(this t: Trail): void {
-	t.head = t.destination;
-	t.headFrom = t.destination;
-	t.headVelocity = point(0, 0);
-	t.lag = 0;
-}
-
-function headResting(this t: Trail): boolean {
-	return t.head == t.destination && t.headFrom == t.destination && t.headVelocity == point(0, 0);
-}
-
-function windup(this t: Trail): Point {
-	const back = t.head.minus(t.destination).times(ANTICIPATION).inCells(t.cell);
-	const cells = back.length();
-	return (cells > MAX_WINDUP ? back.times(MAX_WINDUP / cells) : back).inPixels(t.cell);
-}
-
-function tick(this t: Trail): boolean {
-	const feel = t.typing ? TYPING : JUMP;
-	const keep = 1 - feel.damping;
-	const pull = feel.stiffness / (1 + 2.5 * keep);
-	t.headFrom = t.head;
-	t.headVelocity = t.headVelocity.plus(t.destination.minus(t.head).times(pull));
-	t.head = t.head.plus(t.headVelocity);
-	t.headVelocity = t.headVelocity.times(keep);
-	const far = t.destination.minus(t.head).inCells(t.cell).length();
-	const fast = t.headVelocity.inCells(t.cell).length();
-	if (far > STOP_DISTANCE || fast > STOP_DISTANCE) { return true; }
-	t.place();
-	return false;
-}
-
-function spring(this t: Trail, dt: float64): void {
-	if (t.headResting()) { return; }
-	t.lag += dt;
-	let ticks = 0;
-	while (t.lag >= TICK) {
-		if (ticks == MAX_TICKS_PER_FRAME) {
-			t.lag = 0;
-			break;
-		}
-		t.lag -= TICK;
-		ticks += 1;
-		if (!t.tick()) { return; }
+	for (let i = 0; i < t.corners.length; i++) {
+		const a = (aligned[i] - lo) / (hi - lo);
+		const along = Number.isFinite(a) ? Math.min(1, Math.max(0, a)) : 1;
+		t.corners[i].jump(center, cell, along);
 	}
 }
 
-function drawnHead(this t: Trail): Point {
-	return t.headFrom.plus(t.head.minus(t.headFrom).times(t.lag / TICK));
+function launch(this t: Trail, center: Point, cell: Point): void {
+	t.typing = t.corners[0].hopsShort(center, cell);
+	t.travel = t.destination.minus(t.head.at);
+	if (!t.placed) {
+		t.head.place(t.destination);
+	} else if (t.head.restingOn(t.destination)) {
+		t.head.windUp(t.destination, cell);
+	}
+	t.placed = true;
+	t.stretch(center, cell);
 }
 
-function landing(this t: Trail): Point {
-	const head = t.drawnHead();
-	const past = head.minus(t.destination);
-	return past.x * t.travel.x + past.y * t.travel.y > 0 ? head : t.destination;
+function ride(this t: Trail, half: Point, cell: Point, dt: float64): boolean {
+	t.head.advance(t.destination, cell, t.typing ? TYPING : JUMP, dt);
+	const at = t.typing
+		? t.head.drawn()
+		: t.head.landing(t.destination, t.travel);
+	const center = at.plus(half);
+	let moving = !t.head.restingOn(t.destination);
+	for (const c of t.corners) {
+		if (c.follow(center, cell, dt)) { moving = true; }
+	}
+	return moving;
 }
 
 export function animate(
@@ -378,72 +148,40 @@ export function animate(
 	w: float64,
 	h: float64,
 ): boolean {
-	if (t.reshape(shape)) { t.remainder = 0; }
-	t.cell = point(w, h);
-	const half = point(w * 0.5, h * 0.5);
+	t.reshape(shape);
+	const cell = point(w, h);
+	const half = cell.times(0.5);
 	const center = t.destination.plus(half);
-	let animating = false;
-	if (center.x != 0 || center.y != 0) {
-		if (t.jumped && !t.smear) {
-			t.place();
-			t.placed = true;
-			for (const c of t.corners) { c.snap(center, w, h); }
-		} else if (t.jumped) {
-			const lead = t.corners[0];
-			const step = lead.target(center, w, h).minus(lead.previous).inCells(t.cell);
-			const short = Math.abs(step.x) <= 2.001 && Math.abs(step.y) <= 0.001;
-			t.travel = t.destination.minus(t.head);
-			t.typing = short;
-			if (!t.placed) {
-				t.place();
-			} else if (t.headResting()) {
-				t.headVelocity = t.windup();
-			}
-			t.placed = true;
-			const aligned: float64[] = [];
-			let lo = Infinity;
-			let hi = -Infinity;
-			for (const c of t.corners) {
-				const a = c.alignment(center, w, h);
-				aligned.push(a);
-				if (a < lo) { lo = a; }
-				if (a > hi) { hi = a; }
-			}
-			for (let i = 0; i < t.corners.length; i++) {
-				const a = (aligned[i] - lo) / (hi - lo);
-				const along = Number.isFinite(a) ? Math.min(1, Math.max(0, a)) : 1;
-				t.corners[i].jump(center, w, h, along);
-			}
-		}
-		t.spring(dt);
-		const riding = (t.typing ? t.drawnHead() : t.landing()).plus(half);
-		for (const c of t.corners) {
-			if (c.follow(riding, w, h, dt)) { animating = true; }
-		}
-		if (!t.headResting()) { animating = true; }
-		if (t.spray(h, dt)) { animating = true; }
-	}
+	const jumped = t.jumped;
 	t.jumped = false;
-	return animating;
+	if (center == point(0, 0)) { return false; }
+	if (jumped && t.smear) {
+		t.launch(center, cell);
+	} else if (jumped) {
+		t.land(center, cell);
+	}
+	const moving = t.ride(half, cell, dt);
+	return t.dust.spray(t.random, t.currents().middle(), h, dt) || moving;
 }
 
-export function rest(this t: Trail, shape: CursorShape, w: float64, h: float64): boolean {
-	if (t.reshape(shape)) { t.remainder = 0; }
-	t.cell = point(w, h);
-	const center = t.destination.plus(point(w * 0.5, h * 0.5));
-	t.place();
-	t.placed = true;
+export function rest(
+	this t: Trail,
+	shape: CursorShape,
+	w: float64,
+	h: float64,
+): boolean {
+	t.reshape(shape);
+	const cell = point(w, h);
 	t.jumped = false;
-	for (const c of t.corners) { c.snap(center, w, h); }
-	t.particles = [];
-	t.spawnedFrom = t.currents().middle();
+	t.land(t.destination.plus(cell.times(0.5)), cell);
+	t.dust.clear(t.currents().middle());
 	return false;
 }
 
 export function resting(this t: Trail): boolean {
-	if (!t.headResting()) { return false; }
+	if (!t.head.restingOn(t.destination)) { return false; }
 	for (const c of t.corners) {
-		if (c.x.position != 0 || c.y.position != 0) { return false; }
+		if (!c.resting()) { return false; }
 	}
 	return true;
 }
@@ -458,13 +196,14 @@ export function shownCorners(this t: Trail): Point[] {
 	return shown;
 }
 
-export function particleAlpha(this p: Particle): float64 {
-	return (p.lifetime / PARTICLE_LIFETIME) * PARTICLE_OPACITY;
-}
-
 const FRAME: float64 = 1.0 / 60;
 
-function settled(this t: Trail, shape: CursorShape, w: float64, h: float64): int32 {
+function settled(
+	this t: Trail,
+	shape: CursorShape,
+	w: float64,
+	h: float64,
+): int32 {
 	let frames = 0;
 	while (t.animate(FRAME, shape, w, h)) { frames += 1; }
 	return frames;
@@ -495,30 +234,6 @@ function convex(this q: Point[]): boolean {
 	return true;
 }
 
-test "the generator gives the reference PCG sequence from its fixed seed" {
-	const t = Trail.start();
-	assert t.next() == 355248013;
-	assert t.next() == 3457946844;
-	assert t.next() == 2661944520;
-}
-
-test "a critically damped spring closes on its target without overshooting and rests at zero" {
-	let s: Spring = { position: 100, velocity: 0 };
-	let steps = 0;
-	while (s.position != 0) {
-		s = s.settle(FRAME, ANIMATION_LENGTH);
-		assert s.position >= 0;
-		steps += 1;
-	}
-	assert s == AT_REST;
-	assert steps < 60;
-}
-
-test "a spring whose animation is shorter than the frame snaps to its target" {
-	const wound: Spring = { position: 100, velocity: 5 };
-	assert wound.settle(FRAME, FRAME) == AT_REST;
-}
-
 test "the cursor rests with its corners on the cell it was moved to" {
 	const t = placed(30, 40);
 	const shown = t.shownCorners();
@@ -532,14 +247,14 @@ test "an unfocused cursor rests at once on its cell, drops its particles and ask
 	assert t.animate(FRAME, CursorShape.Block, 10, 20);
 	assert !t.rest(CursorShape.Block, 10, 20);
 	assert t.resting();
-	assert t.particles.length == 0;
+	assert t.dust.particles.length == 0;
 	assert t.shownCorners()[0] == point(130, 140);
 	assert !t.animate(FRAME, CursorShape.Block, 10, 20);
 }
 
 test "a long jump without dust stops asking for frames within half a pixel and still shows the cursor on its cell" {
 	const t = placed(30, 40);
-	t.density = 0;
+	t.dust.density = 0;
 	t.moveTo(1030, 640);
 	const frames = t.settled(CursorShape.Block, 10, 20);
 	assert frames > 0 && frames <= 28;
@@ -578,7 +293,13 @@ test "a jump along the pixel diagonal moves its side corners at half the trailin
 }
 
 test "every jump keeps the cursor's shape convex until it rests" {
-	const targets = [point(130, 40), point(830, 40), point(130, 840), point(-270, -360), point(40, 40)];
+	const targets = [
+		point(130, 40),
+		point(830, 40),
+		point(130, 840),
+		point(-270, -360),
+		point(40, 40),
+	];
 	for (const to of targets) {
 		const t = placed(30, 40);
 		t.moveTo(to.x, to.y);
@@ -600,7 +321,7 @@ test "sixty and a hundred and twenty frames a second move the head alike and the
 		const _a = a.animate(FRAME, CursorShape.Block, 10, 20);
 		const _b = b.animate(FRAME / 2, CursorShape.Block, 10, 20);
 		const _c = b.animate(FRAME / 2, CursorShape.Block, 10, 20);
-		assert a.drawnHead().minus(b.drawnHead()).length() < 0.000001;
+		assert a.head.drawn().minus(b.head.drawn()).length() < 0.000001;
 		const ca = a.currents();
 		const cb = b.currents();
 		for (let i = 0; i < 4; i++) {
@@ -624,18 +345,20 @@ test "dust leaves from under the row the cursor travels and falls there instead 
 	for (let f = 0; f < 4; f++) {
 		const _moving = t.animate(FRAME, CursorShape.Block, 10, 20);
 	}
-	assert t.particles.length > 0;
+	assert t.dust.particles.length > 0;
 	let before: Point[] = [];
-	for (const p of t.particles) {
+	for (const p of t.dust.particles) {
 		assert p.pos.y >= 60;
 		assert p.speed.y > 0;
 		before.push(p.pos);
 	}
-	t.density = 0;
+	t.dust.density = 0;
 	const _next = t.animate(FRAME, CursorShape.Block, 10, 20);
-	for (const p of t.particles) {
+	for (const p of t.dust.particles) {
 		let nearest = Infinity;
-		for (const b of before) { nearest = Math.min(nearest, p.pos.minus(b).length()); }
+		for (const b of before) {
+			nearest = Math.min(nearest, p.pos.minus(b).length());
+		}
 		assert nearest <= 3 * PARTICLE_SPEED * 1.5 * FRAME;
 	}
 }
@@ -652,13 +375,13 @@ test "the corners rest on their cell before the dust of the move has faded" {
 		frames += 1;
 	}
 	assert frames < 60;
-	assert t.particles.length > 0;
-	for (const p of t.particles) {
+	assert t.dust.particles.length > 0;
+	for (const p of t.dust.particles) {
 		assert p.lifetime <= PARTICLE_LIFETIME;
-		assert particleAlpha(p) <= PARTICLE_OPACITY;
+		assert p.alpha() <= PARTICLE_OPACITY;
 	}
 	const faded = t.settled(CursorShape.Block, 10, 20);
-	assert t.particles.length == 0;
+	assert t.dust.particles.length == 0;
 	assert faded <= ((PARTICLE_LIFETIME / FRAME) as int32) + 1;
 }
 
@@ -697,10 +420,10 @@ test "a trail with its smear off lands on the new cell in the frame it moves" {
 
 test "a trail with no dust leaves none behind a long move" {
 	const t = placed(30, 40);
-	t.density = 0;
+	t.dust.density = 0;
 	t.moveTo(330, 240);
 	for (let f = 0; f < 30; f++) {
 		const _moving = t.animate(FRAME, CursorShape.Block, 10, 20);
 	}
-	assert t.particles.length == 0;
+	assert t.dust.particles.length == 0;
 }

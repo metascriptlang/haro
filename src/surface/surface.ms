@@ -36,6 +36,7 @@ export {
 } from "./frame";
 export { ClosePrompt, HostAsk, HostChoice, HostDialogView, NoticeView, TabRenameView, ShownLine, CLOSE_CANCEL, CLOSE_CONFIRM, dialogCols, fill, spansOf } from "./dialog";
 export { Button } from "../app/components/ui/button";
+export { DialogActions, DialogCard } from "../app/components/ui/dialogCard";
 export { ModalLayer } from "../app/components/layout/modalLayer";
 export {
 	CHROME_BACKGROUND, CHROME_PANEL, CHROME_BORDER, CHROME_DIVIDER, CHROME_HAIRLINE, CHROME_SELECTED,

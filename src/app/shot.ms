@@ -4,14 +4,15 @@ import { Host, HostNode } from "../../../neon/src/render/host";
 import { WindowReply, WindowReplyKind } from "../command/windowWire";
 import { encodePng } from "./png";
 
-export type FrameShot = (done: (got: Result<ScopeFrame, string>) => void) => void;
+export type ShotDone = (got: Result<ScopeFrame, string>) => void;
+export type FrameShot = (done: ShotDone) => void;
 
-export function notDrawnYet(done: (got: Result<ScopeFrame, string>) => void): void {
+export function notDrawnYet(done: ShotDone): void {
 	done(Result.err("the window has not drawn yet"));
 }
 
 export function captureWindow(host: Host, root: HostNode): FrameShot {
-	return (done: (got: Result<ScopeFrame, string>) => void): void => {
+	return (done: ShotDone): void => {
 		const opened = openDevScope(host, root);
 		if (!opened.ok) { done(Result.err(`the window cannot be captured: ${opened.error.toString()}`)); return; }
 		const scope = opened.value;

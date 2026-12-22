@@ -82,7 +82,7 @@ function listenFor(view: WorkspaceView): WindowControl {
 		}),
 		run: shown.run,
 		shot: (path: string, done: (reply: WindowReply) => void): void => {
-			view.shot((got: Result<ScopeFrame, string>): void => {
+			view.app.shot((got: Result<ScopeFrame, string>): void => {
 				done(shotReply(path, got));
 			});
 		},

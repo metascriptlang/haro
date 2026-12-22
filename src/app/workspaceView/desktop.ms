@@ -15,9 +15,9 @@ export function desktopFor(v: WorkspaceView, id: HostPane): Desktop {
 			v.redraw();
 			const _metadata = v.learnMetadata(id);
 		},
-		notify: (title: string, body: string): void => v.notify(title, body),
+		notify: (title: string, body: string): void => v.app.notify(title, body),
 		openLink: (uri: string): void => {
-			v.openLink(uri, id);
+			v.app.openLink(uri, id);
 		},
 		attention: h.attention,
 		setHand: h.setHand,

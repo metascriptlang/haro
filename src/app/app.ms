@@ -1,7 +1,7 @@
 import { NeonNode } from "../../../neon/src/render/node";
 import { Host, HostNode } from "../../../neon/src/render/host";
 import { onCleanup } from "../../../neon/src/core/cleanup";
-import { captureWindow, notDrawnYet } from "./shot";
+import { FrameShot, ShotDone, captureWindow, notDrawnYet } from "./shot";
 import { NeonEvent } from "../../../neon/src/render/event";
 import { ForUnkeyed } from "../../../neon/src/macros/ui/flow";
 import { Accessor } from "../../../neon/src/core/signal";
@@ -34,6 +34,7 @@ import {
 	watch,
 } from "./views/userViews";
 import {
+	AppHooks,
 	WorkspaceView,
 	begin,
 	builtInOwnsKeyboard,
@@ -44,14 +45,30 @@ import {
 	surface,
 } from "./workspaceView";
 
-function routeThroughGuest(v: WorkspaceView, views: UserViews): void {
-	v.guestPopupOpen = (): boolean => views.popups().length > 0;
+interface DrawnWindow {
+	shot: FrameShot;
+}
+
+function guestHooks(v: WorkspaceView, views: UserViews): AppHooks {
+	const stock = v.app;
 	views.stockNotify = v.host.notify;
-	v.notify = (title: string, body: string): void => views.notify(title, body);
-	const stockOpen = v.openLink;
-	v.openLink = (uri: string, at: HostPane): void => {
-		views.openLink(linkClickOf(uri, at), (): void => { stockOpen(uri, at); });
+	return {
+		...stock,
+		popupOpen: (): boolean => views.popups().length > 0,
+		layoutRoot: (): HaroLayout | null => views.layout(),
+		sidebarTakesSpare: (): boolean =>
+			views.layout() === null && !views.names().includes("sidebar"),
+		notify: (title: string, body: string): void => views.notify(title, body),
+		openLink: (uri: string, at: HostPane): void => {
+			views.openLink(linkClickOf(uri, at), (): void => {
+				stock.openLink(uri, at);
+			});
+		},
 	};
+}
+
+function stockHooks(v: WorkspaceView): AppHooks {
+	return { ...v.app, sidebarTakesSpare: (): boolean => true };
 }
 
 function relayoutOnScaleChange(v: WorkspaceView): void {
@@ -74,16 +91,10 @@ function returnKeyboardWhenMenuCloses(v: WorkspaceView): void {
 	);
 }
 
-function shareLayout(v: WorkspaceView, views: UserViews | null): void {
-	v.layoutRoot = (): HaroLayout | null => views?.layout() ?? null;
-	v.sidebarTakesSpare = (): boolean => views === null ||
-		(views.layout() === null && !views.names().includes("sidebar"));
-}
-
-function windowShot(v: WorkspaceView): NeonNode {
+function windowShot(drawn: DrawnWindow): NeonNode {
 	return (host: Host, parent: HostNode, before: HostNode | null): void => {
-		v.shot = captureWindow(host, parent);
-		onCleanup((): void => { v.shot = notDrawnYet; });
+		drawn.shot = captureWindow(host, parent);
+		onCleanup((): void => { drawn.shot = notDrawnYet; });
 	};
 }
 
@@ -92,15 +103,16 @@ export function App(
 	views: UserViews | null = null,
 ): NeonNode {
 	const h = v.surface();
-	if (views !== null) {
-		routeThroughGuest(v, views);
-		views.watch(h);
-	}
-	v.connect();
+	const drawn: DrawnWindow = { shot: notDrawnYet };
+	const hooks = views === null ? stockHooks(v) : guestHooks(v, views);
+	if (views !== null) { views.watch(h); }
+	v.connect({
+		...hooks,
+		shot: (done: ShotDone): void => { drawn.shot(done); },
+	});
 	relayoutOnScaleChange(v);
 	v.begin();
 	returnKeyboardWhenMenuCloses(v);
-	shareLayout(v, views);
 
 	const guestLayouts = (): HaroLayout[] => {
 		const root = views?.layout();
@@ -126,7 +138,7 @@ export function App(
 				if (views !== null) { views.pointer = { x: e.x, y: e.y }; }
 			}}
 			onPointerUp={(e: NeonEvent): void => { restoreKeyboard(); }}>
-			{windowShot(v)}
+			{windowShot(drawn)}
 			<ForUnkeyed each={guestLayouts()} fallback={
 				<DefaultLayout haro={h} views={views} terminals={terminals} />}>
 				{(root: Accessor<HaroLayout>): NeonNode =>

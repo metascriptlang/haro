@@ -12,7 +12,7 @@ import { sendTo } from "./send";
 import { WorkspaceView, focusedModel } from "./view";
 
 function spareTaken(this v: WorkspaceView): boolean {
-	return v.sidebar.shown() && v.sidebarTakesSpare();
+	return v.sidebar.shown() && v.app.sidebarTakesSpare();
 }
 
 export function laidOut(this v: WorkspaceView, e: NeonEvent): void {

@@ -23,7 +23,7 @@ function keepTweaks(
 
 export function toggleLayoutNode(this v: WorkspaceView, id: string): void {
 	const tweaks = v.layoutTweaks.all();
-	const changed = hideLayoutNode(v.layoutRoot(), tweaks, id, null);
+	const changed = hideLayoutNode(v.app.layoutRoot(), tweaks, id, null);
 	v.keepTweaks("layout.toggle", changed);
 }
 
@@ -33,7 +33,7 @@ export function showLayoutNode(
 	shown: boolean,
 ): void {
 	const tweaks = v.layoutTweaks.all();
-	const changed = hideLayoutNode(v.layoutRoot(), tweaks, id, !shown);
+	const changed = hideLayoutNode(v.app.layoutRoot(), tweaks, id, !shown);
 	v.keepTweaks(shown ? "layout.show" : "layout.hide", changed);
 }
 
@@ -43,7 +43,7 @@ export function showStackChild(
 	child: string,
 ): void {
 	const tweaks = v.layoutTweaks.all();
-	const changed = selectLayoutChild(v.layoutRoot(), tweaks, stack, child);
+	const changed = selectLayoutChild(v.app.layoutRoot(), tweaks, stack, child);
 	v.keepTweaks("layout.select", changed);
 }
 
@@ -54,6 +54,6 @@ export function setLayoutSize(
 	weight: float64 | null,
 ): void {
 	const tweaks = v.layoutTweaks.all();
-	const changed = resizeLayoutNode(v.layoutRoot(), tweaks, id, px, weight);
+	const changed = resizeLayoutNode(v.app.layoutRoot(), tweaks, id, px, weight);
 	v.keepTweaks("layout.resize", changed);
 }

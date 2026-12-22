@@ -51,11 +51,11 @@ export function alertAgents(
 		match (a.alert) {
 			Alert.None => {},
 			Alert.NeedsYou => {
-				v.notify(`${name} needs you`, body);
+				v.app.notify(`${name} needs you`, body);
 				v.host.attention();
 			},
 			Alert.Finished => {
-				v.notify(`${name} finished`, body);
+				v.app.notify(`${name} finished`, body);
 			},
 		};
 	}

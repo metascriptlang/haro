@@ -69,6 +69,15 @@ export struct HostCommand {
 	command: WorkspaceCommand;
 }
 
+export struct AppHooks {
+	popupOpen: () => boolean;
+	layoutRoot: () => HaroLayout | null;
+	sidebarTakesSpare: () => boolean;
+	notify: (title: string, body: string) => void;
+	openLink: (uri: string, at: HostPane) => void;
+	shot: FrameShot;
+}
+
 export interface PaneHooks {
 	id: HostPane;
 	wake: (() => void) | null;
@@ -97,13 +106,8 @@ export interface WorkspaceView {
 	tabRename: Accessor<TabRenameView | null>;
 	setTabRename: Setter<TabRenameView | null>;
 	agentFinder: AgentFinderModel;
-	guestPopupOpen: () => boolean;
-	layoutRoot: () => HaroLayout | null;
-	sidebarTakesSpare: () => boolean;
-	shot: FrameShot;
+	app: AppHooks;
 	layoutTweaks: LayoutTweaksModel;
-	notify: (title: string, body: string) => void;
-	openLink: (uri: string, at: HostPane) => void;
 	kept: RemoteHost[];
 	store: ViewStore;
 	layout: Accessor<FrameLayout>;

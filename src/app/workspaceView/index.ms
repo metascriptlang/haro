@@ -1,5 +1,12 @@
 export { LinkState, LinkedHost } from "./linkedHost";
-export { WindowHost, WorkspaceView, paneAt, primary, shownHost } from "./view";
+export {
+	AppHooks,
+	WindowHost,
+	WorkspaceView,
+	paneAt,
+	primary,
+	shownHost,
+} from "./view";
 export { addHost, addHosts, addRemote, removeHost } from "./hostList";
 export { askHost } from "./hostDialogCommands";
 export { attachTo, detachPanes, retryNow } from "./hostLink";

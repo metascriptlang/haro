@@ -191,7 +191,7 @@ test "a shown sidebar takes the pane area's spare width, so the pane area holds 
 		assert await until((): boolean => t.build.state == LinkState.Connected);
 		registerChromeFont();
 		v.font.setFontFamily(CHROME_FONT_FAMILY);
-		v.sidebarTakesSpare = (): boolean => true;
+		v.app = { ...v.app, sidebarTakesSpare: (): boolean => true };
 		assert v.sidebar.shown();
 		const area = (width: number): NeonEvent => {
 			const e = neonEvent("layout");

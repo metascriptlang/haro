@@ -76,7 +76,7 @@ test "layout commands change the shown layout, keep the change in the view store
 			},
 		],
 	};
-	v.layoutRoot = (): HaroLayout | null => root;
+	v.app = { ...v.app, layoutRoot: (): HaroLayout | null => root };
 	const h = v.surface();
 	h.run({ kind: AppCommandKind.ToggleLayoutNode, id: "panel" });
 	h.run({

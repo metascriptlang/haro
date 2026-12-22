@@ -81,7 +81,7 @@ export function builtInOwnsKeyboard(this v: WorkspaceView): boolean {
 }
 
 export function paneOwnsKeyboard(this v: WorkspaceView): boolean {
-	return !v.builtInOwnsKeyboard() && !v.guestPopupOpen();
+	return !v.builtInOwnsKeyboard() && !v.app.popupOpen();
 }
 
 export function giveKeyboardToPane(this v: WorkspaceView): void {

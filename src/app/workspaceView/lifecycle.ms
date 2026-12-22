@@ -53,7 +53,7 @@ import { PaneAreaModel, open } from "./paneAreaModel";
 import { focusedHooks, wakeInProcessPanes } from "./paneHooks";
 import { sendTo } from "./send";
 import { badgeOf } from "./sidebarHosts";
-import { WindowHost, WorkspaceView, primary } from "./view";
+import { AppHooks, WindowHost, WorkspaceView, primary } from "./view";
 
 export function openChecked(host: WindowHost, uri: string): void {
 	const verdict = openable(uri);
@@ -62,6 +62,19 @@ export function openChecked(host: WindowHost, uri: string): void {
 	} else {
 		console.log(`haro: link refused, ${refusalText(verdict.error)}: ${uri}`);
 	}
+}
+
+function unmountedHooks(host: WindowHost): AppHooks {
+	return {
+		popupOpen: (): boolean => false,
+		layoutRoot: (): HaroLayout | null => null,
+		sidebarTakesSpare: (): boolean => false,
+		notify: host.notify,
+		openLink: (uri: string, at: HostPane): void => {
+			openChecked(host, uri);
+		},
+		shot: notDrawnYet,
+	};
 }
 
 export function open(
@@ -110,15 +123,8 @@ export function open(
 		tabRename,
 		setTabRename,
 		agentFinder: AgentFinderModel.open(),
-		guestPopupOpen: (): boolean => false,
-		layoutRoot: (): HaroLayout | null => null,
-		sidebarTakesSpare: (): boolean => false,
-		shot: notDrawnYet,
+		app: unmountedHooks(host),
 		layoutTweaks: LayoutTweaksModel.open(store, host.report.note),
-		notify: host.notify,
-		openLink: (uri: string, at: HostPane): void => {
-			openChecked(host, uri);
-		},
 		kept: [],
 		store,
 		layout,
@@ -163,7 +169,11 @@ function badgeAgents(this v: WorkspaceView): void {
 	);
 }
 
-export function connect(this v: WorkspaceView): void {
+export function connect(
+	this v: WorkspaceView,
+	app: AppHooks | null = null,
+): void {
+	if (app !== null) { v.app = app; }
 	v.badgeAgents();
 	const events = v.host.events;
 	events.onWake((): void => {

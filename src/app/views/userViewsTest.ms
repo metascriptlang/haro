@@ -582,3 +582,36 @@ test "a view lists the window commands, keys and settings, runs a command by nam
 	views.close();
 	dispose();
 }
+
+when (macos) {
+	test "a view awaits the font families installed on the machine" {
+		const s = sourcesIn("fonts");
+		const text = `import { HaroViews, NeonNode, NeonEvent, View, Text, Pressable, ViewProps, createSignal } from "haro/views";\n` +
+			`import { fonts } from "haro/machine";\n` +
+			"function Brand(props: ViewProps): NeonNode {\n" +
+			"\tconst [said, setSaid] = createSignal<string>(\"asked nothing\");\n" +
+			"\tconst ask = async (): Promise<void> => {\n" +
+			"\t\ttry {\n" +
+			"\t\t\tconst families = await fonts();\n" +
+			"\t\t\tsetSaid(`listed ${families.includes(\"Apple Symbols\")}`);\n" +
+			"\t\t} catch (e) { setSaid(`refused ${e.message}`); }\n" +
+			"\t};\n" +
+			"\tconst press: (e: NeonEvent) => void = (e: NeonEvent): void => { const _asking = ask(); };\n" +
+			"\treturn <View><Pressable onPress={press}><Text>{said()}</Text></Pressable></View>;\n" +
+			"}\n" +
+			"export const views: HaroViews = { brand: Brand };\n";
+		if (!writeFile(s.file, text).ok) { throw new Error(`cannot write ${s.file}`); }
+		const views = new UserViews(s);
+		const loaded = views.reload();
+		flush();
+		assert loaded.ok, loaded.ok ? "" : loaded.error;
+		const root = shown(views);
+		tap(root);
+		for (let i = 0; i < 250 && !mockToString(root).includes("listed") && !mockToString(root).includes("refused"); i++) {
+			await sleepAsync(20);
+			flush();
+		}
+		assert mockToString(root).includes("listed true"), mockToString(root);
+		views.close();
+	}
+}

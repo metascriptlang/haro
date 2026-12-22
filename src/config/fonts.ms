@@ -57,7 +57,7 @@ when (windows) {
 		return ok ? untilNul(buf) : null;
 	}
 
-	function familyFiles(family: string): Vec<FontFile> {
+	function familyFiles(family: string | null): Vec<FontFile> {
 		let files: Vec<FontFile> = [];
 		const all = CTFontCollectionCreateFromAvailableFonts(null);
 		const found = CTFontCollectionCreateMatchingFontDescriptors(all);
@@ -65,11 +65,11 @@ when (windows) {
 			for (let i: int64 = 0; i < CFArrayGetCount(found); i++) {
 				const d = CFArrayGetValueAtIndex(found, i);
 				const name = attributeText(d, kCTFontFamilyNameAttribute);
-				if (name === null || name.toLowerCase() != family.toLowerCase()) { continue; }
+				if (name === null || (family !== null && name.toLowerCase() != family.toLowerCase())) { continue; }
 				const style = attributeText(d, kCTFontStyleNameAttribute);
 				const path = attributePath(d);
 				if (style !== null && path !== null) {
-					files.push({ name: `${family} ${style}`, path: path });
+					files.push({ name: `${name} ${style}`, path: path });
 				}
 			}
 			CFRelease(found);
@@ -155,31 +155,67 @@ function fontconfigFiles(listing: string): Vec<FontFile> {
 	return files;
 }
 
+function inCollection(path: string): boolean {
+	const lower = path.toLowerCase();
+	return lower.endsWith(".ttc") || lower.endsWith(".otc");
+}
+
 function collectionPath(this faces: Faces): string | null {
 	for (const path of [faces.regular, faces.bold, faces.italic, faces.boldItalic]) {
-		if (path === null) { continue; }
-		const lower = path.toLowerCase();
-		if (lower.endsWith(".ttc") || lower.endsWith(".otc")) { return path; }
+		if (path !== null && inCollection(path)) { return path; }
 	}
 	return null;
 }
 
-export function installedFaces(family: string): Result<Faces, string> {
+const STYLE_SUFFIXES = [" bold", " italic", " bold italic"];
+
+function familiesAmong(files: Readonly<Span<FontFile>>, registryNames: boolean): string[] {
+	let families: string[] = [];
+	for (const f of files) {
+		if (!registryNames && inCollection(f.path)) { continue; }
+		const name = f.name.toLowerCase();
+		const family = name.endsWith(" regular")
+			? f.name.slice(0, f.name.length - " regular".length)
+			: registryNames && !STYLE_SUFFIXES.some((s: string): boolean => name.endsWith(s)) ? f.name : null;
+		if (family !== null && !families.includes(family)) { families.push(family); }
+	}
+	return families.sort();
+}
+
+function machineFiles(family: string | null): Result<Vec<FontFile>, string> {
 	when (windows) {
 		let listing = "";
 		for (const key of [USER_FONTS, MACHINE_FONTS]) {
 			const out = execFileCapture("reg.exe", ["query", key]);
 			if (out.ok) { listing += out.value; }
 		}
-		return facesIn(listing, family, `${env.get("WINDIR")}/Fonts`);
+		return Result.ok(registryFiles(listing, `${env.get("WINDIR")}/Fonts`));
 	} else when (macos) {
-		return singleFaces(try facesAmong(familyFiles(family), family), family);
+		return Result.ok(familyFiles(family));
 	} else {
 		const out = execFileCapture("fc-list", ["--format", "%{file}\t%{family}\t%{style}\n"]);
-		if (!out.ok) {
-			return Result.err(`font family "${family}" cannot be looked up: fc-list did not run`);
-		}
-		return singleFaces(try facesAmong(fontconfigFiles(out.value), family), family);
+		if (!out.ok) { return Result.err("fc-list did not run"); }
+		return Result.ok(fontconfigFiles(out.value));
+	}
+}
+
+export function installedFaces(family: string): Result<Faces, string> {
+	const files = machineFiles(family);
+	if (!files.ok) { return Result.err(`font family "${family}" cannot be looked up: ${files.error}`); }
+	when (windows) {
+		return facesAmong(files.value, family);
+	} else {
+		return singleFaces(try facesAmong(files.value, family), family);
+	}
+}
+
+export function installedFamilies(): Result<string[], string> {
+	const files = machineFiles(null);
+	if (!files.ok) { return Result.err(`the installed font families cannot be listed: ${files.error}`); }
+	when (windows) {
+		return Result.ok(familiesAmong(files.value, true));
+	} else {
+		return Result.ok(familiesAmong(files.value, false));
 	}
 }
 
@@ -258,6 +294,12 @@ when (macos) {
 		assert installedFaces("apple symbols").ok;
 		assert !installedFaces("No Such Family Haro").ok;
 	}
+
+	test "the installed families come from CoreText, and one only in a collection is left out" {
+		const listed = installedFamilies();
+		assert listed.ok, listed.ok ? "" : listed.error;
+		assert listed.value.includes("Apple Symbols") && !listed.value.includes("Menlo"), listed.value.join("|");
+	}
 }
 
 const FONTCONFIG_LISTING = [
@@ -277,4 +319,18 @@ test "a fontconfig listing gives a family's faces, under each of its family and 
 	const plain = facesAmong(fontconfigFiles(FONTCONFIG_LISTING), "OperatorMono Nerd Font Mono");
 	assert plain.ok && plain.value.regular == "/f/OperatorMonoNerdFontMono-Regular.otf";
 	assert !facesAmong(fontconfigFiles(FONTCONFIG_LISTING), "DejaVu Sans Mono").ok;
+}
+
+test "the families listed are the ones fontFamily takes: a regular face, outside a collection unless the registry names it" {
+	const registry = registryFiles(REGISTRY_LISTING, "W:/Fonts");
+	const windows = familiesAmong(registry, true);
+	assert windows.join("|") == "Microsoft YaHei|Microsoft YaHei UI|Operator Saigon|Operator Saigon Light|Segoe UI",
+		windows.join("|");
+	for (const family of windows) { assert facesAmong(registry, family).ok, family; }
+	const fontconfig = fontconfigFiles(FONTCONFIG_LISTING);
+	const linux = familiesAmong(fontconfig, false);
+	assert linux.join("|") ==
+		"OperatorMono Nerd Font Mono|OperatorMono Nerd Font Mono Book|OperatorMonoLig Nerd Font Mono", linux.join("|");
+	for (const family of linux) { assert facesAmong(fontconfig, family).ok, family; }
+	assert familiesAmong([{ name: "Menlo Regular", path: "/System/Library/Fonts/Menlo.ttc" }], false).length == 0;
 }

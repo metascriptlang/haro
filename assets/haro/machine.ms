@@ -107,6 +107,12 @@ export async function knownAgents(): Promise<KnownAgent[]> {
 	return answered<KnownAgent[]>(await hostKnownAgents(), "knownAgents");
 }
 
+extern function hostFonts(): Promise<string> from "haro.fonts";
+
+export async function fonts(): Promise<string[]> {
+	return answered<string[]>(await hostFonts(), "fonts");
+}
+
 struct ParsedCommand {
 	error: string;
 	command: string;

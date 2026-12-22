@@ -14,6 +14,7 @@ import {
 	unboxString,
 } from "msc/embed/index";
 import { commandCatalog, parseDo } from "../../command/cli";
+import { installedFamilies } from "../../config/fonts";
 import { configPath } from "../../config/paths";
 import { SurfaceValue } from "../../surface/contract";
 import { answerNow, settle, settled } from "./answers";
@@ -161,6 +162,12 @@ export function machineRoutines(): HostRoutine[] {
 			const _settling = settleKnownAgents(promise);
 			return hostPromiseValue(promise);
 		},
+	);
+	add(
+		"haro.fonts",
+		"() => Promise<string>",
+		(call: HostCall, a: RaiserValue[]): RaiserValue =>
+			settled(call, installedFamilies()),
 	);
 	add(
 		"haro.commands",

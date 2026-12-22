@@ -141,7 +141,7 @@ import {
 	closePrompt,
 	dismiss,
 	open,
-} from "./components/features/confirm/confirmClose";
+} from "./components/features/confirm/confirmModel";
 import {
 	HostAsk,
 	HostChoice,

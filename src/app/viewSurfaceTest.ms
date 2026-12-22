@@ -15,8 +15,9 @@ import {
 import { eventNodes, mockSurface, namedButton } from "./surfaceTestSupport";
 import { PaneFrame } from "./components/features/workspace/paneFrame";
 import {
-	Closing, ConfirmClose, ConfirmModel, ask, closePrompt, dismiss, open,
-} from "./components/features/confirm/confirmClose";
+	Closing, ConfirmModel, ask, closePrompt, dismiss, open,
+} from "./components/features/confirm/confirmModel";
+import { ConfirmClose } from "./components/features/confirm/confirmClose";
 import {
 	HostAsk, HostDialog, HostDialogModel, askForget, askPick, hostDialogView, open,
 } from "./components/features/hosts/hostDialog";

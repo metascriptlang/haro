@@ -1,28 +1,15 @@
+import { ProgramNeed, ProgramState } from "../../vt/programStatus";
+import { Axis } from "../../workspace/tree";
 import {
 	CommandKind,
 	Direction,
 	WorkspaceCommand,
-} from "../workspace/workspace";
-import { Axis } from "../workspace/tree";
-import { ProgramNeed, ProgramState } from "../vt/programStatus";
-import {
-	Decoder,
-	Message,
-	MessageKind,
-	OLDEST_PROTOCOL,
-	PROTOCOL_VERSION,
-	create,
-	encode,
-	greet,
-	push,
-} from "./protocol";
-import {
-	commands,
-	events,
-	messages,
-	pane,
-	withContext,
-} from "./protocolRig";
+} from "../../workspace/workspace";
+import { Decoder, create, push } from "./decoder";
+import { encode } from "./encode";
+import { Message, MessageKind } from "./message";
+import { commands, events, messages, pane, withContext } from "./rig";
+import { OLDEST_PROTOCOL, PROTOCOL_VERSION, greet } from "./version";
 
 const MESSAGE_FRAMES: string[] = [
 	"00000020000000000f0100000051000000190000000f767420312e322e332b61626320" +

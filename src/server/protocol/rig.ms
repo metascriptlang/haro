@@ -6,7 +6,7 @@ import {
 	PaneId,
 	SessionId,
 	TabId,
-} from "../workspace/tree";
+} from "../../workspace/tree";
 import {
 	CommandKind,
 	Direction,
@@ -14,18 +14,17 @@ import {
 	TabEntry,
 	WorkspaceCommand,
 	WorkspaceEvent,
-} from "../workspace/workspace";
+} from "../../workspace/workspace";
+import { Decoder, create, push } from "./decoder";
+import { encode } from "./encode";
 import {
-	Decoder,
 	Message,
 	MessageKind,
-	PROTOCOL_VERSION,
+	ProtocolError,
 	Role,
 	ScreenFormat,
-	create,
-	encode,
-	push,
-} from "./protocol";
+} from "./message";
+import { PROTOCOL_VERSION } from "./version";
 
 // msc card 2026-11-04-literal-into-nullable-variant-field-dies-at-clang:
 // a non-null value in a variant's nullable field fails in the C compiler.
@@ -125,7 +124,13 @@ export function layout(): Message {
 		contexts: [],
 		sessions: [
 			{ id: 1 as SessionId, name: "First", active: tab(1), cols: 81, rows: 25 },
-			{ id: 2 as SessionId, name: "Build", active: FOURTH_TAB, cols: 80, rows: 24 },
+			{
+				id: 2 as SessionId,
+				name: "Build",
+				active: FOURTH_TAB,
+				cols: 80,
+				rows: 24,
+			},
 		],
 		tabs: [
 			{
@@ -187,12 +192,26 @@ export function commands(): WorkspaceCommand[] {
 		{ kind: CommandKind.MoveTab, by: 2147483647 },
 		{ kind: CommandKind.RenameTab, tab: tab(2), title: TITLE },
 		{ kind: CommandKind.RenameTab, tab: tab(2), title: NO_TITLE },
-		{ kind: CommandKind.Split, pane: pane(5), axis: Axis.Stacked, before: false },
-		{ kind: CommandKind.Split, pane: pane(5), axis: Axis.SideBySide, before: true },
+		{
+			kind: CommandKind.Split,
+			pane: pane(5),
+			axis: Axis.Stacked,
+			before: false,
+		},
+		{
+			kind: CommandKind.Split,
+			pane: pane(5),
+			axis: Axis.SideBySide,
+			before: true,
+		},
 		{ kind: CommandKind.ClosePane, pane: pane(6) },
 		{ kind: CommandKind.FocusPane, pane: pane(7) },
 		{ kind: CommandKind.FocusDirection, direction: Direction.Down, from: null },
-		{ kind: CommandKind.FocusDirection, direction: Direction.Left, from: pane(9) },
+		{
+			kind: CommandKind.FocusDirection,
+			direction: Direction.Left,
+			from: pane(9),
+		},
 		{ kind: CommandKind.CyclePane, by: -1 },
 		{ kind: CommandKind.Resize, direction: Direction.Left, cells: 3 },
 		{
@@ -284,15 +303,28 @@ export function messages(): Message[] {
 		{ kind: MessageKind.AskStatus },
 		{
 			kind: MessageKind.Status,
-			listeners: ["unix /run/user/1000/haro/haro.sock", "tailnet 100.100.1.1:7681"],
+			listeners: [
+				"unix /run/user/1000/haro/haro.sock",
+				"tailnet 100.100.1.1:7681",
+			],
 			clients: ["local", "person@example.com on build-1", "\u{e9}"],
 		},
-		{ kind: MessageKind.Ping, nonce: 18446744073709551615, rttMicros: 4294967295 },
+		{
+			kind: MessageKind.Ping,
+			nonce: 18446744073709551615,
+			rttMicros: 4294967295,
+		},
 		{ kind: MessageKind.Pong, nonce: 7 },
 		{ kind: MessageKind.Proxied },
 		{ kind: MessageKind.Unseen, pane: pane(3), unseen: true },
 		{ kind: MessageKind.Looked, pane: pane(3), turns: 18446744073709551615 },
-		{ kind: MessageKind.Agent, pane: pane(4), agent: "claude", session: "a1-b2", args: "--model opus \u{e9}" },
+		{
+			kind: MessageKind.Agent,
+			pane: pane(4),
+			agent: "claude",
+			session: "a1-b2",
+			args: "--model opus \u{e9}",
+		},
 		{ kind: MessageKind.Sync, pane: pane(4) },
 		{ kind: MessageKind.Restart },
 		{ kind: MessageKind.Pause },
@@ -302,11 +334,52 @@ export function messages(): Message[] {
 
 export function withContext(): Message {
 	const m = layout();
-	if (m.kind != MessageKind.Layout) { throw new Error("layout() is not a layout"); }
+	if (m.kind != MessageKind.Layout) {
+		throw new Error("layout() is not a layout");
+	}
 	m.contexts.push({
-		pane: pane(2), cwd: "/work", root: "/work", folder: "work", repo: "r", branch: "b",
-		upstream: "origin/b", ahead: 2, behind: 5, syncing: true,
-		programs: [], turns: 5, seen: 3, foreground: ["vim", "a.txt"], error: "", resumes: "claude",
+		pane: pane(2),
+		cwd: "/work",
+		root: "/work",
+		folder: "work",
+		repo: "r",
+		branch: "b",
+		upstream: "origin/b",
+		ahead: 2,
+		behind: 5,
+		syncing: true,
+		programs: [],
+		turns: 5,
+		seen: 3,
+		foreground: ["vim", "a.txt"],
+		error: "",
+		resumes: "claude",
 	});
 	return m;
+}
+
+export function refusal(stream: uint8[]): ProtocolError | null {
+	const got = Decoder.create().push(stream);
+	return got.ok ? null : got.error;
+}
+
+export function frame(kind: uint8, payload: uint8[]): uint8[] {
+	const n = payload.length as uint32;
+	const out: uint8[] = [
+		((n >> 24) & 0xff) as uint8,
+		((n >> 16) & 0xff) as uint8,
+		((n >> 8) & 0xff) as uint8,
+		(n & 0xff) as uint8,
+		kind,
+	];
+	for (const b of payload) { out.push(b); }
+	return out;
+}
+
+export function stream(): uint8[] {
+	const out: uint8[] = [];
+	for (const m of messages()) {
+		for (const b of bytesOf(m)) { out.push(b); }
+	}
+	return out;
 }

@@ -76,16 +76,7 @@ async function viewDialledFrom(
 	if (!got.ok) { throw new Error(`attach: ${got.error.why}`); }
 	const { link, attached } = got.value;
 	const host = testHost(notes);
-	const v = WorkspaceView.open(
-		host,
-		defaults(),
-		"",
-		null,
-		null,
-		null,
-		link,
-		attached,
-	);
+	const v = WorkspaceView.open({ host, config: defaults(), link, attached });
 	v.connect();
 	await v.attachTo(link, attached);
 	return v;

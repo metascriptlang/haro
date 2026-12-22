@@ -175,7 +175,7 @@ export function testHost(notes: Notes): WindowHost {
 
 export function openView(notes: Notes): WorkspaceView {
 	const host = testHost(notes);
-	return WorkspaceView.open(host, defaults(), "", null, null, null);
+	return WorkspaceView.open({ host, config: defaults() });
 }
 
 export async function dialledView(
@@ -186,16 +186,7 @@ export async function dialledView(
 	const link = await linked(path);
 	const got = await attach(link, vtBuild(), 80, 24, 5000);
 	if (!got.ok) { throw new Error(`attach: ${got.error.why}`); }
-	return WorkspaceView.open(
-		host,
-		config,
-		"",
-		null,
-		null,
-		null,
-		link,
-		got.value,
-	);
+	return WorkspaceView.open({ host, config, link, attached: got.value });
 }
 
 export async function attachedView(
@@ -207,16 +198,7 @@ export async function attachedView(
 	const got = await attach(link, vtBuild(), 80, 24, 5000);
 	if (!got.ok) { throw new Error(`attach: ${got.error.why}`); }
 	const host = testHost(notes);
-	const v = WorkspaceView.open(
-		host,
-		config,
-		"",
-		null,
-		null,
-		null,
-		link,
-		got.value,
-	);
+	const v = WorkspaceView.open({ host, config, link, attached: got.value });
 	v.connect();
 	await v.attachTo(link, got.value);
 	return v;

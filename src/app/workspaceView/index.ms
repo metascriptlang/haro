@@ -1,7 +1,9 @@
 export { LinkState, LinkedHost } from "./linkedHost";
 export {
 	AppHooks,
+	PaneStarted,
 	WindowHost,
+	WorkspaceOptions,
 	WorkspaceView,
 	paneAt,
 	primary,

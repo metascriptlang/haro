@@ -18,10 +18,10 @@ import { WindowReply, WindowStatus } from "../../command/windowWire";
 import { ptySetWake } from "../../pty/nativePty.h";
 import { App } from "../app";
 import { familyList, registerFallbacks } from "../fonts";
-import { RunningPane } from "../panes";
 import { shotReply } from "../shot";
 import { logStatsEverySecond } from "../statsLog";
 import {
+	PaneStarted,
 	WorkspaceView,
 	addHosts,
 	closeShells,
@@ -66,8 +66,6 @@ const IN_PROCESS: Server = {
 	remotes: false,
 };
 
-export type Started = (v: WorkspaceView, first: RunningPane) => void;
-
 function listenFor(view: WorkspaceView): WindowControl {
 	const shown = view.surface();
 	const listening = listenWindow(windowSocket(windowPid()), {
@@ -98,20 +96,22 @@ function openWorkspace(
 	quit: () => void,
 	shell: Shell,
 	server: Server,
+	started: PaneStarted,
 ): WorkspaceView {
 	const config = app.config.loaded.config;
-	const view = WorkspaceView.open(
-		windowHost(app, quit),
+	const view = WorkspaceView.open({
+		host: windowHost(app, quit),
 		config,
-		shell.command,
-		shell.scripts,
-		shell.startIn,
-		shell.recording,
-		server.linked?.link ?? null,
-		server.linked?.attached ?? null,
-		server.dial,
-		server.label,
-	);
+		command: shell.command,
+		shellScripts: shell.scripts,
+		startIn: shell.startIn,
+		recording: shell.recording,
+		link: server.linked?.link ?? null,
+		attached: server.linked?.attached ?? null,
+		dial: server.dial,
+		label: server.label,
+		started,
+	});
 	if (server.remotes) {
 		view.addHosts(config.remoteHosts);
 	}
@@ -131,7 +131,7 @@ function windowOptions(app: HaroApp): DesktopOptions {
 export async function openWindow(
 	app: HaroApp,
 	shell: Shell,
-	started: Started,
+	started: PaneStarted,
 	server: Server = IN_PROCESS,
 ): Promise<int32> {
 	registerFallbacks();
@@ -141,10 +141,7 @@ export async function openWindow(
 		control?.close();
 		exit(0);
 	};
-	const view = openWorkspace(app, quit, shell, server);
-	view.started = (first: RunningPane): void => {
-		started(view, first);
-	};
+	const view = openWorkspace(app, quit, shell, server, started);
 	if (hasFlag("--stats")) {
 		logStatsEverySecond(app.frames.pace, app.stats);
 	}

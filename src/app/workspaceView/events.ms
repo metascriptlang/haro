@@ -5,7 +5,7 @@ import {
 	EventKind,
 	WorkspaceEvent,
 } from "../../workspace/workspace";
-import { RunningPane, apply as applyEvent } from "../panes";
+import { apply as applyEvent } from "../panes";
 import { notify } from "../components/features/terminal/paneModel";
 import { LinkState, LinkedHost, displayName, markSides } from "./linkedHost";
 import { forgetPane } from "./paneHooks";
@@ -82,10 +82,10 @@ export function showPending(this v: WorkspaceView, h: LinkedHost): void {
 }
 
 function reportFirstPane(this v: WorkspaceView, h: LinkedHost): void {
-	if (h.panes.running.length == 0) { return; }
 	const started = v.started;
-	v.started = (later: RunningPane): void => {};
-	started(h.panes.running[0]);
+	if (started === null || h.panes.running.length == 0) { return; }
+	v.started = null;
+	started(v, h.panes.running[0]);
 }
 
 export async function applyEvents(

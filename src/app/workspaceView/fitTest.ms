@@ -193,7 +193,7 @@ test "a shown sidebar takes the pane area's spare width, so the pane area holds 
 		v.font.setFontFamily(CHROME_FONT_FAMILY);
 		v.app = { ...v.app, sidebarTakesSpare: (): boolean => true };
 		assert v.sidebar.shown();
-		const area = (width: number): NeonEvent => {
+		const area = (width: float64): NeonEvent => {
 			const e = neonEvent("layout");
 			e.width = width;
 			e.height = 450;

@@ -9,10 +9,10 @@ import { CommandKind } from "../../workspace/workspace";
 import { connectAndAttach } from "../launch/attach";
 import { hasFlag } from "../launch/flags";
 import { HaroApp } from "../launch/haroApp";
-import { NO_SHELL, Server, Started, openWindow } from "../launch/openWindow";
+import { NO_SHELL, Server, openWindow } from "../launch/openWindow";
 import { fail } from "../launch/report";
 import { RunningPane } from "../panes";
-import { WorkspaceView, quit } from "../workspaceView";
+import { PaneStarted, WorkspaceView, quit } from "../workspaceView";
 import { smokeAttach } from "./attach";
 import { smokeHosts } from "./hosts";
 import { smokePanes } from "./panes";
@@ -30,7 +30,7 @@ export function asksWindowSmoke(): boolean {
 	return WINDOW_SMOKES.some((flag: string): boolean => hasFlag(flag));
 }
 
-export function startSmokes(app: HaroApp, stop: () => void): Started {
+export function startSmokes(app: HaroApp, stop: () => void): PaneStarted {
 	return (v: WorkspaceView, first: RunningPane): void => {
 		const io = first.model.io;
 		const rows = first.model.view;

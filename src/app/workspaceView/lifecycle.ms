@@ -6,7 +6,6 @@ import { Cleanup } from "../../../../neon/src/core/types";
 import { Config, dividerCellsOf } from "../../config/config";
 import { HostId, HostPane } from "../../workspace/hosted";
 import { CommandKind } from "../../workspace/workspace";
-import { Attached, Dial, ServerLink } from "../../client/link";
 import { openable, refusalText } from "../../term/link";
 import { HaroLayout } from "../../surface/viewLayout";
 import {
@@ -17,7 +16,6 @@ import {
 import { notDrawnYet } from "../shot";
 import { openViewStore } from "../viewStore";
 import { CellFont, open, reconfigured } from "../cellFont";
-import { RunningPane } from "../panes";
 import {
 	ConfigChange,
 	ConfigOutcome,
@@ -36,7 +34,10 @@ import {
 	ConfirmModel,
 	open,
 } from "../components/features/confirm/confirmModel";
-import { HostDialogModel, open } from "../components/features/hosts/hostDialogModel";
+import {
+	HostDialogModel,
+	open,
+} from "../components/features/hosts/hostDialogModel";
 import {
 	SidebarModel,
 	configChanged,
@@ -53,7 +54,13 @@ import { PaneAreaModel, open } from "./paneAreaModel";
 import { focusedHooks, wakeInProcessPanes } from "./paneHooks";
 import { sendTo } from "./send";
 import { badgeOf } from "./sidebarHosts";
-import { AppHooks, WindowHost, WorkspaceView, primary } from "./view";
+import {
+	AppHooks,
+	WindowHost,
+	WorkspaceOptions,
+	WorkspaceView,
+	primary,
+} from "./view";
 
 export function openChecked(host: WindowHost, uri: string): void {
 	const verdict = openable(uri);
@@ -79,17 +86,10 @@ function unmountedHooks(host: WindowHost): AppHooks {
 
 export function open(
 	this typeof WorkspaceView,
-	host: WindowHost,
-	started: Config,
-	command: string,
-	shellScripts: string | null,
-	startIn: string | null,
-	recording: string | null,
-	link: ServerLink | null = null,
-	attached: Attached | null = null,
-	dial: Dial | null = null,
-	label: string = "",
+	o: WorkspaceOptions,
 ): WorkspaceView {
+	const { host, link, dial } = o;
+	const started = o.config;
 	const first = emptyFrame(dividerCellsOf(started));
 	const [layout, setLayout] = createSignal<FrameLayout>(first);
 	const [tabs, setTabs] = createSignal<SidebarHost[]>([]);
@@ -102,11 +102,11 @@ export function open(
 		config,
 		setConfig,
 		launch: {
-			command,
-			shellScripts,
-			startIn,
+			command: o.command,
+			shellScripts: o.shellScripts,
+			startIn: o.startIn,
 			cwd: newPaneCwdOf(started),
-			recording,
+			recording: o.recording,
 		},
 		hosts: [],
 		issuedHosts: 0,
@@ -139,10 +139,10 @@ export function open(
 		hooks: [],
 		closing: null,
 		quitting: false,
-		started: (first: RunningPane): void => {},
-		attached,
+		started: o.started,
+		attached: o.attached,
 	};
-	const primary = v.pushHost(label, dial, link === null && dial === null);
+	const primary = v.pushHost(o.label, dial, link === null && dial === null);
 	primary.link = link;
 	return v;
 }

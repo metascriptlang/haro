@@ -3,7 +3,7 @@ import { flush } from "../../../../neon/src/core/runtime";
 import { Config, RemoteHost } from "../../config/config";
 import { HostId, HostPane } from "../../workspace/hosted";
 import { WorkspaceCommand, focusedPane } from "../../workspace/workspace";
-import { Attached } from "../../client/link";
+import { Attached, Dial, ServerLink } from "../../client/link";
 import { HostBook } from "../../client/hostBook";
 import { HaroLayout } from "../../surface/viewLayout";
 import {
@@ -30,7 +30,9 @@ import {
 import { FrameLayout } from "../components/features/workspace/frameLayout";
 import { FrameLook } from "../components/features/workspace/paneFrame";
 import { PaneMenuModel } from "../components/features/workspace/paneMenuModel";
-import { AgentFinderModel } from "../components/features/agents/agentFinderModel";
+import {
+	AgentFinderModel,
+} from "../components/features/agents/agentFinderModel";
 import { ConfirmModel } from "../components/features/confirm/confirmModel";
 import { HostDialogModel } from "../components/features/hosts/hostDialogModel";
 import { SidebarModel } from "../components/features/sidebar/sidebarModel";
@@ -78,6 +80,22 @@ export struct AppHooks {
 	shot: FrameShot;
 }
 
+export type PaneStarted = (v: WorkspaceView, first: RunningPane) => void;
+
+export struct WorkspaceOptions {
+	host: WindowHost;
+	config: Config;
+	command: string;
+	shellScripts: string | null;
+	startIn: string | null;
+	recording: string | null;
+	link: ServerLink | null;
+	attached: Attached | null;
+	dial: Dial | null;
+	label: string;
+	started: PaneStarted | null;
+}
+
 export interface PaneHooks {
 	id: HostPane;
 	wake: (() => void) | null;
@@ -122,7 +140,7 @@ export interface WorkspaceView {
 	hooks: PaneHooks[];
 	closing: HostCommand | null;
 	quitting: boolean;
-	started: (first: RunningPane) => void;
+	started: PaneStarted | null;
 	attached: Attached | null;
 }
 

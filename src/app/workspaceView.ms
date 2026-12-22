@@ -102,11 +102,13 @@ import {
 	ShellHook,
 	Timing,
 	notify,
+} from "./components/features/terminal/paneModel";
+import {
 	perform,
 	select,
 	typeText,
-	placeCursor,
-} from "./components/features/terminal/paneModel";
+} from "./components/features/terminal/paneActions";
+import { placeCursor } from "./components/features/terminal/paneLayout";
 import {
 	DividerStyle,
 	FrameLayout,

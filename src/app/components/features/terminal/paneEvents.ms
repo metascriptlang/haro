@@ -7,7 +7,9 @@ import { focusCursor } from "../../content/cursor";
 import { buttonOf } from "../../../../controller/mouseButton";
 import { Hit } from "../../../../controller/controls";
 import { Where } from "../../../../controller/io";
-import { PaneModel, failed, hookPane, notify, refresh, scheduleRefresh } from "./paneModel";
+import { failed } from "./paneFailures";
+import { PaneModel, notify } from "./paneModel";
+import { hookPane, refresh, scheduleRefresh } from "./paneRefresh";
 
 function keyOf(this m: PaneModel, e: NeonEvent): KeyEvent | null {
 	const mods = modsOf(e.mods);

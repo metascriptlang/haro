@@ -26,10 +26,10 @@ import {
 	ShellHook,
 	Timing,
 	closePane,
-	connectHost,
-	fitGrid,
 	open,
 } from "./components/features/terminal/paneModel";
+import { connectHost } from "./components/features/terminal/paneActions";
+import { fitGrid } from "./components/features/terminal/paneLayout";
 
 export enum NewPaneCwd {
 	Origin,

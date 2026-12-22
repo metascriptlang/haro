@@ -7,7 +7,6 @@ import { View, ViewHandle } from "../../../../../../neon/src/components/primitiv
 import { RowSlot } from "../../../frame";
 import { CellText } from "../../ui/cellText";
 import { Preedit } from "../../content/preedit";
-import { PaneModel, laidOut } from "./paneModel";
 import {
 	committed,
 	dragged,
@@ -19,6 +18,8 @@ import {
 	released,
 	wheeled,
 } from "./paneEvents";
+import { laidOut } from "./paneLayout";
+import { PaneModel } from "./paneModel";
 
 export function TerminalPane(props: {
 	model: PaneModel;

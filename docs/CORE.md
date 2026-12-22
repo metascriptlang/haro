@@ -188,7 +188,7 @@ no frame for a layout-only change until neon `2104058`.
   own failure and the holder may still be there: the server links to it again at most once per 5 s per
   holder, with a 5 s handshake, and rebuilds each screen from the holder's tail. A failed relink leaves
   that holder for the next server; a stop still sends it a goodbye, and a stop or handover waits for a
-  relink in flight first (`src/server/holderLink.ms` `closedBy`, `src/server/paneHost.ms` `relink`).
+  relink in flight first (`src/server/holderLink.ms` `closedBy`, `src/server/paneHost/holders.ms` `relink`).
 - macOS ends a process coalition with its app. Measured 2026-12-11 with `proc_pidinfo`: window, server,
   holder and pane programs all sat in the app's coalition, so quitting the app ended every PTY. `start`
   therefore runs the server through a one-shot launchd job and holders disclaim responsibility

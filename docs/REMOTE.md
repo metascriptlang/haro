@@ -9,7 +9,7 @@ machine with no display.
 The window is always a client of `haro-server`, on this machine as on another one; only the
 Windows build still runs its shells inside the window. When nothing answers on the socket, the
 window starts the server of its own build from `~/.haro/server/<version>/haro-server`, the same
-place a remote keeps it (`src/client/ssh.ms` `localServer`, `installedFrom`). It fills that
+place a remote keeps it (`src/client/localServer.ms` `localServer`). It fills that
 directory from the bundle it carries, `<servers>/<platform>/`, when the directory is missing or
 its server binary differs from the carried one (an edited build shares its commit's version);
 `<servers>` is the app's `Contents/Resources/servers` (or `servers/` beside the binary) and

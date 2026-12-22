@@ -1,0 +1,40 @@
+import { Action } from "../../input/bindings";
+import { HostPane } from "../../workspace/hosted";
+import { Desktop } from "../components/features/terminal/paneModel";
+import { shellExited } from "./closing";
+import { viewCommand, windowAction } from "./commands";
+import { learnMetadata, looking } from "./paneMetadata";
+import { redraw } from "./redraw";
+import { showHosts } from "./sidebarHosts";
+import { WorkspaceView } from "./view";
+
+export function desktopFor(v: WorkspaceView, id: HostPane): Desktop {
+	const h = v.host;
+	return {
+		setTitle: (title: string, belled: boolean): void => {
+			v.redraw();
+			const _metadata = v.learnMetadata(id);
+		},
+		notify: (title: string, body: string): void => v.notify(title, body),
+		openLink: (uri: string): void => {
+			v.openLink(uri, id);
+		},
+		attention: h.attention,
+		setHand: h.setHand,
+		exited: (code: int32): void => {
+			v.shellExited(id, code);
+		},
+		windowAction: (action: Action): void => {
+			v.windowAction(action);
+		},
+		viewCommand: (named: string): void => {
+			v.viewCommand(named);
+		},
+		looking: (on: boolean): void => {
+			v.looking(id, on);
+		},
+		stateChanged: (): void => {
+			v.showHosts();
+		},
+	};
+}

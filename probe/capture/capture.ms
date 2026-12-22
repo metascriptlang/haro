@@ -2,7 +2,7 @@ import { argv } from "std/process";
 import { NativePty } from "../../src/pty/pty";
 import { Cell, CellFlag, Underline, Vt, palette } from "../../src/vt/vt";
 import { line } from "../../src/grid/lines";
-import { Styles, empty, spansOf } from "../../src/app/frame";
+import { Styles, empty, spansOf } from "../../src/app/spans";
 import { SELECTION } from "../../src/controller/rows";
 
 function cellMark(c: Cell): string {

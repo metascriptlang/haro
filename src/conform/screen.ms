@@ -1,6 +1,7 @@
 import { createList, List } from "../../../neon/src/core/list";
 import { TextSpan } from "../../../neon/src/render/hostTypes";
-import { RowSlot, Styles, applyFrame, empty, fitGrid } from "../app/frame";
+import { RowSlot, applyFrame, fitGrid } from "../app/frame";
+import { Styles, empty } from "../app/spans";
 import { SELECTION, Shown, fitShown } from "../controller/rows";
 import { LineRun, cellOnRow, line } from "../grid/lines";
 import { CellFlag, Cursor, Vt } from "../vt/vt";

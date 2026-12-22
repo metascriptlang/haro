@@ -35,7 +35,8 @@ import { cancelDialog, committed, confirmDialog, droppedFiles, keyReleased } fro
 import { Where } from "../../../../controller/io";
 import { Io, open, port } from "../../../../controller/terminalIo";
 import { Term, TermError } from "../../../../controller/term";
-import { View, fitRows, hexOf, open, text } from "../../../frame";
+import { hexOf } from "../../../colorText";
+import { View, fitRows, open, text } from "../../../frame";
 import { holding } from "../../../../controller/controls";
 import { MouseButton } from "../../../../controller/mouseButton";
 import { Sink, exiting, hitAt, hitWith, lines, offsetOf, onFresh, onPty, onRefused, onTerm } from "../../../../controller/terminalRig";

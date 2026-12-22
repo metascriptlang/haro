@@ -75,7 +75,7 @@ import {
 	sessionTabs,
 	tabWith,
 } from "../workspace/workspace";
-import { hexOf } from "./frame";
+import { hexOf } from "./colorText";
 import { Stats, noteWake } from "./stats";
 import { CellFont, measured, open, reconfigured, stepped } from "./cellFont";
 import {

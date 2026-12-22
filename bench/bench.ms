@@ -1,5 +1,6 @@
 import { List, createList } from "../../neon/src/core/list";
-import { RowSlot, Styles, applyFrame, applyRows, spansOf } from "../src/app/frame";
+import { RowSlot, applyFrame, applyRows } from "../src/app/frame";
+import { Styles, spansOf } from "../src/app/spans";
 import { Decor, SELECTION, Shown, empty, fitShown, relitRows } from "../src/controller/rows";
 import { CellInk, GridLine } from "../src/grid/lines";
 import { plan } from "../src/screen/plan";

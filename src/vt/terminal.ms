@@ -234,10 +234,7 @@ export function linkAt(
 	}
 	try checked(r, VtError.ReadFailed);
 	if (len == 0) { return Result.ok(null); }
-	// Typed local until card
-	// 2026-10-28-result-ok-of-a-struct-is-not-assignable-to-a-nullable-result.md
-	const uri: string | null = wellFormed(buf[0..(len as int32)]);
-	return Result.ok(uri);
+	return Result.ok(wellFormed(buf[0..(len as int32)]));
 }
 
 export function pwd(this vt: Vt): Result<string, VtError> {

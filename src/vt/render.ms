@@ -138,19 +138,13 @@ function underlineColorOf(
 	const color = style.underline_color;
 	return match (color.tag) {
 		GhosttyStyleColorTag.GHOSTTY_STYLE_COLOR_RGB => {
-			// Typed local until card
-			// 2026-10-28-result-ok-of-a-struct-is-not-assignable-to-a-nullable-result.md
-			const found: Rgb | null = rgb(color.value.rgb);
-			return Result.ok(found);
+			return Result.ok(rgb(color.value.rgb));
 		},
 		GhosttyStyleColorTag.GHOSTTY_STYLE_COLOR_PALETTE => {
 			let palette: Colors256;
 			const key = GhosttyRenderStateData.GHOSTTY_RENDER_STATE_DATA_COLOR_PALETTE;
 			try checked(stateGet(state, key, palette), VtError.ReadFailed);
-			// Typed local until card
-			// 2026-10-28-result-ok-of-a-struct-is-not-assignable-to-a-nullable-result.md
-			const found: Rgb | null = rgb(palette.c[color.value.palette]);
-			return Result.ok(found);
+			return Result.ok(rgb(palette.c[color.value.palette]));
 		},
 		GhosttyStyleColorTag.GHOSTTY_STYLE_COLOR_NONE => Result.ok(null),
 		GhosttyStyleColorTag.GHOSTTY_STYLE_COLOR_TAG_MAX_VALUE => Result.err(VtError.ReadFailed),
@@ -293,10 +287,10 @@ function selectedIn(iterator: GhosttyRenderStateRowIterator): Result<RowSpan | n
 	const r = rowGet(iterator, key, picked);
 	if (r == GhosttyResult.GHOSTTY_NO_VALUE) { return Result.ok(null); }
 	try checked(r, VtError.ReadFailed);
-	// Typed local until card
-	// 2026-10-28-result-ok-of-a-struct-is-not-assignable-to-a-nullable-result.md
-	const span: RowSpan | null = { from: picked.start_x as int32, to: picked.end_x as int32 };
-	return Result.ok(span);
+	return Result.ok({
+		from: picked.start_x as int32,
+		to: picked.end_x as int32,
+	});
 }
 
 function rowIterator(this vt: Vt): Result<GhosttyRenderStateRowIterator, VtError> {

@@ -56,10 +56,7 @@ export function cursor(this vt: Vt): Result<Cursor | null, VtError> {
 	const tailKey = GhosttyRenderStateData.GHOSTTY_RENDER_STATE_DATA_CURSOR_VIEWPORT_WIDE_TAIL;
 	try checked(stateGet(vt.state, tailKey, tail), VtError.ReadFailed);
 	if (tail) {
-		// Typed local until card
-		// 2026-10-28-result-ok-of-a-struct-is-not-assignable-to-a-nullable-result.md
-		const onTail: Cursor | null = { x: (x as int32) - 1, y: y as int32, wide: true };
-		return Result.ok(onTail);
+		return Result.ok({ x: (x as int32) - 1, y: y as int32, wide: true });
 	}
 	let under: GhosttyGridRef;
 	let cell: GhosttyCell = 0;
@@ -68,14 +65,11 @@ export function cursor(this vt: Vt): Result<Cursor | null, VtError> {
 	try checked(gridRead, VtError.ReadFailed);
 	try checked(gridRefCell(under, cell), VtError.ReadFailed);
 	const width = try widthOf(cell);
-	// Typed local until card
-	// 2026-10-28-result-ok-of-a-struct-is-not-assignable-to-a-nullable-result.md
-	const at: Cursor | null = {
+	return Result.ok({
 		x: x as int32,
 		y: y as int32,
 		wide: width == CellWidth.Wide,
-	};
-	return Result.ok(at);
+	});
 }
 
 export enum CursorShape {

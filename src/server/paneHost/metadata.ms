@@ -1,6 +1,6 @@
 import { syncCheckout } from "../../controller/checkout";
 import { looked as lookedAt, refresh } from "../../controller/context";
-import { PaneContext, copied } from "../../workspace/paneContext";
+import { PaneContext, bounded, copied } from "../../workspace/paneContext";
 import { PaneId } from "../../workspace/tree";
 import { askForeground } from "../holderLink";
 import { HostedPane, PaneHost, paneOf } from "./state";
@@ -66,6 +66,16 @@ export function looked(this h: PaneHost, id: PaneId, turns: uint64): boolean {
 
 export function contexts(this h: PaneHost): PaneContext[] {
 	return h.panes.map((p: HostedPane): PaneContext => p.context.value.copied());
+}
+
+export async function foreground(
+	this h: PaneHost,
+	id: PaneId,
+): Promise<string[]> {
+	const pane = h.paneOf(id);
+	if (pane === null) { return []; }
+	await h.heldForeground(pane);
+	return bounded(await pane.shell.foreground());
 }
 
 export async function busy(this h: PaneHost, id: PaneId): Promise<boolean> {

@@ -1,4 +1,13 @@
-import { chmod, ensureDir, exists, mkdir, removeAll, writeFile } from "std/fs";
+import {
+	chmod,
+	ensureDir,
+	exists,
+	mkdir,
+	remove,
+	removeAll,
+	writeFile,
+} from "std/fs";
+import { env } from "std/process";
 import { vtBuild } from "../../vt/vt";
 import { PaneContext } from "../../workspace/paneContext";
 import { Axis, Pane, PaneId, panes } from "../../workspace/tree";
@@ -14,6 +23,7 @@ import {
 	attached,
 	cleanUp,
 	ending,
+	latestContext,
 	opened,
 	printed,
 	say,
@@ -164,6 +174,72 @@ when (!windows) {
 		assert !logged.text.includes("pane 1 resumed"), logged.text;
 		await stopped(again, endedAgain);
 		cleanUp(socket);
+	}
+
+	test "a kept pane comes back with its folder and branch, and its agent resumes, while git has not answered" {
+		const socket = socketIn();
+		const logged = new Logged();
+		const dir = socket.slice(0, socket.lastIndexOf("/"));
+		const work = `${dir}-work`;
+		const folder = `${work}/repo`;
+		const branch = `${work}/branch`;
+		assert ensureDir(folder).ok && ensureDir(`${work}/bin`).ok;
+		assert writeFile(`${work}/bin/git`, [
+			"#!/bin/sh",
+			`while [ ! -s '${branch}' ]; do sleep 0.02; done`,
+			'case "$*" in',
+			`*symbolic-ref*) cat '${branch}' ;;`,
+			`*--git-common-dir) echo '${folder}/.git' ;;`,
+			`*--show-toplevel) echo '${folder}' ;;`,
+			"esac",
+			"",
+		].join("\n")).ok;
+		assert chmod(`${work}/bin/git`, 493).ok;
+		assert writeFile(branch, "main\n").ok;
+		const path = env.get("PATH");
+		const _stubbed = env.set("PATH", `${work}/bin:${path}`);
+		const resuming = {
+			...setupAt(socket, logged),
+			kept: `${dir}/workspace.bin`,
+			resumeAgents: true,
+			resumeAfterMs: 300,
+		};
+		try {
+			const s = await serving(resuming);
+			const ended = ending(s);
+			const a = await attached(socket, vtBuild());
+			typed(
+				a,
+				`cd '${folder}' && printf '\\033]7;file://%s%s\\007' "$(hostname)" "$PWD"\r`,
+			);
+			assert await until((): boolean =>
+				lastCwd(a, FIRST).endsWith("/repo") &&
+					latestContext(a)?.branch == "main",
+			), `${lastCwd(a, FIRST)} ${latestContext(a)?.error} ${logged.text}`;
+			assert (await askAgent(socket, FIRST, "claude", "s1", "")).ok;
+			await stopped(s, ended);
+
+			assert remove(branch).ok;
+			const again = await serving(resuming);
+			const endedAgain = ending(again);
+			const b = await attached(socket, vtBuild());
+			const back = latestContext(b);
+			assert back !== null && back.error == "", back?.error ?? "no context";
+			assert back.branch == "main" && back.cwd.endsWith("/repo"),
+				`${back.branch} ${back.cwd}`;
+			assert await until((): boolean =>
+				logged.text.includes("pane 1 resumed: claude --resume s1"),
+			), logged.text;
+			assert writeFile(branch, "moved\n").ok;
+			assert await until(
+				(): boolean => latestContext(b)?.branch == "moved",
+			), `${latestContext(b)?.branch} ${latestContext(b)?.error}`;
+			await stopped(again, endedAgain);
+		} finally {
+			const _restored = env.set("PATH", path);
+			cleanUp(socket);
+			const _work = removeAll(work);
+		}
 	}
 
 	test "the last pane closing forgets the kept workspace" {

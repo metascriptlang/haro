@@ -113,6 +113,8 @@ export async function adoptHeld(
 	if (handover && kept !== null) {
 		const programs: ProgramReport[] = [...kept.programs];
 		shell.restorePrograms(move programs, kept.turns);
+		pane.context.value.programs = [...kept.programs];
+		pane.context.value.turns = kept.turns;
 		pane.context.value.seen = kept.seen < kept.turns ? kept.seen : kept.turns;
 	}
 	h.panes.push(pane);
@@ -134,6 +136,6 @@ export async function adoptHeld(
 			cellHeight: 0,
 		});
 	}
-	await h.contextChanged(pane);
+	const _metadata = h.contextChanged(pane);
 	return null;
 }

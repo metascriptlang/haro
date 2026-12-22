@@ -77,6 +77,16 @@ async function read(shell: Shell, watch: ContextWatch): Promise<boolean> {
 	return true;
 }
 
+export function recall(this watch: ContextWatch, kept: PaneContext): void {
+	if (watch.loaded) { return; }
+	watch.value = {
+		...watch.value,
+		cwd: kept.cwd, root: kept.root, folder: kept.folder,
+		repo: kept.repo, branch: kept.branch, upstream: kept.upstream,
+		ahead: kept.ahead, behind: kept.behind,
+	};
+}
+
 export function looked(this watch: ContextWatch, turns: uint64): boolean {
 	const seen = Math.min(turns, watch.value.turns);
 	if (seen <= watch.value.seen) { return false; }

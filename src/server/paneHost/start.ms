@@ -1,4 +1,5 @@
 import { isDir } from "std/fs";
+import { recall } from "../../controller/context";
 import { closed, localCwd, opened } from "../../controller/shell";
 import { TermError } from "../../controller/term";
 import { PaneContext } from "../../workspace/paneContext";
@@ -51,7 +52,7 @@ async function startLocal(
 	const native = await shell.nativeId();
 	const pane = paneOn(id, shell, null, native < 0 ? null : { id: native });
 	h.panes.push(pane);
-	await h.contextChanged(pane);
+	const _metadata = h.contextChanged(pane);
 	return null;
 }
 
@@ -105,7 +106,9 @@ export async function reopen(
 	context: PaneContext | null = null,
 ): Promise<TermError | null> {
 	await h.stop(id);
-	return await h.start(id, null, rect, kept, context);
+	const refused = await h.start(id, null, rect, kept, context);
+	if (context !== null) { h.paneOf(id)?.context.recall(context); }
+	return refused;
 }
 
 export async function apply(

@@ -8,7 +8,7 @@ export {
 	write,
 } from "./access";
 export { adopt, dropUnclaimed, endHeld, handover } from "./holders";
-export { busy, contexts, looked, sync } from "./metadata";
+export { busy, contexts, foreground, looked, sync } from "./metadata";
 export { holding, release, wake } from "./output";
 export { apply, reopen } from "./start";
 export {

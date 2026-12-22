@@ -8,7 +8,7 @@ import {
 	resumeCommand,
 	runsShell,
 } from "../agents";
-import { contexts, write } from "../paneHost";
+import { contexts, foreground, write } from "../paneHost";
 import { keepSoon } from "./keep";
 import { broadcastLayouts } from "./layouts";
 import { Server, hostOf, log, paneIds } from "./server";
@@ -64,14 +64,19 @@ export function recordAgent(
 export function resumeSoon(this s: Server, records: AgentRecord[]): void {
 	if (!s.setup.resumeAgents || records.length == 0) { return; }
 	const waiting = [...records];
-	setTimeout((): void => { s.resumeAgents(waiting); }, s.setup.resumeAfterMs);
+	setTimeout((): void => {
+		const _resumed = s.resumeAgents(waiting);
+	}, s.setup.resumeAfterMs);
 }
 
-export function resumeAgents(this s: Server, waiting: AgentRecord[]): void {
-	if (s.stopping) { return; }
-	const contexts = s.hostOf().contexts();
+async function resumeAgents(
+	this s: Server,
+	waiting: AgentRecord[],
+): Promise<void> {
 	let resumed: int32 = 0;
 	for (const r of waiting) {
+		if (s.stopping) { return; }
+		const running = await s.hostOf().foreground(r.pane);
 		if (
 			!s.agents.some(
 				(x: AgentRecord): boolean => x.pane == r.pane && x.session == r.session,
@@ -79,14 +84,10 @@ export function resumeAgents(this s: Server, waiting: AgentRecord[]): void {
 		) {
 			continue;
 		}
-		const context = contexts.find(
-			(c: PaneContext): boolean => c.pane == r.pane,
-		);
-		const foreground = context?.foreground ?? [];
-		if (!runsShell(foreground)) {
-			const why = foreground.length == 0
+		if (!runsShell(running)) {
+			const why = running.length == 0
 				? "no foreground program seen"
-				: `${foreground[0]} runs`;
+				: `${running[0]} runs`;
 			s.log(`pane ${r.pane as int32} not resumed: ${why}`);
 			continue;
 		}

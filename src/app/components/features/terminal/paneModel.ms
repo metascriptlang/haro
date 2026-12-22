@@ -15,10 +15,9 @@ import { View, fitRows, hexOf, paint, repaintCursor } from "../../../frame";
 import { FrameRows } from "../../../../controller/rows";
 import { Stats, mark, noteApplied, noteKey } from "../../../stats";
 import { CellMetrics } from "../../ui/cellText";
+import { CursorModel, open } from "../../content/cursorModel";
 import {
-	CursorModel,
 	closeCursor,
-	open,
 	paintCursor,
 	showCursor,
 	wakeCursor,

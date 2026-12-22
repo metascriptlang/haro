@@ -3,7 +3,7 @@ import { CursorLook, CursorShape } from "../vt/vt";
 export const BLINK_MS: int32 = 600;
 const BLINK_RESET_MS: float64 = 500;
 
-export const GLITCH_SLOT_MS: float64 = 30;
+const GLITCH_SLOT_MS: float64 = 30;
 export const GLITCH_BANDS: int32 = 3;
 const GLITCH_SLOTS: int32 = 6;
 const GLITCH_MAX_DARK: int32 = 2;

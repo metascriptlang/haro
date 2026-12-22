@@ -1,4 +1,5 @@
-import { Shell, closeThen, closed, portOf } from "./shell";
+import { Shell, closeThen, closed } from "./shell";
+import { portOf } from "./shellPort";
 import { defaults } from "../config/config";
 import { IoFrame, settingsOf } from "./io";
 import { KeyMod, NO_MODS, modSet } from "../keys/keys";

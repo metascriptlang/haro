@@ -1,7 +1,8 @@
 import { ensureDir, isDir, readFileBytes, remove, writeFileBytes } from "std/fs";
 import { PreviousMode } from "./holderProtocol";
 import { Seed } from "../pty/remote";
-import { Shell, closed, localCwd, opened, paneEnv } from "../controller/shell";
+import { Shell, closed, localCwd, opened } from "../controller/shell";
+import { paneEnv } from "../controller/ptySpec";
 import { HeldExit } from "./holderProtocol";
 import {
 	HOLDER_DIAL_MS, HeldTerm, HolderLink, SIGHUP_NUMBER, SIGKILL_NUMBER, SIGTERM_NUMBER, adoptTerm, askForeground, current, drain,

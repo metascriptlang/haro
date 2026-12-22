@@ -1,65 +1,33 @@
-import { MouseButton } from "./mouseButton";
-import { KeyEvent } from "../keys/keys";
+import { isDir } from "std/fs";
+import { hostname } from "std/os";
+import { cwd } from "std/process";
 import { CellInk } from "../grid/lines";
-import {
-	NativePty,
-	open as openNative,
-	toPty as asNativePty,
-} from "../pty/pty";
-import { argvOf } from "../pty/processes";
-import { Replay, ofText, toPty } from "../pty/replay";
-import { Pty, PtyError } from "../pty/transport";
-import { RemotePty, Seed, asPty, dropInbound, empty, exited, feed, held, takeTyped } from "../pty/remote";
-import { nativeSnapshot, snapshot } from "../vt/snapshot";
-import { Annotation, Decoration, FrameRows, none } from "./rows";
 import { Action } from "../input/bindings";
+import { KeyEvent } from "../keys/keys";
+import { argvOf } from "../pty/processes";
+import {
+	RemotePty,
+	Seed,
+	dropInbound,
+	empty,
+	exited,
+	feed,
+	held,
+	takeTyped,
+} from "../pty/remote";
+import { SelectRequest } from "../select/select";
+import { fileUri, isLocalHost } from "../term/pwd";
+import { ProgramReport, restore, settle } from "../vt/programStatus";
+import { Vt, nativeSnapshot, pwd, snapshot, title } from "../vt/vt";
 import { Direction } from "../workspace/workspace";
 import { Hit } from "./controls";
-import { SelectRequest } from "../select/select";
-import { nativeSnapshot, pwd, snapshot, title } from "../vt/vt";
-import { fileUri, isLocalHost } from "../term/pwd";
-import { exists, isDir } from "std/fs";
-import { hostname } from "std/os";
-import { cwd, execPath } from "std/process";
-import { localServerPath } from "../server/paths";
-import { ProgramReport, clear, restore } from "../vt/programStatus";
-import { Drained, IoFrame, IoPort, Settings, Where } from "./io";
+import { Drained, IoFrame, Settings, Where } from "./io";
+import { MouseButton } from "./mouseButton";
+import { heardOutput, hide, predict } from "./predict";
+import { PtySpec, Spawned, openerOf } from "./ptySpec";
+import { Annotation, Decoration, FrameRows, none } from "./rows";
+import { Tee, fresh } from "./tee";
 import {
-	Io,
-	act,
-	annotate,
-	autoscroll,
-	cancelDialog,
-	closeKey,
-	compress,
-	closeWindow,
-	configure,
-	confirmDialog,
-	decorate,
-	drain,
-	drainOutput,
-	fit,
-	settleSize,
-	focus,
-	frame,
-	key,
-	keyReleased,
-	move,
-	open,
-	pasted,
-	dropped,
-	press,
-	release,
-	relight,
-	shutdown,
-	text,
-	unannotate,
-	undecorate,
-	wheel,
-	write,
-} from "./terminalIo";
-import {
-	OpenPty,
 	TermError,
 	busy,
 	foreground,
@@ -68,8 +36,43 @@ import {
 	vtOf,
 } from "./term";
 import { predictTyped } from "./termFrame";
-import { Tee, fresh } from "./tee";
-import { heardOutput, hide, predict } from "./predict";
+import {
+	Io,
+	act,
+	annotate,
+	autoscroll,
+	cancelDialog,
+	closeKey,
+	closeWindow,
+	compress,
+	configure,
+	confirmDialog,
+	decorate,
+	drain,
+	drainOutput,
+	dropped,
+	fail,
+	fit,
+	focus,
+	frame,
+	key,
+	keyReleased,
+	move,
+	open,
+	pasted,
+	press,
+	release,
+	relight,
+	reseed,
+	select,
+	settleSize,
+	shutdown,
+	text,
+	unannotate,
+	undecorate,
+	wheel,
+	write,
+} from "./terminalIo";
 
 export struct Snapshot {
 	bytes: Vec<uint8>;
@@ -84,61 +87,15 @@ export struct ProgramSnapshot {
 	error: string;
 }
 
-export struct PtySpec {
-	command: string;
-	cwd: string | null;
-	recording: string | null;
-	shellScripts: string | null;
-	paneId: int32 | null;
-}
-
-export const PANE_ID_ENV = "HARO_PANE_ID";
-export const SERVER_BIN_ENV = "HARO_SERVER_BIN";
-
-export function paneEnv(paneId: int32 | null): string[] {
-	if (paneId === null) { return []; }
-	const installed = localServerPath();
-	const server = exists(installed) ? installed : execPath;
-	return [`${PANE_ID_ENV}=${paneId}`, `${SERVER_BIN_ENV}=${server}`];
-}
-
-class Spawned { id: int32 = -1; }
-
-function openerOf(this spec: PtySpec, spawned: Spawned): OpenPty {
-	const recording = spec.recording;
-	if (recording !== null) {
-		const replay = Replay.ofText(recording);
-		return (cols: int32, rows: int32): Result<Pty, PtyError> => {
-			return Result.ok(replay.toPty());
-		};
-	}
-	const command = spec.command;
-	const cwd = spec.cwd;
-	const scripts = spec.shellScripts;
-	const given = paneEnv(spec.paneId);
-	return (
-		cols: int32,
-		rows: int32,
-		cellWidth: int32,
-		cellHeight: int32,
-	): Result<Pty, PtyError> => {
-		const opened = try NativePty.open(command, cols, rows, cwd, cellWidth, cellHeight, scripts, given);
-		spawned.id = opened.id;
-		return Result.ok(opened.asNativePty());
-	};
-}
-
-function openerOf(this remote: RemotePty): OpenPty {
-	return (cols: int32, rows: int32): Result<Pty, PtyError> => {
-		return Result.ok(remote.asPty());
-	};
-}
-
 function takenFrom(remote: RemotePty | null, io: Io | null): Vec<uint8> {
 	if (remote === null) { return []; }
 	let got = remote.takeTyped();
 	io?.term.predictTyped(got);
 	return move got;
+}
+
+function vtIn(io: Io | null): Vt | null {
+	return io === null ? null : io.term.vtOf();
 }
 
 function snapshotOf(io: Io, native: boolean): Snapshot | null {
@@ -156,10 +113,21 @@ export actor Shell {
 	private spawned: Spawned = new Spawned();
 	private initialDirectory: string;
 
-	constructor(spec: PtySpec, teed: boolean = false, seed: Seed | null = null, inHolder: boolean = false) {
+	constructor(
+		spec: PtySpec,
+		teed: boolean = false,
+		seed: Seed | null = null,
+		inHolder: boolean = false,
+	) {
 		this.initialDirectory = spec.cwd ?? cwd();
-		const remote = inHolder ? RemotePty.held() : seed === null ? null : RemotePty.empty();
-		const opened = openTerm(remote === null ? spec.openerOf(this.spawned) : remote.openerOf());
+		const remote = inHolder
+			? RemotePty.held()
+			: seed === null
+				? null
+				: RemotePty.empty();
+		const opened = openTerm(
+			remote === null ? spec.openerOf(this.spawned) : remote.openerOf(),
+		);
 		if (opened.ok) {
 			if (teed) { opened.value.tee = Tee.fresh(); }
 			opened.value.seed = seed;
@@ -175,19 +143,45 @@ export actor Shell {
 	fit(cols: int32, rows: int32, cellWidth: int32, cellHeight: int32): void {
 		this.io?.fit(cols, rows, cellWidth, cellHeight);
 	}
-	settleSize(): void { this.io?.settleSize(); }
-	drain(): void { this.io?.drain(); }
-	key(k: KeyEvent, time: float64): void { this.io?.key(k, time); }
-	keyReleased(k: KeyEvent): void { this.io?.keyReleased(k); }
-	text(typed: string, time: float64): void { this.io?.text(typed, time); }
-	focus(gained: boolean): void { this.io?.focus(gained); }
-	press(button: MouseButton, h: Hit, time: float64): void { this.io?.press(button, h, time); }
-	move(h: Hit, pressed: boolean): void { this.io?.move(h, pressed); }
-	release(button: MouseButton, h: Hit): void { this.io?.release(button, h); }
-	wheel(notches: float64, h: Hit): void { this.io?.wheel(notches, h); }
-	autoscroll(): void { this.io?.autoscroll(); }
-	act(action: Action, text: string): void { this.io?.act(action, text); }
-	select(request: SelectRequest): void { this.io?.select(request); }
+	settleSize(): void {
+		this.io?.settleSize();
+	}
+	drain(): void {
+		this.io?.drain();
+	}
+	key(k: KeyEvent, time: float64): void {
+		this.io?.key(k, time);
+	}
+	keyReleased(k: KeyEvent): void {
+		this.io?.keyReleased(k);
+	}
+	text(typed: string, time: float64): void {
+		this.io?.text(typed, time);
+	}
+	focus(gained: boolean): void {
+		this.io?.focus(gained);
+	}
+	press(button: MouseButton, h: Hit, time: float64): void {
+		this.io?.press(button, h, time);
+	}
+	move(h: Hit, pressed: boolean): void {
+		this.io?.move(h, pressed);
+	}
+	release(button: MouseButton, h: Hit): void {
+		this.io?.release(button, h);
+	}
+	wheel(notches: float64, h: Hit): void {
+		this.io?.wheel(notches, h);
+	}
+	autoscroll(): void {
+		this.io?.autoscroll();
+	}
+	act(action: Action, text: string): void {
+		this.io?.act(action, text);
+	}
+	select(request: SelectRequest): void {
+		this.io?.select(request);
+	}
 	openSides(open: BitSet<Direction>): void {
 		const io = this.io;
 		if (io !== null) { io.controls.openSides = open; }
@@ -215,7 +209,9 @@ export actor Shell {
 		io.term.decor.ahead.heardOutput();
 	}
 
-	exited(code: int32, signal: int32): void { this.remote?.exited(code, signal); }
+	exited(code: int32, signal: int32): void {
+		this.remote?.exited(code, signal);
+	}
 
 	heldForeground(busy: boolean, group: int32): void {
 		const remote = this.remote;
@@ -231,8 +227,12 @@ export actor Shell {
 		return move got;
 	}
 
-	predict(enabled: boolean, rttMs: float64): void { this.io?.term.decor.ahead.predict(enabled, rttMs); }
-	hideTyping(unseen: boolean): void { this.io?.term.decor.ahead.hide(unseen); }
+	predict(enabled: boolean, rttMs: float64): void {
+		this.io?.term.decor.ahead.predict(enabled, rttMs);
+	}
+	hideTyping(unseen: boolean): void {
+		this.io?.term.decor.ahead.hide(unseen);
+	}
 
 	reseed(seed: Seed): void {
 		const remote = this.remote;
@@ -267,9 +267,7 @@ export actor Shell {
 	}
 
 	title(): string | null {
-		const io = this.io;
-		if (io === null) { return null; }
-		const vt = io.term.vtOf();
+		const vt = vtIn(this.io);
 		if (vt === null) { return null; }
 		const got = vt.title();
 		return got.ok ? got.value : null;
@@ -314,15 +312,14 @@ export actor Shell {
 	startedIn(): string { return this.initialDirectory; }
 
 	restorePrograms(records: ProgramReport[], turns: uint64): void {
-		const io = this.io;
-		const vt = io === null ? null : io.term.vtOf();
+		const vt = vtIn(this.io);
 		if (vt === null) { return; }
 		vt.effects.programs.restore(records, turns);
 	}
 
 	programStatus(): ProgramSnapshot {
 		const io = this.io;
-		const vt = io === null ? null : io.term.vtOf();
+		const vt = vtIn(io);
 		if (vt === null) {
 			return {
 				revision: 0, turns: 0, directoryRevision: 0, reports: [], error: "",
@@ -339,9 +336,7 @@ export actor Shell {
 	}
 
 	pwd(): string | null {
-		const io = this.io;
-		if (io === null) { return null; }
-		const vt = io.term.vtOf();
+		const vt = vtIn(this.io);
 		if (vt === null) { return null; }
 		const got = vt.pwd();
 		return got.ok && got.value != "" ? got.value : null;
@@ -354,33 +349,6 @@ export actor Shell {
 		this.io = null;
 		return true;
 	}
-}
-
-function framed(
-	shell: Shell,
-	done: (got: IoFrame) => void,
-	failed: (error: string) => void,
-): void {
-	shell.frame().then((got: IoFrame | null): void => {
-		if (got !== null) { done(got); }
-	}).catch((e: Error): void => { failed(`${e}`); });
-}
-
-function compressed(
-	shell: Shell,
-	done: (nextMs: number | null) => void,
-	failed: (error: string) => void,
-): void {
-	shell.compress().then(done).catch((e: Error): void => { failed(`${e}`); });
-}
-
-function relit(
-	shell: Shell,
-	ink: CellInk | null,
-	done: (rows: FrameRows) => void,
-	failed: (error: string) => void,
-): void {
-	shell.relight(ink).then(done).catch((e: Error): void => { failed(`${e}`); });
 }
 
 export async function closed(shell: Shell): Promise<void> {
@@ -396,62 +364,12 @@ export async function localCwd(shell: Shell): Promise<string | null> {
 	const uri = await shell.pwd();
 	if (uri === null) { return null; }
 	const parsed = fileUri(uri);
-	if (!parsed.ok || !isLocalHost(parsed.value.host, hostname())) { return null; }
+	if (!parsed.ok || !isLocalHost(parsed.value.host, hostname())) {
+		return null;
+	}
 	return isDir(parsed.value.path) ? parsed.value.path : null;
 }
 
 export async function opened(shell: Shell): Promise<TermError | null> {
 	return await shell.openError();
-}
-
-export function portOf(shell: Shell): IoPort {
-	return {
-		configure: (settings: Settings): void => { shell.configure(settings); },
-		fit: (cols: int32, rows: int32, cellWidth: int32, cellHeight: int32): void => {
-			shell.fit(cols, rows, cellWidth, cellHeight);
-		},
-		settleSize: (): void => { shell.settleSize(); },
-		drain: (): void => { shell.drain(); },
-		key: (k: KeyEvent, time: float64): void => { shell.key(k, time); },
-		keyReleased: (k: KeyEvent): void => { shell.keyReleased(k); },
-		text: (typed: string, time: float64): void => { shell.text(typed, time); },
-		focus: (gained: boolean): void => { shell.focus(gained); },
-		press: (button: MouseButton, h: Hit, time: float64): void => {
-			shell.press(button, h, time);
-		},
-		move: (h: Hit, pressed: boolean): void => { shell.move(h, pressed); },
-		release: (button: MouseButton, h: Hit): void => { shell.release(button, h); },
-		wheel: (notches: float64, h: Hit): void => { shell.wheel(notches, h); },
-		autoscroll: (): void => { shell.autoscroll(); },
-		act: (action: Action, text: string): void => { shell.act(action, text); },
-		select: (request: SelectRequest): void => { shell.select(request); },
-		openSides: (open: BitSet<Direction>): void => { shell.openSides(open); },
-		closeKey: (): void => { shell.closeKey(); },
-		closeWindow: (): void => { shell.closeWindow(); },
-		confirmDialog: (): void => { shell.confirmDialog(); },
-		cancelDialog: (): void => { shell.cancelDialog(); },
-		pasted: (clipboard: string): void => { shell.pasted(clipboard); },
-		dropped: (paths: string[]): void => {
-			const sent: string[] = [];
-			for (const path of paths) { sent.push(path); }
-			shell.dropped(move sent);
-		},
-		decorate: (d: Decoration): void => { shell.decorate(d); },
-		undecorate: (id: int32): void => { shell.undecorate(id); },
-		annotate: (a: Annotation): void => { shell.annotate(a); },
-		unannotate: (id: int32): void => { shell.unannotate(id); },
-		compress: (done: (nextMs: number | null) => void, failed: (error: string) => void): void => {
-			compressed(shell, done, failed);
-		},
-		frame: (done: (got: IoFrame) => void, failed: (error: string) => void): void => {
-			framed(shell, done, failed);
-		},
-		relight: (
-			ink: CellInk | null,
-			done: (rows: FrameRows) => void,
-			failed: (error: string) => void,
-		): void => {
-			relit(shell, ink, done, failed);
-		},
-	};
 }

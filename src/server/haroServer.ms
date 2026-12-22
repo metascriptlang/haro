@@ -10,7 +10,7 @@ import { HookAction, hookRecord, recordRefusal } from "./agents";
 import { readBytes } from "std/io";
 
 const HOOK_INPUT_BYTES: int32 = 1048576;
-import { PANE_ID_ENV } from "../controller/shell";
+import { PANE_ID_ENV } from "../controller/ptySpec";
 import { PaneId } from "../workspace/tree";
 import { proxy } from "./proxy";
 import { HARO_BUILD } from "./buildVersion";

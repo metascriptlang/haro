@@ -1,7 +1,8 @@
 import { MouseButton } from "../controller/mouseButton";
 import { Hit } from "../controller/controls";
 import { IoPort } from "../controller/io";
-import { Shell, portOf } from "../controller/shell";
+import { Shell } from "../controller/shell";
+import { portOf } from "../controller/shellPort";
 import { Action } from "../input/bindings";
 import { KeyEvent } from "../keys/keys";
 

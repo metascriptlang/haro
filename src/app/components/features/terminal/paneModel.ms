@@ -24,7 +24,7 @@ import {
 	wakeCursor,
 } from "../../content/cursor";
 import { PreeditModel, open } from "../../content/preedit";
-import { NoticeModel, noticeCols, showNotice } from "../notice/notice";
+import { NoticeModel, noticeCols, showNotice } from "../notice/noticeModel";
 import { PasteDialogModel, invalidate, showPending } from "../paste/pasteDialog";
 import { Asks } from "../../../../controller/controls";
 import {

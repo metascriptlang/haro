@@ -23,8 +23,9 @@ import {
 } from "./components/features/hosts/hostDialogModel";
 import { HostDialog } from "./components/features/hosts/hostDialog";
 import {
-	Notice, NoticeModel, dismissNotice, noticeView, open, showNotice,
-} from "./components/features/notice/notice";
+	NoticeModel, dismissNotice, noticeView, open, showNotice,
+} from "./components/features/notice/noticeModel";
+import { Notice } from "./components/features/notice/notice";
 
 test "close confirmation dispatches while still visible and only the dispatcher dismisses it" {
 	const c = ConfirmModel.open();

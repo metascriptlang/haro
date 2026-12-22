@@ -12,7 +12,7 @@ import { CellRect, PaneId } from "../workspace/tree";
 import { EventKind, WorkspaceEvent } from "../workspace/workspace";
 import { View, open } from "./frame";
 import { Stats } from "./stats";
-import { NoticeModel, open } from "./components/features/notice/notice";
+import { NoticeModel, open } from "./components/features/notice/noticeModel";
 import { PasteDialogModel, open } from "./components/features/paste/pasteDialog";
 import { CellMetrics } from "./components/ui/cellText";
 import {

@@ -155,7 +155,7 @@ import {
 	steppedPick,
 	visible,
 } from "./components/features/hosts/hostDialogModel";
-import { dismissNotice, noticeView } from "./components/features/notice/notice";
+import { dismissNotice, noticeView } from "./components/features/notice/noticeModel";
 
 const START_COLS: int32 = 80;
 const START_ROWS: int32 = 24;

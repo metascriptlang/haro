@@ -6,7 +6,7 @@ import { installClipboardServices } from "../../../../../../neon/src/api/clipboa
 import { Config, defaults } from "../../../../config/config";
 import { CommandDone, CursorShape, scrollLines, selectionSet, writeText } from "../../../../vt/vt";
 import { RowNote, RowTint } from "../../../../grid/lines";
-import { open, NoticeModel } from "../notice/notice";
+import { open, NoticeModel } from "../notice/noticeModel";
 import { open, PasteDialogModel } from "../paste/pasteDialog";
 import { Stats, empty } from "../../../stats";
 import {

@@ -19,9 +19,13 @@ import { TerminalPane } from "./components/features/terminal/terminalPane";
 import { PaneMenu, PaneMenuTarget } from "./components/features/workspace/paneMenu";
 import { TerminalMenuProps } from "../surface/frame";
 import { ToastProps } from "../surface/dialog";
-import { PaneFrame, paneHeaderHeight } from "./components/features/workspace/paneFrame";
+import {
+	PANE_MARGIN, PaneFrame, paneGutter, paneHeaderHeight,
+} from "./components/features/workspace/paneFrame";
 import { paneHeaderAdapter } from "./components/features/workspace/paneHeaderSlot";
-import { Brand, PANE_MARGIN, StatusBar, TabBar, TopBar, paneGutter } from "./components/features/workspace/chrome";
+import { StatusBar } from "./components/features/workspace/statusBar";
+import { TabBar } from "./components/features/workspace/tabBar";
+import { Brand, TopBar } from "./components/features/workspace/topBar";
 import {
 	GuestPopupEntry, Overridable, PopupSlot, UserViews, dismissPopup, dismissToast, linkClickOf, notify, openLink,
 } from "./userViews";

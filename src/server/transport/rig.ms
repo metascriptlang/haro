@@ -51,7 +51,7 @@ export async function until(done: () => boolean): Promise<boolean> {
 	return true;
 }
 
-export let dirs: int32 = 0;
+let dirs: int32 = 0;
 
 export function freshPath(): string {
 	dirs += 1;

@@ -30,10 +30,10 @@ import { PROTOCOL_VERSION } from "./version";
 // a non-null value in a variant's nullable field fails in the C compiler.
 export const TITLE: string | null = "logs \u{e9}\u{1f680}";
 export const NO_TITLE: string | null = null;
-export const SECOND_TAB: TabId | null = 2 as TabId;
+const SECOND_TAB: TabId | null = 2 as TabId;
 export const FOURTH_TAB: TabId | null = 4 as TabId;
-export const FIRST_PANE: PaneId | null = 1 as PaneId;
-export const THIRD_PANE: PaneId | null = 3 as PaneId;
+const FIRST_PANE: PaneId | null = 1 as PaneId;
+const THIRD_PANE: PaneId | null = 3 as PaneId;
 
 export function pane(n: int32): PaneId {
 	return n as PaneId;
@@ -74,7 +74,7 @@ export function decodeAll(stream: uint8[], step: int32): Message[] {
 	return out;
 }
 
-export function tree(): Node {
+function tree(): Node {
 	return {
 		kind: NodeKind.Split,
 		split: {

@@ -186,7 +186,7 @@ export function command(
 				pane: id,
 				axis: along,
 				before: before,
-			});
+			})
 		},
 		CommandKind.ClosePane => {
 			const id = try r.pane();

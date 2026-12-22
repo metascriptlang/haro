@@ -2,7 +2,7 @@ import { createEffect } from "../../../../neon/src/core/effect";
 import { flush } from "../../../../neon/src/core/runtime";
 import { Cleanup } from "../../../../neon/src/core/types";
 import { AppCommandKind } from "../../command/command";
-import { parse } from "../../config/config";
+import { parse } from "../../config/parse";
 import { Action, KeyEntry } from "../../input/bindings";
 import { SidebarAgent, SidebarHost, SidebarTab } from "../../surface/sidebar";
 import { HaroLayout, tweakedLayout } from "../../surface/viewLayout";

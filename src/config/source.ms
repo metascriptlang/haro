@@ -18,7 +18,8 @@ import {
 } from "std/fs";
 import { dirname, isAbsolute, relative, resolve } from "std/fs/path";
 import { packagesBeside, writeAtomically } from "./packages";
-import { Config, DividerStyle, PaneCwd, SidebarSide, defaults, parse } from "./config";
+import { Config, DividerStyle, PaneCwd, SidebarSide, defaults } from "./config";
+import { parse } from "./parse";
 import { Predicting } from "../controller/predict";
 import { Action } from "../input/bindings";
 import { CommandDone, Rgb } from "../vt/vt";

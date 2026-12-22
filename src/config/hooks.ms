@@ -1,7 +1,7 @@
 import { KeyEvent, KeyAction, KeyMod } from "../keys/keys";
 import { CommandDone, Rgb } from "../vt/vt";
 import { RowNote, RowTint } from "../grid/lines";
-import { rgbOf } from "./config";
+import { rgbOf } from "./readers";
 import { HostCall,
 	Interpreter,
 	RaiserHostValue,

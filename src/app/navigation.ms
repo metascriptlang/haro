@@ -1,4 +1,4 @@
-import { Session, Tab, Workspace } from "../workspace/workspace";
+import { Session, Tab, Workspace, sessionWith } from "../workspace/workspace";
 import { PaneId, panes } from "../workspace/tree";
 import { PaneContext } from "../workspace/paneContext";
 import { SidebarAgent } from "../surface/sidebar";
@@ -37,7 +37,7 @@ export function sessionLabel(
 		? context.folder : `Session ${session.id as int32}`;
 }
 
-export function sessionDetail(name: string, context: PaneContext | null): string {
+export function sessionDetail(context: PaneContext | null): string {
 	return context === null ? "" : context.branch;
 }
 
@@ -45,15 +45,25 @@ export function appLabel(app: string): string {
 	return programOf(app, []).name;
 }
 
+function namesPath(text: string): boolean {
+	return text == "~" || text.startsWith("/") || text.startsWith("\\") ||
+		text.startsWith("~/") || text.startsWith("file://");
+}
+
+function namesPrompt(text: string): boolean {
+	return text.includes("@") && text.includes(":") && !text.includes(" ");
+}
+
+function namesApp(text: string, app: string): boolean {
+	const lower = text.toLowerCase();
+	return lower == app.toLowerCase() || lower == appLabel(app).toLowerCase();
+}
+
 function usefulTitle(title: string, app: string): string {
 	const text = title.trim();
-	if (text == "" || text == "~" || text.startsWith("/") ||
-		text.startsWith("\\") || text.startsWith("~/") ||
-		text.startsWith("file://") ||
-		(text.includes("@") && text.includes(":") && !text.includes(" ")) ||
-		text.toLowerCase() == app.toLowerCase() ||
-		text.toLowerCase() == appLabel(app).toLowerCase()) { return ""; }
-	return text;
+	return namesPath(text) || namesPrompt(text) || namesApp(text, app)
+		? ""
+		: text;
 }
 
 function startsTitle(c: int32): boolean {
@@ -74,11 +84,12 @@ export function sessionTitle(title: string): string {
 
 function withoutFrame(title: string, app: string, folder: string): string {
 	const parts = title.split(" - ");
-	if (parts.length > 1 && folder != "" && parts[parts.length - 1].trim() == folder) { parts.pop(); }
+	const last = parts[parts.length - 1].trim();
+	if (parts.length > 1 && folder != "" && last == folder) { parts.pop(); }
 	if (parts.length > 0) {
 		const lead = parts[0].trim();
-		if ((lead.length == 1 && lead.charCodeAt(0) >= 0x80) || lead.toLowerCase() == app.toLowerCase() ||
-			lead.toLowerCase() == appLabel(app).toLowerCase()) { parts.shift(); }
+		const icon = lead.length == 1 && lead.charCodeAt(0) >= 0x80;
+		if (icon || namesApp(lead, app)) { parts.shift(); }
 	}
 	return parts.join(" - ").trim();
 }
@@ -100,6 +111,23 @@ export function agentLabel(
 	return app != "" ? appLabel(app) : "Agent";
 }
 
+struct RunningAgent {
+	context: PaneContext;
+	report: ProgramReport;
+}
+
+function runningAgents(tab: Tab, contexts: PaneContext[]): RunningAgent[] {
+	const running: RunningAgent[] = [];
+	for (const pane of tab.root.panes()) {
+		const context = contexts.find((c: PaneContext): boolean =>
+			c.pane == pane.id);
+		const report = context === null ? null : rootOf(context);
+		if (context === null || report === null) { continue; }
+		running.push({ context, report });
+	}
+	return running;
+}
+
 export function sidebarAgents(
 	workspace: Workspace,
 	contexts: PaneContext[],
@@ -108,28 +136,31 @@ export function sidebarAgents(
 ): SidebarAgent[] {
 	const agents: SidebarAgent[] = [];
 	for (const tab of workspace.tabs) {
-		const session = workspace.sessions.find((s: Session): boolean =>
-			s.id == tab.session);
+		const session = workspace.sessionWith(tab.session);
 		if (session === null) { throw new Error("tab has no session"); }
-		const roots: PaneContext[] = [];
-		for (const pane of tab.root.panes()) {
-			const c = contexts.find((item: PaneContext): boolean => item.pane == pane.id);
-			if (c !== null && rootOf(c) !== null) { roots.push(c); }
-		}
-		const name = sessionLabel(session, workspace.tabs, contexts);
-		for (const c of roots) {
-			const report = rootOf(c)!;
+		const running = runningAgents(tab, contexts);
+		const count = running.length as int32;
+		const sessionName = sessionLabel(session, workspace.tabs, contexts);
+		const active = shown && workspace.active !== null &&
+			workspace.active == tab.id;
+		for (const { context: c, report } of running) {
 			const app = appOf(c.programs, "");
 			agents.push({
-				id: "", pane: c.pane as int32,
-				session: session.id as int32, tab: tab.id as int32, sessionName: name, repo: c.repo,
-				title: agentLabel(tab.title, roots.length as int32, report, titleOf(c.pane), app, c.folder),
+				id: "",
+				pane: c.pane as int32,
+				session: session.id as int32,
+				tab: tab.id as int32,
+				sessionName,
+				repo: c.repo,
+				title: agentLabel(
+					tab.title, count, report, titleOf(c.pane), app, c.folder,
+				),
 				app: appLabel(app),
 				state: shownState(report.state, c.turns, c.seen),
 				need: report.need,
-				progress: report.progress, message: report.message,
-				focused: shown && workspace.active !== null &&
-					workspace.active == tab.id && tab.focused == c.pane,
+				progress: report.progress,
+				message: report.message,
+				focused: active && tab.focused == c.pane,
 			});
 		}
 	}

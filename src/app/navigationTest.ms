@@ -43,7 +43,7 @@ test "automatic Session names use the first checkout, not focus or terminal titl
 	context.branch = "fix";
 	context.cwd = "/src/compiler-wt-fix/subdirectory";
 	assert sessionLabel(s, w.tabs, [context]) == "compiler-wt-fix";
-	assert sessionDetail("compiler-wt-fix", context) == "fix";
+	assert sessionDetail(context) == "fix";
 	assert w.apply({ kind: CommandKind.NewTab }, 80, 24).ok;
 	let other = PaneContext.empty(w.tabs[1].focused);
 	other.folder = "other";
@@ -59,10 +59,10 @@ test "Session detail is the checkout branch, main included, and empty outside Gi
 	let context = PaneContext.empty(w.tabs[0].focused);
 	context.repo = "compiler";
 	context.branch = "main";
-	assert sessionDetail("compiler", context) == "main";
+	assert sessionDetail(context) == "main";
 	context.branch = "";
-	assert sessionDetail("compiler", context) == "";
-	assert sessionDetail("compiler", null) == "";
+	assert sessionDetail(context) == "";
+	assert sessionDetail(null) == "";
 }
 
 test "Agents follow moved tabs and nested pane slots instead of report arrival" {

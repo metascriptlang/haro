@@ -111,7 +111,7 @@ function sidebarSession(
 		name,
 		named: s.name != "",
 		cwd: context?.cwd ?? "",
-		detail: sessionDetail(name, context),
+		detail: sessionDetail(context),
 		upstream: context?.upstream ?? "",
 		ahead: context?.ahead ?? 0,
 		behind: context?.behind ?? 0,

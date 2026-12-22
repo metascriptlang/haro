@@ -3,7 +3,7 @@ when (!windows) {
 	import { connectUnix, createUnixSocket, send as sendRaw } from "std/net";
 	import { join } from "std/fs/path";
 	import { tmpDir } from "std/os";
-	import { append } from "../pty/bytes";
+	import { append } from "../../pty/bytes";
 	import {
 		GoodbyeMode,
 		HOLDER_VERSION,
@@ -30,9 +30,9 @@ when (!windows) {
 		parseSpawnedPayload,
 		parseWelcomePayload,
 		push,
-	} from "./holderProtocol";
-	import { BACKLOG_BYTES, Holder, HolderSetup, start, stop } from "./holderServer";
-	import { CloseReason, Connection, connectToUnix } from "./transport";
+	} from "../holderProtocol";
+	import { BACKLOG_BYTES, Holder, HolderSetup, start, stop } from "./index";
+	import { CloseReason, Connection, connectToUnix } from "../transport";
 
 	@include("unistd.h");
 	@include("signal.h");

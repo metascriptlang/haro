@@ -143,45 +143,21 @@ export actor Shell {
 	fit(cols: int32, rows: int32, cellWidth: int32, cellHeight: int32): void {
 		this.io?.fit(cols, rows, cellWidth, cellHeight);
 	}
-	settleSize(): void {
-		this.io?.settleSize();
-	}
-	drain(): void {
-		this.io?.drain();
-	}
-	key(k: KeyEvent, time: float64): void {
-		this.io?.key(k, time);
-	}
-	keyReleased(k: KeyEvent): void {
-		this.io?.keyReleased(k);
-	}
-	text(typed: string, time: float64): void {
-		this.io?.text(typed, time);
-	}
-	focus(gained: boolean): void {
-		this.io?.focus(gained);
-	}
+	settleSize(): void { this.io?.settleSize(); }
+	drain(): void { this.io?.drain(); }
+	key(k: KeyEvent, time: float64): void { this.io?.key(k, time); }
+	keyReleased(k: KeyEvent): void { this.io?.keyReleased(k); }
+	text(typed: string, time: float64): void { this.io?.text(typed, time); }
+	focus(gained: boolean): void { this.io?.focus(gained); }
 	press(button: MouseButton, h: Hit, time: float64): void {
 		this.io?.press(button, h, time);
 	}
-	move(h: Hit, pressed: boolean): void {
-		this.io?.move(h, pressed);
-	}
-	release(button: MouseButton, h: Hit): void {
-		this.io?.release(button, h);
-	}
-	wheel(notches: float64, h: Hit): void {
-		this.io?.wheel(notches, h);
-	}
-	autoscroll(): void {
-		this.io?.autoscroll();
-	}
-	act(action: Action, text: string): void {
-		this.io?.act(action, text);
-	}
-	select(request: SelectRequest): void {
-		this.io?.select(request);
-	}
+	move(h: Hit, pressed: boolean): void { this.io?.move(h, pressed); }
+	release(button: MouseButton, h: Hit): void { this.io?.release(button, h); }
+	wheel(notches: float64, h: Hit): void { this.io?.wheel(notches, h); }
+	autoscroll(): void { this.io?.autoscroll(); }
+	act(action: Action, text: string): void { this.io?.act(action, text); }
+	select(request: SelectRequest): void { this.io?.select(request); }
 	openSides(open: BitSet<Direction>): void {
 		const io = this.io;
 		if (io !== null) { io.controls.openSides = open; }
@@ -230,9 +206,7 @@ export actor Shell {
 	predict(enabled: boolean, rttMs: float64): void {
 		this.io?.term.decor.ahead.predict(enabled, rttMs);
 	}
-	hideTyping(unseen: boolean): void {
-		this.io?.term.decor.ahead.hide(unseen);
-	}
+	hideTyping(unseen: boolean): void { this.io?.term.decor.ahead.hide(unseen); }
 
 	reseed(seed: Seed): void {
 		const remote = this.remote;

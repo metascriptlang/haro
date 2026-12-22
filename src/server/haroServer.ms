@@ -32,7 +32,15 @@ when (!windows) {
 	extern function setsid(): int32;
 }
 when (macos) {
-	import { DETACH_ENV, DIRECT_ENV, SENTINEL, detachFromJob, holderCheckIn, holderDisclaim, launchThroughLaunchd, launchdUsable, receiveFromLauncher } from "./macLaunchd";
+	import { holderCheckIn, holderDisclaim } from "./launchd/holder";
+	import { DIRECT_ENV } from "./launchd/inherited";
+	import { DETACH_ENV, SENTINEL } from "./launchd/job";
+	import {
+		detachFromJob,
+		launchThroughLaunchd,
+		launchdUsable,
+		receiveFromLauncher,
+	} from "./launchd/launch";
 
 	class Started { throughLaunchd: boolean = false; }
 

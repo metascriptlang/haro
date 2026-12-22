@@ -192,7 +192,7 @@ no frame for a layout-only change until neon `2104058`.
 - macOS ends a process coalition with its app. Measured 2026-12-11 with `proc_pidinfo`: window, server,
   holder and pane programs all sat in the app's coalition, so quitting the app ended every PTY. `start`
   therefore runs the server through a one-shot launchd job and holders disclaim responsibility
-  (`src/server/macLaunchd.ms`, `macDetach.c`); `msc build serverCheck` asserts each process's coalition
+  (`src/server/launchd`); `msc build serverCheck` asserts each process's coalition
   and responsible pid.
 - On macOS std's I/O engine sends without `MSG_NOSIGNAL` (only the uring engine and FreeBSD set it), so a
   write to a peer that left raises SIGPIPE and ends the process unless the socket sets `SO_NOSIGPIPE`;

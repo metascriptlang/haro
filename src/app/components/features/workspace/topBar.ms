@@ -7,7 +7,7 @@ import {
 	CHROME_MUTED, ICON_PANEL_LEFT, SIDEBAR_RAIL_WIDTH, sidebarPixels,
 	sidebarRailed,
 } from "../../../../surface/surface";
-import { PANE_MARGIN, paneGutter } from "./paneFrame";
+import { PANE_MARGIN, paneGutter } from "./paneGeometry";
 import { TAB_HEIGHT } from "./tab";
 import { TabBar } from "./tabBar";
 import { stripPress } from "./titleStrip";

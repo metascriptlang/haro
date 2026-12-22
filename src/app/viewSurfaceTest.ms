@@ -249,19 +249,31 @@ test "dialog and notice snapshots do not expose their mutable model arrays" {
 	assert n.rows.at(0) == "original";
 }
 
+function importsChecked(file: string, line: string, checked: string[]): boolean {
+	const from = line.split(" from \"")[1].split("\"")[0];
+	const folder = file.slice(0, file.lastIndexOf("/"));
+	return from.startsWith("./") &&
+		checked.includes(`${folder}/${from.slice(2)}.ms`);
+}
+
 test "replaceable dialog and notice modules import only the public surface and Neon" {
-	for (const file of [
+	const checked = [
 		"src/app/components/features/confirm/confirmClose.ms",
 		"src/app/components/features/hosts/hostDialog.ms",
 		"src/app/components/features/notice/notice.ms",
 		"src/app/components/features/workspace/paneFrame.ms",
-	]) {
+		"src/app/components/features/workspace/paneGeometry.ms",
+		"src/app/components/features/workspace/dividerDrag.ms",
+		"src/app/components/features/workspace/paneHeader.ms",
+	];
+	for (const file of checked) {
 		const source = readFile(file);
 		assert source.ok;
 		if (!source.ok) { return; }
 		for (const line of source.value.split("\n")) {
 			if (line.includes(" from \"")) {
-				assert line.includes("neon/") || line.includes("surface/surface"), line;
+				assert line.includes("neon/") || line.includes("surface/surface") ||
+					importsChecked(file, line, checked), line;
 			}
 		}
 	}

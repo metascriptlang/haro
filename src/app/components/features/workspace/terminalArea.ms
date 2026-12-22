@@ -11,7 +11,8 @@ import {
 	WorkspaceView, laidOut, paneAt, paneOwnsKeyboard,
 } from "../../../workspaceView";
 import { paneHeaderSlot } from "./guestSlots";
-import { PaneFrame, paneHeaderHeight } from "./paneFrame";
+import { PaneFrame } from "./paneFrame";
+import { paneHeaderHeight } from "./paneGeometry";
 import { PaneCursors, PaneView } from "./paneView";
 
 function HostPanes(props: {

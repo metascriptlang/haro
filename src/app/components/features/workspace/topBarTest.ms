@@ -17,9 +17,8 @@ import { eventNodes, mockSurface } from "../../../surfaceTestSupport";
 import { GridNavigation } from "../../layout/gridNavigation";
 import { registerChromeFont } from "../../ui/chromeText";
 import { machine, rig, stylesIn, voidHost } from "./chromeTestSupport";
-import {
-	PANE_MARGIN, PaneFrame, paneGutter, paneHeaderHeight,
-} from "./paneFrame";
+import { PaneFrame } from "./paneFrame";
+import { PANE_MARGIN, paneGutter, paneHeaderHeight } from "./paneGeometry";
 import { StatusBar } from "./statusBar";
 import { TAB_HEIGHT, TAB_RADIUS } from "./tab";
 import { EDGE, TopBar } from "./topBar";

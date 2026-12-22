@@ -9,7 +9,7 @@ import {
 	AppCommandKind, ChromeIcon, HaroSurface, HostId, SidebarHost, CHROME_MUTED,
 	ICON_PLUS,
 } from "../../../../surface/surface";
-import { PANE_MARGIN, paneGutter } from "./paneFrame";
+import { PANE_MARGIN, paneGutter } from "./paneGeometry";
 import { TAB_HEIGHT, Tab } from "./tab";
 import { TabItem, TabOf, tabsOf } from "./tabItem";
 import { WindowDragArea } from "./titleStrip";

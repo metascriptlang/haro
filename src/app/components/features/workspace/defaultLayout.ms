@@ -11,7 +11,7 @@ import {
 	dragged,
 } from "../sidebar/sidebarEdge";
 import { SidebarSlot, StatusBarSlot, TopBarSlot } from "./guestSlots";
-import { PANE_MARGIN, paneGutter, paneHeaderHeight } from "./paneFrame";
+import { PANE_MARGIN, paneGutter, paneHeaderHeight } from "./paneGeometry";
 
 function SidebarBeside(props: {
 	haro: HaroSurface;

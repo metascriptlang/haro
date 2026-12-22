@@ -7,7 +7,7 @@ import { HostNode, MockNode, mockHost, mockNode, mockToString, render } from "..
 import {
 	AgentFinderView, AgentStatus, ResumeView, AppCommand, ClosePrompt, HaroSurface, HostAsk, HostDialogView,
 	FrameView, HostId, HostPane, NoticeView, PaneId, ProgramState, SidebarHost,
-	TabRenameView, TitleStrip, ViewStore, ViewTheme, WindowView, DEFAULT_FRAME_LOOK,
+	SettingsView, TabRenameView, TitleStrip, ViewStore, ViewTheme, WindowView, DEFAULT_FRAME_LOOK,
 } from "../surface/surface";
 
 export function memoryStore(): ViewStore {
@@ -58,6 +58,12 @@ export function mockSurface(): HaroSurface {
 		resume: accessor((): ResumeView => ({ on: false, sessions: 0 })),
 		window: accessor((): WindowView => ({ platform: "darwin", active: true })),
 		keys: accessor((): KeyEntry[] => keyList([])),
+		settings: accessor((): SettingsView => ({
+			fontFamily: ["Operator Mono"], fontSize: 13, padding: 4, foreground: "#cccccc", background: "#111111",
+			palette: ["#000000", "#ff0000"], cursor: { glitch: true, trail: true, dust: 1 }, dividerStyle: "cell",
+			dividerColor: null, focusedDividerColor: "#5fafd7", paneGap: 0, paneTitle: "border",
+			sidebarPosition: "left", sidebarVisible: true, sidebarWidth: 22,
+		})),
 		notice: (at: HostPane): NoticeView | null => null,
 		paneBackground: (at: HostPane): string => "#101010",
 		run: (command: AppCommand): void => {

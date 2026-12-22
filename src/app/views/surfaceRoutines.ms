@@ -66,6 +66,7 @@ function read(h: HaroSurface, name: string, arg: string): string {
 		"resume" => wrapped(h.resume()),
 		"window" => wrapped(h.window()),
 		"keys" => wrapped(h.keys()),
+		"settings" => wrapped(h.settings()),
 		"metrics" => wrapped(metricsOf(h)),
 		"notice" => wrapped(h.notice(paneOf(arg))),
 		"paneBackground" => wrapped(h.paneBackground(paneOf(arg))),

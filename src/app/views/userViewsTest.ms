@@ -538,7 +538,7 @@ test "a view titles the window and badges the Dock, and gives both back" {
 	useDesktop(null);
 }
 
-test "a view lists the window commands and keys, runs a command by name, is refused a bad one, and reads the window" {
+test "a view lists the window commands, keys and settings, runs a command by name, is refused a bad one, and reads the window" {
 	const s = sourcesIn("commands");
 	const text = `import { HaroViews, NeonNode, NeonEvent, View, Text, Pressable, ViewProps, createSignal } from "haro/views";\n` +
 		`import { commands, command } from "haro/machine";\n` +
@@ -553,7 +553,7 @@ test "a view lists the window commands and keys, runs a command by name, is refu
 		"\t};\n" +
 		"\tconst listed = commands();\n" +
 		"\tconst tab = listed.find((c) => c.name == \"select_tab\");\n" +
-		"\treturn <View><Text>{`${h.window().platform} ${h.window().active} ${tab === undefined ? \"none\" : tab.args.join(\" \")} ${listed.some((c) => c.name == \"new_tab\" && c.optional)} ${h.keys().some((k) => k.keys == \"ctrl+enter\" && k.action == \"toggle_pane_zoom\")}`}</Text>\n" +
+		"\treturn <View><Text>{`${h.window().platform} ${h.window().active} ${tab === undefined ? \"none\" : tab.args.join(\" \")} ${listed.some((c) => c.name == \"new_tab\" && c.optional)} ${h.keys().some((k) => k.keys == \"ctrl+enter\" && k.action == \"toggle_pane_zoom\")} ${h.settings().fontFamily[0]} ${h.settings().palette[1]} ${h.settings().dividerColor ?? \"unset\"}`}</Text>\n" +
 		"\t\t<Pressable onPress={press}><Text>{said()}</Text></Pressable></View>;\n" +
 		"}\n" +
 		"export const views: HaroViews = { sidebar: Side };\n";
@@ -575,7 +575,7 @@ test "a view lists the window commands and keys, runs a command by name, is refu
 	const _unmount = render(element(<Overridable views={views} name="sidebar"
 		fallback={(): NeonNode => <Text>compiled sidebar</Text>} />), mockHost(), root as unknown as HostNode);
 	flush();
-	assert mockToString(root).includes("darwin true HOST TAB true true"), mockToString(root);
+	assert mockToString(root).includes("darwin true HOST TAB true true Operator Mono #ff0000 unset"), mockToString(root);
 	tap(root);
 	assert mockToString(root).includes("ran refused yes"), `${mockToString(root)} errors: ${errors.join(" | ")}`;
 	assert ran.join(",") == "SelectTab 2", ran.join(",");

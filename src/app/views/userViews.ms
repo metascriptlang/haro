@@ -188,6 +188,7 @@ function surfaceText(h: HaroSurface): string {
 		wrapped(h.resume()),
 		wrapped(h.window()),
 		wrapped(h.keys()),
+		wrapped(h.settings()),
 		wrapped(h.metrics.rowHeight()),
 		wrapped(h.metrics.cellWidth()),
 	].join("|");

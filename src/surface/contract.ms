@@ -17,6 +17,30 @@ export struct WindowView {
 	active: boolean;
 }
 
+export struct CursorLook {
+	glitch: boolean;
+	trail: boolean;
+	dust: float64;
+}
+
+export struct SettingsView {
+	fontFamily: string[];
+	fontSize: float64;
+	padding: float64;
+	foreground: string;
+	background: string;
+	palette: string[];
+	cursor: CursorLook;
+	dividerStyle: string;
+	dividerColor: string | null;
+	focusedDividerColor: string | null;
+	paneGap: float64;
+	paneTitle: string;
+	sidebarPosition: string;
+	sidebarVisible: boolean;
+	sidebarWidth: int64;
+}
+
 export struct TitleStrip {
 	height: float64;
 	leading: float64;
@@ -62,6 +86,7 @@ export interface HaroSurface {
 	resume: Accessor<ResumeView>;
 	window: Accessor<WindowView>;
 	keys: Accessor<KeyEntry[]>;
+	settings: Accessor<SettingsView>;
 	notice: (pane: HostPane) => NoticeView | null;
 	paneBackground: (pane: HostPane) => string;
 	run: (command: AppCommand) => void;

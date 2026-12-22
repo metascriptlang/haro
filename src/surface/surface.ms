@@ -49,5 +49,6 @@ export {
 } from "../app/theme";
 
 export {
-	CellMetrics, HaroSurface, ResumeView, SurfaceMetrics, SurfaceValue, TitleStrip, ViewStore, WindowView,
+	CellMetrics, CursorLook, HaroSurface, ResumeView, SettingsView, SurfaceMetrics, SurfaceValue, TitleStrip, ViewStore,
+	WindowView,
 } from "./contract";

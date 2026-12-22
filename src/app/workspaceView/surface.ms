@@ -14,6 +14,7 @@ import {
 	HostDialogView,
 	NoticeView,
 	ResumeView,
+	SettingsView,
 	TabRenameView,
 	TitleStrip,
 	WindowView,
@@ -24,6 +25,7 @@ import { closePrompt } from "../components/features/confirm/confirmModel";
 import { hostDialogView } from "../components/features/hosts/hostDialogModel";
 import { noticeView } from "../components/features/notice/noticeModel";
 import { run } from "./commands";
+import { settingsOf } from "./settings";
 import { WorkspaceView, paneAt } from "./view";
 
 function frameView(this v: WorkspaceView): FrameView {
@@ -83,6 +85,7 @@ export function surface(this v: WorkspaceView): HaroSurface {
 			}),
 		),
 		keys: accessor((): KeyEntry[] => keyList(v.config().keybinds)),
+		settings: accessor((): SettingsView => settingsOf(v.config())),
 		notice: (at: HostPane): NoticeView | null =>
 			v.paneAt(at)?.model.notice.noticeView() ?? null,
 		paneBackground: (at: HostPane): string =>

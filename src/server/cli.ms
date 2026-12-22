@@ -1,8 +1,7 @@
 import { homeDir } from "std/os";
 import { env } from "std/process";
 import { Config, defaults } from "../config/config";
-import { TailnetAllow } from "./tailnet";
-import { TailnetChoice } from "./serve";
+import { TailnetAllow, TailnetChoice } from "./tailnet";
 import { Direction } from "../workspace/workspace";
 import { PaneId } from "../workspace/tree";
 import { dirname } from "std/fs/path";

@@ -62,13 +62,11 @@ import {
 	screenFormat,
 } from "./protocol";
 import {
-	PeerInfo,
 	TailnetAllow,
-	TailnetError,
-	TailnetSelf,
+	TailnetChoice,
+	TailnetListen,
 	identityOf,
-	listenAddress,
-	peerAllowed,
+	tailnetListen,
 	tailnetSelf,
 } from "./tailnet";
 import {
@@ -128,27 +126,6 @@ export struct ServeOptions {
 	startIn: string | null;
 	dividerCells: DividerCells;
 	kept: string;
-}
-
-export struct TailnetListen {
-	address: string;
-	port: int32;
-	admits: string;
-	admit: (remote: string) => Promise<Result<PeerInfo, TailnetError>>;
-}
-
-export struct TailnetChoice {
-	port: int32;
-	allow: TailnetAllow;
-}
-
-export function tailnetListen(self: TailnetSelf, port: int32, allow: TailnetAllow): TailnetListen {
-	return {
-		address: listenAddress(self),
-		port: port,
-		admits: allow == TailnetAllow.Owner ? `its owner ${self.loginName}` : "any identified tailnet user",
-		admit: (remote: string): Promise<Result<PeerInfo, TailnetError>> => peerAllowed(remote, self, allow),
-	};
 }
 
 export struct ServerSetup {

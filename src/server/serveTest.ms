@@ -20,8 +20,16 @@ import {
 	push,
 } from "./protocol";
 import { screenText } from "./screenRig";
-import { Server, ServerSetup, TailnetListen, enqueue, lostByExit, start, stop, tailnetListen } from "./serve";
-import { PeerInfo, TailnetAllow, TailnetError, TailnetFault, TailnetSelf } from "./tailnet";
+import { Server, ServerSetup, enqueue, lostByExit, start, stop } from "./serve";
+import {
+	PeerInfo,
+	TailnetAllow,
+	TailnetError,
+	TailnetFault,
+	TailnetListen,
+	TailnetSelf,
+	tailnetListen,
+} from "./tailnet";
 import { CloseReason, Connection, connectToTcp, connectToUnix } from "./transport";
 import { ServerLink } from "../client/link";
 import { askAgent, askFocus } from "./control";

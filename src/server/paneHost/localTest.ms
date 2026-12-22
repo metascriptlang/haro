@@ -1,7 +1,7 @@
 import { ensureDir, exists, fileSize, readFile, remove } from "std/fs";
-import { IoFrame } from "../controller/io";
+import { IoFrame } from "../../controller/io";
 import { cwd } from "std/process";
-import { Axis, PaneId } from "../workspace/tree";
+import { Axis, PaneId } from "../../workspace/tree";
 import {
 	CommandKind,
 	Direction,
@@ -11,7 +11,7 @@ import {
 	WorkspaceEvent,
 	apply,
 	create,
-} from "../workspace/workspace";
+} from "../../workspace/workspace";
 import {
 	PaneHost,
 	PaneHostError,
@@ -28,9 +28,9 @@ import {
 	title,
 	wake,
 	write,
-} from "./paneHost";
-import { MAX_SCREEN_BYTES, ScreenFormat } from "./protocol";
-import { screenText } from "./screenRig";
+} from "./index";
+import { MAX_SCREEN_BYTES, ScreenFormat } from "../protocol";
+import { screenText } from "../screenRig";
 
 when (!windows) {
 	const COLS: int32 = 81;

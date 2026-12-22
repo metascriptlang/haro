@@ -1,0 +1,257 @@
+import { closed } from "../../controller/shell";
+import { TermError } from "../../controller/term";
+import { PaneId, cellRect } from "../../workspace/tree";
+import {
+	HOLDER_DIAL_MS,
+	HolderLink,
+	SIGHUP_NUMBER,
+	SIGKILL_NUMBER,
+	SIGTERM_NUMBER,
+	current,
+	drain,
+	endHeldTerm,
+	goodbye,
+	open as openLink,
+	shutDownAt,
+	signal as signalHeld,
+} from "../holderLink";
+import { GoodbyeMode } from "../holderProtocol";
+import { connectToUnix } from "../transport";
+import { adoptHeld, heldTerm } from "./held";
+import { saveScreen } from "./savedScreens";
+import { HolderStart, HostedPane, PaneHost, paneOf, stop } from "./state";
+
+struct StopStep {
+	signal: int32;
+	waitMs: float64;
+}
+
+const STOP_LADDER: StopStep[] = [
+	{ signal: SIGHUP_NUMBER, waitMs: 500 },
+	{ signal: SIGTERM_NUMBER, waitMs: 500 },
+	{ signal: SIGKILL_NUMBER, waitMs: 2000 },
+];
+export const RELINK_GAP_MS: float64 = 5000;
+export const RELINK_WAIT_MS: int32 = 5000;
+
+export async function holder(
+	this h: PaneHost,
+	start: HolderStart,
+): Promise<Result<HolderLink, string>> {
+	const link = h.link;
+	if (link !== null && !link.closed) { return Result.ok(link); }
+	const pending = h.linking;
+	if (pending !== null) {
+		const _settled = await pending;
+		return await h.holder(start);
+	}
+	const linking = start();
+	h.linking = linking;
+	const got = await linking;
+	h.linking = null;
+	if (got.ok) {
+		h.link = got.value;
+		h.own(got.value);
+	}
+	return got;
+}
+
+function own(this h: PaneHost, link: HolderLink): void {
+	h.links.push(link);
+	link.relink = (why: string): void => {
+		h.relinks.push(h.relink(link, why));
+	};
+}
+
+function endWaiting(this link: HolderLink): int32 {
+	const ids = [...link.waiting.keys()];
+	for (const id of ids) {
+		link.waiting.delete(id);
+		link.endHeldTerm(id);
+	}
+	return ids.length;
+}
+
+async function takeBack(
+	this h: PaneHost,
+	link: HolderLink,
+	pane: HostedPane,
+): Promise<void> {
+	if (h.paneOf(pane.id) !== pane) { return; }
+	const id = pane.id;
+	h.panes = h.panes.filter((p: HostedPane): boolean => p !== pane);
+	h.starting.push(id);
+	await closed(pane.shell);
+	const waiting = link.waiting.get(id as uint32) ?? null;
+	const refused =
+		waiting === null
+			? TermError.PtyOpenFailed
+			: await h.adoptHeld(link, id, cellRect(0, 0, waiting.cols, waiting.rows));
+	h.starting = h.starting.filter((p: PaneId): boolean => p != id);
+	const cancelled = h.cancelled.includes(id);
+	h.cancelled = h.cancelled.filter((p: PaneId): boolean => p != id);
+	if (cancelled) {
+		await h.stop(id);
+		return;
+	}
+	if (refused !== null) { h.sink.exit(id, 128 + SIGKILL_NUMBER); }
+	h.sink.replaced(id);
+}
+
+// Only this server's side of the link failed: a holder still there is taken
+// over again, at most once in RELINK_GAP_MS, and each pane's screen is rebuilt
+// from its tail. Past that, its programs run on for the next server to adopt; a
+// holder that no longer answers took them with it.
+async function relink(
+	this h: PaneHost,
+	lost: HolderLink,
+	why: string,
+): Promise<void> {
+	const instance = lost.welcome?.instance ?? "";
+	const theirs = h.panes.filter(
+		(p: HostedPane): boolean => p.link === lost && !p.ended,
+	);
+	h.links = h.links.filter((l: HolderLink): boolean => l !== lost);
+	const now = performance.now();
+	const last = h.relinkedAt.get(instance) ?? -RELINK_GAP_MS;
+	h.relinkedAt.set(instance, now);
+	const relinking = h.relinkTo(lost, now - last >= RELINK_GAP_MS);
+	if (h.link === lost) {
+		h.link = null;
+		h.linking = relinking;
+	}
+	const got = await relinking;
+	if (h.linking === relinking) { h.linking = null; }
+	if (got.ok) {
+		const link = got.value;
+		lost.log(`haro server: ${why}; linked to holder ${instance} again`);
+		if (h.link === null && link.current()) { h.link = link; }
+		h.own(link);
+		for (const pane of theirs) { await h.takeBack(link, pane); }
+		if (h.settled) { const _ended = link.endWaiting(); }
+		return;
+	}
+	if (got.error == "") {
+		lost.log(
+			`haro server: ${why}; holder ${instance} is gone, ` +
+				"and its programs with it",
+		);
+		for (const pane of theirs) {
+			if (h.paneOf(pane.id) === pane) {
+				h.heldTerm(pane).exited({
+					code: 128 + SIGKILL_NUMBER,
+					signal: SIGKILL_NUMBER,
+				});
+			}
+		}
+		return;
+	}
+	lost.log(
+		`haro server: ${why}; holder ${instance} was not linked again ` +
+			`(${got.error}): its terminals wait for the next server`,
+	);
+	h.disconnected.set(instance, lost.path);
+}
+
+// A relink in flight ends before a stop or handover speaks to the holders, so
+// the holder it takes back, or leaves disconnected, hears the goodbye too.
+async function settleRelinks(this h: PaneHost): Promise<void> {
+	const relinks = h.relinks;
+	h.relinks = [];
+	for (const relinking of relinks) { await relinking; }
+}
+
+// Err "" when no holder answers at the path any more.
+async function relinkTo(
+	this h: PaneHost,
+	lost: HolderLink,
+	allowed: boolean,
+): Promise<Result<HolderLink, string>> {
+	if (h.stopping) { return Result.err("the server is stopping"); }
+	const dialed = await connectToUnix(lost.path, HOLDER_DIAL_MS);
+	if (!dialed.ok) { return Result.err(""); }
+	if (!allowed || h.stopping) {
+		dialed.value.close();
+		return Result.err(
+			allowed
+				? "the server is stopping"
+				: `it was lost again within ${RELINK_GAP_MS} ms`,
+		);
+	}
+	return await HolderLink.openLink(
+		dialed.value,
+		lost.log,
+		lost.path,
+		RELINK_WAIT_MS,
+	);
+}
+
+// Holders that outlived the last server: their terminals wait for the panes of
+// the kept workspace to claim them. New terminals go to one of this build that
+// is not draining; the others are told to drain, so they keep what they run and
+// exit once it ends.
+export function adopt(this h: PaneHost, links: HolderLink[]): void {
+	for (const link of links) {
+		h.own(link);
+		if (h.link === null && link.current()) {
+			h.link = link;
+		} else {
+			link.drain();
+		}
+	}
+}
+
+export function claimable(this h: PaneHost, id: PaneId): HolderLink | null {
+	for (const link of h.links) {
+		if (link.waiting.has(id as uint32)) { return link; }
+	}
+	return null;
+}
+
+// Every terminal no pane claimed: nobody can reach it, so it must not live.
+// From here on a terminal a relinked holder runs that no pane holds is ended at
+// once, since every kept pane has claimed its own by now.
+export function dropUnclaimed(this h: PaneHost): int32 {
+	h.settled = true;
+	let dropped: int32 = 0;
+	for (const link of h.links) { dropped += link.endWaiting(); }
+	return dropped;
+}
+
+// Server stop: hang up every held program, then terminate and kill what is
+// left, and let the holder exit.
+export async function endHeld(this h: PaneHost): Promise<void> {
+	h.stopping = true;
+	await h.settleRelinks();
+	const live = (): HostedPane[] =>
+		h.panes.filter(
+			(p: HostedPane): boolean => p.link !== null && !p.link.closed && !p.ended,
+		);
+	for (const step of STOP_LADDER) {
+		if (live().length == 0) { break; }
+		for (const pane of live()) {
+			pane.link?.signalHeld(pane.id as uint32, step.signal);
+		}
+		const deadline = performance.now() + step.waitMs;
+		while (live().length > 0 && performance.now() < deadline) {
+			await sleepAsync(10);
+		}
+	}
+	for (const link of h.links) { await link.goodbye(GoodbyeMode.Shutdown); }
+	const disconnected = [...h.disconnected.values()];
+	h.disconnected.clear();
+	for (const path of disconnected) { await shutDownAt(path); }
+}
+
+// Planned restart: every held program keeps running, and each screen is saved
+// exactly for the next server, which adopts the holders.
+export async function handover(this h: PaneHost): Promise<void> {
+	h.stopping = true;
+	await h.settleRelinks();
+	for (const pane of h.panes) {
+		if (pane.link === null || pane.ended) { continue; }
+		const shot = await pane.shell.snapshot(true);
+		if (shot !== null) { h.saveScreen(pane.id, shot.bytes); }
+	}
+	for (const link of h.links) { await link.goodbye(GoodbyeMode.Handover); }
+}

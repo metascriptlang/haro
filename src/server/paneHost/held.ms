@@ -1,0 +1,139 @@
+import { paneEnv } from "../../controller/ptySpec";
+import { closed, opened } from "../../controller/shell";
+import { TermError } from "../../controller/term";
+import { ProgramReport } from "../../vt/programStatus";
+import { PaneContext } from "../../workspace/paneContext";
+import { CellRect, PaneId } from "../../workspace/tree";
+import {
+	HeldTerm,
+	HolderLink,
+	adoptTerm,
+	endHeldTerm,
+	resizeHeld,
+	spawn,
+} from "../holderLink";
+import { HeldExit, PreviousMode } from "../holderProtocol";
+import { contextChanged } from "./metadata";
+import { drain } from "./output";
+import { savedScreen } from "./savedScreens";
+import {
+	HostedPane,
+	PaneHost,
+	paneOf,
+	paneOn,
+	resize,
+	shellFor,
+} from "./state";
+
+export function heldTerm(this h: PaneHost, pane: HostedPane): HeldTerm {
+	return {
+		output: (bytes: uint8[]): void => {
+			const first = pane.fed + 1;
+			pane.fed += bytes.length as uint64;
+			pane.shell.feed(first, pane.fed, [...bytes]);
+			if (h.paneOf(pane.id) === pane) { h.drain(pane); }
+		},
+		exited: (exit: HeldExit): void => {
+			pane.ended = true;
+			const signal = exit.signal ?? 0;
+			pane.shell.exited(exit.code ?? 128 + signal, signal);
+			if (h.paneOf(pane.id) === pane) { h.drain(pane); }
+		},
+	};
+}
+
+// The program runs in the holder: its output feeds this pane's screen as a
+// local read would, and the screen's replies go back to it as input.
+export async function startHeld(
+	this h: PaneHost,
+	link: HolderLink,
+	id: PaneId,
+	rect: CellRect,
+	cwd: string | null,
+): Promise<TermError | null> {
+	const shell = h.shellFor(id, cwd, true);
+	const refused = await opened(shell);
+	if (refused !== null) { return refused; }
+	shell.fit(rect.cols, rect.rows, 0, 0);
+	const pane = paneOn(id, shell, link);
+	const failed = await link.spawn(
+		id as uint32,
+		{
+			commandLine: h.launch.command,
+			cols: rect.cols,
+			rows: rect.rows,
+			cwd: cwd,
+			cellWidth: 0,
+			cellHeight: 0,
+			shellScripts: h.launch.shellScripts,
+			env: paneEnv(id as int32),
+		},
+		h.heldTerm(pane),
+	);
+	if (failed !== null) {
+		await closed(shell);
+		h.sink.failed(id, `the holder did not start the program: ${failed}`);
+		return TermError.PtyOpenFailed;
+	}
+	if (h.cancelled.includes(id)) {
+		link.endHeldTerm(id as uint32);
+		await closed(shell);
+		return null;
+	}
+	h.panes.push(pane);
+	await h.contextChanged(pane);
+	return null;
+}
+
+// A terminal the holder kept across the last server: its screen comes back from
+// the snapshot the last server saved on a handover (exact), or else from the
+// holder's tail; full-screen programs repaint after a tail. After a handover
+// the pane also gets back what its kept context recorded of the program (its
+// status reports, ended and seen turns), which the screen does not carry; after
+// a crash only the tail speaks for it.
+export async function adoptHeld(
+	this h: PaneHost,
+	link: HolderLink,
+	id: PaneId,
+	rect: CellRect,
+	kept: PaneContext | null = null,
+): Promise<TermError | null> {
+	const handover = link.welcome?.previous == PreviousMode.Handover;
+	const saved = h.savedScreen(id, handover, rect);
+	const shell = h.shellFor(id, null, true, saved);
+	const refused = await opened(shell);
+	if (refused !== null) { return refused; }
+	const pane = paneOn(id, shell, link);
+	const waiting = link.adoptTerm(id as uint32, h.heldTerm(pane));
+	if (waiting === null) {
+		await closed(shell);
+		return TermError.PtyOpenFailed;
+	}
+	shell.fit(waiting.cols, waiting.rows, 0, 0);
+	if (handover && kept !== null) {
+		const programs: ProgramReport[] = [...kept.programs];
+		shell.restorePrograms(move programs, kept.turns);
+		pane.context.value.seen = kept.seen < kept.turns ? kept.seen : kept.turns;
+	}
+	h.panes.push(pane);
+	if (waiting.bytes.length > 0) { h.heldTerm(pane).output(waiting.bytes); }
+	const exit = waiting.exit;
+	if (exit !== null) { h.heldTerm(pane).exited(exit); }
+	h.resize(id, rect.cols, rect.rows);
+	if (saved === null && exit === null && rect.rows > 1) {
+		link.resizeHeld(id as uint32, {
+			cols: rect.cols,
+			rows: rect.rows - 1,
+			cellWidth: 0,
+			cellHeight: 0,
+		});
+		link.resizeHeld(id as uint32, {
+			cols: rect.cols,
+			rows: rect.rows,
+			cellWidth: 0,
+			cellHeight: 0,
+		});
+	}
+	await h.contextChanged(pane);
+	return null;
+}

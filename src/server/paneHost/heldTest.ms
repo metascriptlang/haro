@@ -2,21 +2,21 @@ when (!windows) {
 	import { ensureDir, readFile, removeAll } from "std/fs";
 	import { join } from "std/fs/path";
 	import { tmpDir } from "std/os";
-	import { PaneId } from "../workspace/tree";
-	import { TermError } from "../controller/term";
-	import { CommandKind, Workspace, WorkspaceCommand, apply, create } from "../workspace/workspace";
+	import { PaneId } from "../../workspace/tree";
+	import { TermError } from "../../controller/term";
+	import { CommandKind, Workspace, WorkspaceCommand, apply, create } from "../../workspace/workspace";
 	import {
 		HostLaunch, PaneHost, PaneSink, adopt, apply as applyEvent, busy, closeAll, contexts, dropUnclaimed, endHeld, handover, open, paneOf, reopen,
 		snapshot, write,
-	} from "./paneHost";
-	import { ProgramState } from "../vt/programStatus";
-	import { MAX_SCREEN_BYTES, ScreenFormat } from "./protocol";
-	import { screenText } from "./screenRig";
-	import { GoodbyeMode } from "./holderProtocol";
-	import { Holder, start, stop } from "./holderServer";
-	import { HolderLink, askForeground, goodbye, open as openLink } from "./holderLink";
-	import { connectToUnix } from "./transport";
-	import { CoreLock, releaseCoreLock, takeCoreLock } from "./core";
+	} from "./index";
+	import { ProgramState } from "../../vt/programStatus";
+	import { MAX_SCREEN_BYTES, ScreenFormat } from "../protocol";
+	import { screenText } from "../screenRig";
+	import { GoodbyeMode } from "../holderProtocol";
+	import { Holder, start, stop } from "../holderServer";
+	import { HolderLink, askForeground, goodbye, open as openLink } from "../holderLink";
+	import { connectToUnix } from "../transport";
+	import { CoreLock, releaseCoreLock, takeCoreLock } from "../core";
 
 	@include("unistd.h");
 	@include("signal.h");

@@ -325,6 +325,11 @@ export function releaseHeld(this link: HolderLink, pane: uint32): void {
 	const _sent = link.conn.send(encodeRelease(pane));
 }
 
+export function endHeldTerm(this link: HolderLink, pane: uint32): void {
+	link.signal(pane, SIGKILL_NUMBER);
+	link.releaseHeld(pane);
+}
+
 export async function askForeground(this link: HolderLink, pane: uint32): Promise<ForegroundIsPayload | null> {
 	if (link.closed) { return null; }
 	const a = new Asking(pane);

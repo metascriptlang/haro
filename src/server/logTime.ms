@@ -1,6 +1,6 @@
-function two(n: number): string { return n < 10 ? `0${n}` : `${n}`; }
+function two(n: float64): string { return n < 10 ? `0${n}` : `${n}`; }
 
-export function isoUtc(ms: number): string {
+export function isoUtc(ms: float64): string {
 	const seconds = Math.floor(ms / 1000);
 	const days = Math.floor(seconds / 86400);
 	const inDay = seconds - days * 86400;

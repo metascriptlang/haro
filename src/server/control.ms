@@ -118,11 +118,15 @@ function pidOf(a: Asker): int32 {
 	return welcome.kind == MessageKind.Welcome ? welcome.serverPid : 0;
 }
 
+function part(this a: Asker): void {
+	a.say({ kind: MessageKind.Bye });
+	a.conn.finish();
+}
+
 export async function answeringPid(socket: string): Promise<int32 | null> {
 	const a = await greeted(socket);
 	if (!a.ok) { return null; }
-	a.value.say({ kind: MessageKind.Bye });
-	a.value.conn.finish();
+	a.value.part();
 	return pidOf(a.value);
 }
 
@@ -137,8 +141,7 @@ export struct ServerBuild {
 export async function answeringBuild(socket: string): Promise<ServerBuild | null> {
 	const a = await greeted(socket);
 	if (!a.ok) { return null; }
-	a.value.say({ kind: MessageKind.Bye });
-	a.value.conn.finish();
+	a.value.part();
 	const welcome = a.value.got[0];
 	return welcome.kind == MessageKind.Welcome
 		? { build: welcome.build, release: welcome.release, version: welcome.version } : null;
@@ -156,32 +159,39 @@ export async function askStatus(socket: string): Promise<Result<StatusReport, st
 	return Result.ok({ pid: pidOf(a), listeners: [...status.listeners], clients: [...status.clients] });
 }
 
+async function gone(
+	a: Asker,
+	socket: string,
+	asked: string,
+): Promise<Result<int32, string>> {
+	const pid = pidOf(a);
+	if (await a.waitFor((): boolean => a.closed, STOP_MS)) {
+		return Result.ok(pid);
+	}
+	a.conn.close();
+	return Result.err(
+		`the server ${pid} at ${socket} was asked to ${asked} and still runs after ${STOP_MS / 1000} s`,
+	);
+}
+
 export async function askStop(socket: string): Promise<Result<int32, string>> {
 	const a = try await greeted(socket);
-	const pid = pidOf(a);
 	a.say({ kind: MessageKind.Stop });
-	if (!(await a.waitFor((): boolean => a.closed, STOP_MS))) {
-		a.conn.close();
-		return Result.err(`the server ${pid} at ${socket} was asked to stop and still runs after ${STOP_MS / 1000} s`);
-	}
-	return Result.ok(pid);
+	return await gone(a, socket, "stop");
 }
 
 // A planned restart: the server hands every program over to the next one and exits; this returns once
 // it has gone, so the next server finds its holders free to take over.
-export async function askRestart(socket: string): Promise<Result<int32, string>> {
+export async function askRestart(
+	socket: string,
+): Promise<Result<int32, string>> {
 	const a = try await greeted(socket);
-	const pid = pidOf(a);
 	if (!handsOver(a.version)) {
 		a.conn.close();
-		return Result.err(`the server ${pid} at ${socket} speaks protocol ${a.version}, too old to hand its programs over`);
+		return Result.err(`the server ${pidOf(a)} at ${socket} speaks protocol ${a.version}, too old to hand its programs over`);
 	}
 	a.say({ kind: MessageKind.Restart });
-	if (!(await a.waitFor((): boolean => a.closed, STOP_MS))) {
-		a.conn.close();
-		return Result.err(`the server ${pid} at ${socket} was asked to restart and still runs after ${STOP_MS / 1000} s`);
-	}
-	return Result.ok(pid);
+	return await gone(a, socket, "restart");
 }
 
 export async function askFocus(socket: string, from: PaneId, direction: Direction): Promise<Result<void, string>> {
@@ -253,7 +263,6 @@ export async function otherVersion(socket: string): Promise<string | null> {
 		a.conn.close();
 		return otherVersionAdvice(socket, first.reason, a.peer);
 	}
-	a.say({ kind: MessageKind.Bye });
-	a.conn.finish();
+	a.part();
 	return null;
 }

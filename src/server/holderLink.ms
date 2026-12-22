@@ -162,67 +162,95 @@ function received(this link: HolderLink, chunk: uint8[]): void {
 	}
 }
 
-function frame(this link: HolderLink, f: HolderFrame): void {
-	const pane = f.pane;
-	if (link.welcome === null) {
-		if (f.kind != KIND_WELCOME) {
-			link.answer(`the holder began with frame ${f.kind}, not a welcome`);
-			return;
-		}
-		const w = parseWelcomePayload(f.payload);
-		if (!w.ok) {
-			link.answer(`the holder's welcome: ${w.error}`);
-			return;
-		}
-		link.welcome = w.value;
-		for (const held of w.value.panes) { link.waiting.set(held.id, new Waiting(held.cols, held.rows, held.exit)); }
-		if (w.value.panes.length == 0) { link.answer(null); }
+function welcomedWith(this link: HolderLink, f: HolderFrame): void {
+	if (f.kind != KIND_WELCOME) {
+		link.answer(`the holder began with frame ${f.kind}, not a welcome`);
 		return;
 	}
+	const w = parseWelcomePayload(f.payload);
+	if (!w.ok) {
+		link.answer(`the holder's welcome: ${w.error}`);
+		return;
+	}
+	link.welcome = w.value;
+	for (const held of w.value.panes) {
+		link.waiting.set(held.id, new Waiting(held.cols, held.rows, held.exit));
+	}
+	if (w.value.panes.length == 0) { link.answer(null); }
+}
+
+function output(this link: HolderLink, pane: uint32, bytes: uint8[]): void {
+	const term = link.terms.get(pane) ?? null;
+	if (term !== null) {
+		term.output(bytes);
+	} else {
+		link.waiting.get(pane)?.bytes.append(bytes);
+	}
+}
+
+function tail(this link: HolderLink, pane: uint32, bytes: uint8[]): void {
+	const waiting = link.waiting.get(pane) ?? null;
+	if (waiting === null || waiting.tailed) { return; }
+	waiting.bytes.append(bytes);
+	waiting.tailed = true;
+	const all = [...link.waiting.values()];
+	if (all.every((w: Waiting): boolean => w.tailed)) { link.answer(null); }
+}
+
+function exitIn(payload: uint8[]): HeldExit {
+	const exited = parseExitedPayload(payload);
+	return exited.ok ? exited.value.exit : { code: null, signal: null };
+}
+
+function exited(this link: HolderLink, pane: uint32, exit: HeldExit): void {
+	const term = link.terms.get(pane) ?? null;
+	if (term === null) {
+		const waiting = link.waiting.get(pane) ?? null;
+		if (waiting !== null) { waiting.exit = exit; }
+		return;
+	}
+	link.releaseHeld(pane);
+	term.exited(exit);
+}
+
+function foregroundIs(
+	this link: HolderLink,
+	pane: uint32,
+	payload: uint8[],
+): void {
+	const at = link.asking.findIndex((a: Asking): boolean => a.pane == pane);
+	if (at < 0) { return; }
+	const asked = link.asking[at];
+	link.asking.splice(at, 1);
+	const got = parseForegroundIsPayload(payload);
+	asked.resolve(got.ok ? got.value : null);
+}
+
+function spawnRefusal(payload: uint8[]): string {
+	const failed = parseSpawnFailedPayload(payload);
+	return failed.ok ? failed.value.error :
+		`the holder's refusal: ${failed.error}`;
+}
+
+function frame(this link: HolderLink, f: HolderFrame): void {
+	if (link.welcome === null) {
+		link.welcomedWith(f);
+		return;
+	}
+	const pane = f.pane;
 	match (f.kind) {
-		KIND_OUTPUT => {
-			const term = link.terms.get(pane) ?? null;
-			if (term !== null) {
-				term.output(f.payload);
-			} else {
-				link.waiting.get(pane)?.bytes.append(f.payload);
-			}
-		},
+		KIND_OUTPUT => { link.output(pane, f.payload); },
 		KIND_SPAWNED => { link.spawned(pane, null); },
-		KIND_SPAWN_FAILED => {
-			const failed = parseSpawnFailedPayload(f.payload);
-			link.spawned(pane, failed.ok ? failed.value.error : `the holder's refusal: ${failed.error}`);
-		},
-		KIND_EXITED => {
-			const term = link.terms.get(pane) ?? null;
-			if (term === null) {
-				const waiting = link.waiting.get(pane) ?? null;
-				const exited = parseExitedPayload(f.payload);
-				if (waiting !== null) { waiting.exit = exited.ok ? exited.value.exit : { code: null, signal: null }; }
-				return;
-			}
-			link.terms.delete(pane);
-			const _released = link.conn.send(encodeRelease(pane));
-			const exited = parseExitedPayload(f.payload);
-			term.exited(exited.ok ? exited.value.exit : { code: null, signal: null });
-		},
-		KIND_FOREGROUND_IS => {
-			const at = link.asking.findIndex((a: Asking): boolean => a.pane == pane);
-			if (at < 0) { return; }
-			const asked = link.asking[at];
-			link.asking.splice(at, 1);
-			const got = parseForegroundIsPayload(f.payload);
-			asked.resolve(got.ok ? got.value : null);
-		},
-		KIND_TAIL => {
-			const waiting = link.waiting.get(pane) ?? null;
-			if (waiting === null || waiting.tailed) { return; }
-			waiting.bytes.append(f.payload);
-			waiting.tailed = true;
-			if ([...link.waiting.values()].every((w: Waiting): boolean => w.tailed)) { link.answer(null); }
-		},
+		KIND_SPAWN_FAILED => { link.spawned(pane, spawnRefusal(f.payload)); },
+		KIND_EXITED => { link.exited(pane, exitIn(f.payload)); },
+		KIND_FOREGROUND_IS => { link.foregroundIs(pane, f.payload); },
+		KIND_TAIL => { link.tail(pane, f.payload); },
 		KIND_BYE => {},
-		_ => { link.log(`haro server: the holder sent frame ${f.kind}, which a server never takes`); },
+		_ => {
+			link.log(
+				`haro server: the holder sent frame ${f.kind}, which a server never takes`,
+			);
+		},
 	}
 }
 

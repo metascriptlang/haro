@@ -11,6 +11,7 @@ import {
 	TabRenameView,
 	TitleStrip,
 	ViewStore,
+	ViewTheme,
 } from "../../surface/surface";
 import { Stats } from "../stats";
 import { FrameShot } from "../shot";
@@ -34,7 +35,6 @@ import { ConfirmModel } from "../components/features/confirm/confirmModel";
 import { HostDialogModel } from "../components/features/hosts/hostDialogModel";
 import { LinkedHost } from "./linkedHost";
 import { LayoutTweaksModel } from "./layoutTweaksModel";
-import { Chrome } from "./look";
 
 export interface WindowHost {
 	titleBar: () => TitleStrip;
@@ -111,12 +111,12 @@ export interface WorkspaceView {
 	sidebarShown: Accessor<boolean>;
 	setSidebarWanted: Setter<boolean>;
 	setSidebarToggled: Setter<boolean | null>;
+	sidebarCols: Accessor<int32>;
+	setSidebarCols: Setter<int32>;
+	sidebarLeft: Accessor<boolean>;
 	look: Accessor<FrameLook>;
-	setLook: Setter<FrameLook>;
-	chrome: Accessor<Chrome>;
-	setChrome: Setter<Chrome>;
-	inset: Accessor<number>;
-	setInset: Setter<number>;
+	theme: Accessor<ViewTheme>;
+	inset: Accessor<float64>;
 	areaWidth: number;
 	areaHeight: number;
 	spare: Accessor<number>;

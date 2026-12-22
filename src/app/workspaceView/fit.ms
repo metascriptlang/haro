@@ -101,8 +101,8 @@ export function toggleSidebar(this v: WorkspaceView): void {
 
 export function resizeSidebar(this v: WorkspaceView, cols: int32): void {
 	const fitted = Math.min(Math.max(cols, 1), MAX_SIDEBAR_WIDTH as int32);
-	if (fitted == v.chrome().sidebarCols) { return; }
-	v.setChrome({ ...v.chrome(), sidebarCols: fitted });
+	if (fitted == v.sidebarCols()) { return; }
+	v.setSidebarCols(fitted);
 	flush();
 }
 

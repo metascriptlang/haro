@@ -3,9 +3,9 @@ import {
 	DividerStyle as ConfigDivider,
 	PaneCwd,
 	PaneTitle,
-	SidebarSide,
 } from "../../config/config";
 import { DividerCells, PaneId } from "../../workspace/tree";
+import { ViewTheme } from "../../surface/surface";
 import { chromeBackground } from "../theme";
 import { hexOf } from "../colorText";
 import { NewPaneCwd } from "../panes";
@@ -23,15 +23,6 @@ const START_ROWS: int32 = 24;
 const DIVIDER_GREY: int32 = 239;
 const BRIGHT_BLACK: int32 = 8;
 const DIM_FALLBACK = "#7a7a7a";
-
-export struct Chrome {
-	background: string;
-	foreground: string;
-	accent: string;
-	dim: string;
-	sidebarCols: int32;
-	sidebarLeft: boolean;
-}
 
 function paletteHex(c: Config, index: int32, fallback: string): string {
 	return index < c.palette.length ? c.palette[index].hexOf() : fallback;
@@ -61,14 +52,12 @@ export function lookOf(c: Config): FrameLook {
 	};
 }
 
-export function chromeOf(c: Config): Chrome {
+export function themeOf(c: Config): ViewTheme {
 	return {
-		background: chromeBackground(c.background),
 		foreground: c.foreground.hexOf(),
+		background: chromeBackground(c.background),
 		accent: focusedDividerHex(c),
 		dim: paletteHex(c, BRIGHT_BLACK, DIM_FALLBACK),
-		sidebarCols: c.sidebarWidth as int32,
-		sidebarLeft: c.sidebarPosition == SidebarSide.Left,
 	};
 }
 

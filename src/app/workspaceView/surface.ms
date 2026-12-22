@@ -16,7 +16,6 @@ import {
 	ResumeView,
 	TabRenameView,
 	TitleStrip,
-	ViewTheme,
 	WindowView,
 } from "../../surface/surface";
 import { hexOf } from "../colorText";
@@ -58,16 +57,6 @@ function resumeView(this v: WorkspaceView): ResumeView {
 	};
 }
 
-function viewTheme(this v: WorkspaceView): ViewTheme {
-	const c = v.chrome();
-	return {
-		foreground: c.foreground,
-		background: c.background,
-		accent: c.accent,
-		dim: c.dim,
-	};
-}
-
 export function surface(this v: WorkspaceView): HaroSurface {
 	const appState = useAppState();
 	return {
@@ -77,8 +66,8 @@ export function surface(this v: WorkspaceView): HaroSurface {
 			return v.host.titleBar();
 		}),
 		hosts: v.tabs,
-		sidebarCols: accessor((): int32 => v.chrome().sidebarCols),
-		sidebarLeft: accessor((): boolean => v.chrome().sidebarLeft),
+		sidebarCols: v.sidebarCols,
+		sidebarLeft: v.sidebarLeft,
 		sidebarShown: v.sidebarShown,
 		metrics: v.font.metrics,
 		frame: accessor((): FrameView => v.frameView()),
@@ -98,7 +87,7 @@ export function surface(this v: WorkspaceView): HaroSurface {
 			v.paneAt(at)?.model.notice.noticeView() ?? null,
 		paneBackground: (at: HostPane): string =>
 			v.paneAt(at)?.model.background() ?? v.config().background.hexOf(),
-		theme: accessor((): ViewTheme => v.viewTheme()),
+		theme: v.theme,
 		run: (command: AppCommand): void => {
 			v.run(command);
 		},

@@ -169,7 +169,7 @@ test "cursor uses the mounted terminal's position when chrome moves" {
 			mockNode("view") as unknown as HostNode,
 			(): boolean => true,
 		);
-		v.setInset(9);
+		v.setConfig({ ...v.config(), padding: 9 });
 		flush();
 		v.redraw();
 		assert model.left() == left;

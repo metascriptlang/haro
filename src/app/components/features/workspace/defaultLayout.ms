@@ -5,7 +5,11 @@ import { View } from "../../../../../../neon/src/components/primitives";
 import { HaroSurface } from "../../../../surface/surface";
 import { UserViews } from "../../../userViews";
 import { GridNavigation } from "../../layout/gridNavigation";
-import { SidebarDrag, SidebarEdge, dragged } from "../sidebar/sidebar";
+import {
+	SidebarDrag,
+	SidebarEdge,
+	dragged,
+} from "../sidebar/sidebarEdge";
 import { SidebarSlot, StatusBarSlot, TopBarSlot } from "./guestSlots";
 import { PANE_MARGIN, paneGutter, paneHeaderHeight } from "./paneFrame";
 

@@ -39,7 +39,8 @@ import {
 	TabId,
 	ViewTheme,
 } from "../../../../surface/surface";
-import { Sidebar, SidebarDrag, SidebarEdge } from "./sidebar";
+import { Sidebar } from "./sidebar";
+import { SidebarDrag, SidebarEdge, dragged } from "./sidebarEdge";
 import { mockSurface, sharedMark } from "../../../surfaceTestSupport";
 
 interface Rig {
@@ -238,14 +239,15 @@ test "each machine heads its Sessions, owns their creation control, and marks se
 }
 
 test "the shipped sidebar imports only the surface and Neon" {
+	const parts = ["agentsSection", "rows", "sessionsSection", "sidebarEdge", "sidebarRail"];
 	const source = readFile("src/app/components/features/sidebar/sidebar.ms");
 	assert source.ok;
 	if (!source.ok) { return; }
 	for (const line of source.value.split("\n")) {
 		if (!line.includes(" from ")) { continue; }
 		assert line.includes('from "../../../../surface/surface"') ||
-			line.includes('from "../../../../../../neon/') || line.includes('from "./agentsSection"') ||
-			line.includes('from "./sessionsSection"'), line;
+			line.includes('from "../../../../../../neon/') ||
+			parts.some((part: string): boolean => line.includes(`from "./${part}"`)), line;
 	}
 }
 

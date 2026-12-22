@@ -12,5 +12,5 @@ export {
 	CHROME_FOREGROUND, CHROME_HAIRLINE, CHROME_IDLE, CHROME_LIVE, CHROME_MUTED, CHROME_PANEL, CHROME_SELECTED,
 	CHROME_STRONG,
 } from "../../src/app/theme";
-export { CAPTION_SIZE, INSET, IconColumn, SectionLabel, TEXT_SIZE } from "../../src/app/components/features/sidebar/agentsSection";
+export { CAPTION_SIZE, INSET, IconColumn, SectionLabel, TEXT_SIZE } from "../../src/app/components/features/sidebar/sectionParts";
 export { ProgramState } from "../../src/vt/programStatus";

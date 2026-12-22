@@ -21,8 +21,9 @@ import {
 } from "../../../../surface/surface";
 import { mockSurface } from "../../../surfaceTestSupport";
 import { registerChromeFont } from "../../ui/chromeText";
-import { AVATAR_FONT_SIZE, AVATAR_SIZE, Sidebar } from "./sidebar";
-import { CAPTION_SIZE, TEXT_SIZE } from "./agentsSection";
+import { AVATAR_FONT_SIZE, AVATAR_SIZE } from "./sessionsSection";
+import { CAPTION_SIZE, TEXT_SIZE } from "./sectionParts";
+import { Sidebar } from "./sidebar";
 import { ICON_MONITOR, ICON_SERVER } from "../../ui/marks";
 
 function tab(id: int32, active: boolean): SidebarTab {

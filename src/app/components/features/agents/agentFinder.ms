@@ -15,7 +15,7 @@ import {
 	SidebarAgent, AgentStatus, foundAgents, foundSessions,
 } from "../../../../surface/surface";
 import { CHROME_FONT_FAMILY } from "../../../theme";
-import { avatarColor, avatarInitial } from "../sidebar/sidebar";
+import { avatarColor, avatarInitial } from "../../ui/avatar";
 
 const CARD_WIDTH: float64 = 640;
 const CARD_TOP: float64 = 40;

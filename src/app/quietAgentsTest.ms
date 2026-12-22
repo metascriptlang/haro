@@ -12,7 +12,9 @@ import { NeonNode } from "../../../neon/src/render/node";
 import { HaroSurface, SidebarHost } from "../surface/surface";
 import { ProgramNeed, ProgramState } from "../vt/programStatus";
 import { mockSurface } from "./surfaceTestSupport";
-import { Overridable, UserViews, close, reload, watch } from "./userViews";
+import { Overridable } from "./components/features/views/overridable";
+import { close, reload } from "./views/reload";
+import { UserViews, watch } from "./views/userViews";
 
 function oneAgent(): SidebarHost {
 	return {

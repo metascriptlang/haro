@@ -1,9 +1,9 @@
 import { Accessor, untrack } from "../../../../../neon/src/core/signal";
 import { NeonNode } from "../../../../../neon/src/render/node";
 import { View } from "../../../../../neon/src/components/primitives";
-import {
-	GuestPopupEntry, PopupSlot, UserViews, dismissPopup,
-} from "../../userViews";
+import { GuestPopupEntry } from "../../views/overlays";
+import { PopupSlot } from "../features/views/overridable";
+import { UserViews, dismissPopup } from "../../views/userViews";
 import { GuestOverlay } from "./guestOverlay";
 import { PopupStack } from "./popupStack";
 

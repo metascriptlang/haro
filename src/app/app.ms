@@ -26,7 +26,13 @@ import { TerminalArea } from "./components/features/workspace/terminalArea";
 import { GuestPopups } from "./components/layout/guestPopups";
 import { ToastStack } from "./components/layout/toastStack";
 import { LayoutView } from "./components/layout/viewLayout";
-import { UserViews, linkClickOf, notify, openLink, watch } from "./userViews";
+import {
+	UserViews,
+	linkClickOf,
+	notify,
+	openLink,
+	watch,
+} from "./views/userViews";
 import {
 	WorkspaceView,
 	begin,

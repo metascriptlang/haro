@@ -6,7 +6,7 @@ import { View } from "../../../../../../neon/src/components/primitives";
 import { HaroSurface, HostId, HostPane } from "../../../../surface/surface";
 import { Placed } from "../../../../workspace/tree";
 import { RunningPane } from "../../../panes";
-import { UserViews } from "../../../userViews";
+import { UserViews } from "../../../views/userViews";
 import {
 	WorkspaceView, laidOut, paneAt, paneOwnsKeyboard,
 } from "../../../workspaceView";

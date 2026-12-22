@@ -3,13 +3,15 @@ import { homeDir } from "std/os";
 import { ensureDir, realpath, removeAll, writeFile } from "std/fs";
 import {
 	render, mockHost, mockNode, mockToString, fireEventWith, fireTouch, MockNode, HostNode,
-} from "../../../neon/src/render/host";
-import { element } from "../../../neon/src/macros/ui/element";
-import { Text } from "../../../neon/src/components/primitives";
-import { flush } from "../../../neon/src/core/runtime";
-import { neonEvent, eventType } from "../../../neon/src/render/event";
-import { NeonNode } from "../../../neon/src/render/node";
-import { Overridable, PopupSlot, UserViews, ViewSources, close, reload } from "./userViews";
+} from "../../../../neon/src/render/host";
+import { element } from "../../../../neon/src/macros/ui/element";
+import { Text } from "../../../../neon/src/components/primitives";
+import { flush } from "../../../../neon/src/core/runtime";
+import { neonEvent, eventType } from "../../../../neon/src/render/event";
+import { NeonNode } from "../../../../neon/src/render/node";
+import { Overridable, PopupSlot } from "../components/features/views/overridable";
+import { close, reload } from "./reload";
+import { UserViews, ViewSources } from "./userViews";
 
 let clock = 1000.0;
 

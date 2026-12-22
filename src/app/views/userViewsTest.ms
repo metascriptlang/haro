@@ -3,25 +3,27 @@ import { homeDir } from "std/os";
 import { ensureDir, realpath, remove, removeAll, writeFile } from "std/fs";
 import {
 	render, mockHost, mockNode, mockToString, fireEventWith, fireTouch, MockNode, HostNode,
-} from "../../../neon/src/render/host";
-import { element } from "../../../neon/src/macros/ui/element";
-import { Text } from "../../../neon/src/components/primitives";
-import { flush } from "../../../neon/src/core/runtime";
-import { neonEvent, eventType } from "../../../neon/src/render/event";
-import { NeonNode } from "../../../neon/src/render/node";
-import { Accessor, accessor, createSignal } from "../../../neon/src/core/signal";
-import { createRoot } from "../../../neon/src/core/owner";
-import { Dispose } from "../../../neon/src/core/types";
+} from "../../../../neon/src/render/host";
+import { element } from "../../../../neon/src/macros/ui/element";
+import { Text } from "../../../../neon/src/components/primitives";
+import { flush } from "../../../../neon/src/core/runtime";
+import { neonEvent, eventType } from "../../../../neon/src/render/event";
+import { NeonNode } from "../../../../neon/src/render/node";
+import { Accessor, accessor, createSignal } from "../../../../neon/src/core/signal";
+import { createRoot } from "../../../../neon/src/core/owner";
+import { Dispose } from "../../../../neon/src/core/types";
+import { Overridable } from "../components/features/views/overridable";
+import { close, reload, reloadSettled } from "./reload";
 import {
-	Overridable, UserViews, ViewSources, close, linkClickOf, openLink, reload, reloadSettled, watch,
+	UserViews, ViewSources, linkClickOf, openLink, watch,
 } from "./userViews";
-import { HostId, HostPane } from "../workspace/hosted";
-import { PaneId } from "../workspace/tree";
-import { AppCommand, AppCommandKind, SidebarHost } from "../surface/surface";
-import { mockSurface } from "./surfaceTestSupport";
-import { useDesktop } from "./viewApi";
-import { LayoutView } from "./components/layout/viewLayout";
-import { ViewTheme } from "../surface/sidebar";
+import { HostId, HostPane } from "../../workspace/hosted";
+import { PaneId } from "../../workspace/tree";
+import { AppCommand, AppCommandKind, SidebarHost } from "../../surface/surface";
+import { mockSurface } from "../surfaceTestSupport";
+import { useDesktop } from "./desktop";
+import { LayoutView } from "../components/layout/viewLayout";
+import { ViewTheme } from "../../surface/sidebar";
 
 const PLAIN_THEME: Accessor<ViewTheme> = accessor((): ViewTheme => ({ foreground: "#eeeeee", background: "#111111", accent: "#7aa2f7", dim: "#555555" }));
 

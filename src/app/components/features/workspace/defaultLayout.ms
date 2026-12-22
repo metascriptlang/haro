@@ -3,7 +3,7 @@ import { NeonNode } from "../../../../../../neon/src/render/node";
 import { NeonEvent } from "../../../../../../neon/src/render/event";
 import { View } from "../../../../../../neon/src/components/primitives";
 import { HaroSurface } from "../../../../surface/surface";
-import { UserViews } from "../../../userViews";
+import { UserViews } from "../../../views/userViews";
 import { GridNavigation } from "../../layout/gridNavigation";
 import {
 	SidebarDrag,

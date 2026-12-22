@@ -1,12 +1,14 @@
 import { cwd } from "std/process";
 import { homeDir } from "std/os";
 import { ensureDir, realpath, removeAll, writeFile } from "std/fs";
-import { render, mockHost, mockNode, mockToString, MockNode, HostNode } from "../../../neon/src/render/host";
-import { element } from "../../../neon/src/macros/ui/element";
-import { Text } from "../../../neon/src/components/primitives";
-import { flush } from "../../../neon/src/core/runtime";
-import { NeonNode } from "../../../neon/src/render/node";
-import { Overridable, UserViews, ViewSources, close, deliver, reload } from "./userViews";
+import { render, mockHost, mockNode, mockToString, MockNode, HostNode } from "../../../../neon/src/render/host";
+import { element } from "../../../../neon/src/macros/ui/element";
+import { Text } from "../../../../neon/src/components/primitives";
+import { flush } from "../../../../neon/src/core/runtime";
+import { NeonNode } from "../../../../neon/src/render/node";
+import { Overridable } from "../components/features/views/overridable";
+import { close, reload } from "./reload";
+import { UserViews, ViewSources, deliver } from "./userViews";
 
 function sourcesIn(name: string): ViewSources {
 	const root = `${cwd()}/out/viewCommands/${name}`;

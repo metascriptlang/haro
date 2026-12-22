@@ -10,7 +10,9 @@ import { HostNode, mockHost, mockNode, mockToString, render } from "../../../neo
 import { NeonNode } from "../../../neon/src/render/node";
 import { load } from "../config/source";
 import { mockSurface } from "./surfaceTestSupport";
-import { Overridable, UserViews, close, reload, watch } from "./userViews";
+import { Overridable } from "./components/features/views/overridable";
+import { close, reload } from "./views/reload";
+import { UserViews, watch } from "./views/userViews";
 
 test "saving an empty registry after AgentStrip restores the fallback, and re-adding it remounts the strip" {
 	const scratch = `${tmpDir()}/haro-agent-strip-${Date.now()}-${performance.now()}`;

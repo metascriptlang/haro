@@ -1,26 +1,11 @@
-import { ensureDir, isDir, realpath, writeFile } from "std/fs";
+import { ensureDir, isDir, writeFile } from "std/fs";
 import { Config, StartKind, defaults } from "../config/config";
 import { Loaded, checkConfig, empty, load } from "../config/source";
 import { configStamp } from "../config/stamp";
-import { resourcePath } from "../../../ion/src/index";
 import { cwd } from "std/process";
-import { homeDir } from "std/os";
 import { dirname } from "std/fs/path";
 import { nextChanges, watch } from "std/fs/watch";
-
-const ASSETS = resourcePath() == ""
-	? `${cwd().replaceAll("\\", "/")}/assets`
-	: `${resourcePath().replaceAll("\\", "/")}/assets`;
-export const API = resourcePath() == ""
-	? `${ASSETS}/haro`
-	: `${resourcePath().replaceAll("\\", "/")}/haro/assets/haro`;
-export const METASCRIPT = resourcePath() == ""
-	? `${homeDir().replaceAll("\\", "/")}/.metascript`
-	: `${resourcePath().replaceAll("\\", "/")}/metascript`;
-
-export const NEON = resourcePath() == ""
-	? realpath(`${cwd()}/../neon`).replaceAll("\\", "/")
-	: `${resourcePath().replaceAll("\\", "/")}/neon`;
+import { API, ASSETS, METASCRIPT } from "./resources";
 
 export interface ConfigWatch {
 	file: string;

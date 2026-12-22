@@ -6,7 +6,8 @@ import { NeonNode } from "../../../../../neon/src/render/node";
 import { Style } from "../../../../../neon/src/render/style";
 import { View } from "../../../../../neon/src/components/primitives";
 import { ToastProps } from "../../../surface/dialog";
-import { Overridable, UserViews, dismissToast } from "../../userViews";
+import { Overridable } from "../features/views/overridable";
+import { UserViews, dismissToast } from "../../views/userViews";
 
 const TOAST_DISPLAY_MS: int32 = 5000;
 const TOAST_BOX: Style = { width: 340, maxWidth: "100%",

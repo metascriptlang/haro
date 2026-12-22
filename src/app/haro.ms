@@ -36,14 +36,16 @@ import {
 	playSound,
 	resourcePath,
 } from "../../../ion/src/index";
-import { useDesktop, viewHoldsBadge, viewHoldsTitle } from "./viewApi";
+import { useDesktop, viewHoldsBadge, viewHoldsTitle } from "./views/desktop";
 import { ionWakeLoop } from "../../../ion/src/platform/bridge.h";
 import { argv, cwd, exit } from "std/process";
-import { appendFile, ensureDir, exists, fileSize, readDir, readFile, realpath, removeAll, rename, writeFile } from "std/fs";
+import { appendFile, ensureDir, exists, fileSize, readFile, removeAll, rename, writeFile } from "std/fs";
 import { dirname, resolve } from "std/fs/path";
 import { homeDir } from "std/os";
 import { App } from "./app";
-import { UserViews, deliver, reload, reloadSettled, viewFiles } from "./userViews";
+import { reload, reloadSettled } from "./views/reload";
+import { UserViews, deliver } from "./views/userViews";
+import { writeViewFiles } from "./views/viewFiles";
 import { Pace, Slot } from "./pace";
 import { Stats, empty, mark, noteWake } from "./stats";
 import { logStatsEverySecond } from "./statsLog";
@@ -71,11 +73,9 @@ import {
 	commandDone,
 	prompted,
 } from "../config/hooks";
+import { API, METASCRIPT, NEON } from "./resources";
 import {
-	API,
 	ConfigWatch,
-	METASCRIPT,
-	NEON,
 	check,
 	forFile,
 	readConfig,
@@ -758,30 +758,13 @@ async function windowTool(pid: int32 | null, request: WindowRequest): Promise<in
 	return 0;
 }
 
-// Writes, as a make rule, every file a views.ms that imports each haro module reads to build, so the app
-// bundle carries exactly those; the probe project and the runtime's std, which a bundle carries whole, are
-// left out.
-function writeViewFiles(out: string): int32 {
-	const probe = join(tmpDir(), `haro-view-files-${Date.now()}`);
-	if (!ensureDir(probe).ok) { fail(`--view-files: cannot create ${probe}`); }
-	const modules = readDir(API).filter((name: string): boolean => name.endsWith(".ms") && name != "build.ms")
-		.map((name: string): string => name.slice(0, name.length - 3));
-	const imports = modules.map((m: string, i: number): string => `import * as m${i} from "haro/${m}";\n`).join("");
-	const views = `${imports}import { HaroViews } from "haro/views";\nexport const views: HaroViews = {};\n`;
-	if (!writeFile(`${probe}/views.ms`, views).ok) { fail(`--view-files: cannot write ${probe}/views.ms`); }
-	const inside = [probe, realpath(probe), `${METASCRIPT}/std`, realpath(`${METASCRIPT}/std`)];
-	const files = viewFiles({ file: `${probe}/views.ms`, api: API, neon: NEON, metascript: METASCRIPT });
-	const _gone = removeAll(probe);
-	if (!files.ok) { fail(`--view-files: ${files.error}`); }
-	const kept = files.value.filter((f: string): boolean => !inside.some((p: string): boolean => f.startsWith(`${p}/`)));
-	const rule = `views: ${kept.map((f: string): string => f.replaceAll(" ", "\\ ")).join(" \\\n  ")}\n`;
-	if (!writeFile(out, rule).ok) { fail(`--view-files: cannot write ${out}`); }
-	return 0;
-}
-
 async function main(): Promise<int32> {
 	const viewFilesOut = flagValue("--view-files");
-	if (viewFilesOut !== null) { return writeViewFiles(viewFilesOut); }
+	if (viewFilesOut !== null) {
+		const written = writeViewFiles(viewFilesOut);
+		if (!written.ok) { fail(`--view-files: ${written.error}`); }
+		return 0;
+	}
 	const parsed = parseTool(argv.slice(1));
 	if (!parsed.ok) {
 		console.error(`haro: ${parsed.error}`);

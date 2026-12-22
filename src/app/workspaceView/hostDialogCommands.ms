@@ -5,11 +5,12 @@ import { notify } from "../components/features/terminal/paneModel";
 import {
 	HostAsk,
 	HostChoice,
+	accept,
 	askAdd,
 	askForget,
 	askPick,
+	refuse,
 	shut,
-	steppedPick,
 } from "../components/features/hosts/hostDialogModel";
 import { addHost, removeHost } from "./hostList";
 import { LinkedHost, displayName, stateText } from "./linkedHost";
@@ -54,10 +55,14 @@ export function askRemoveHost(this v: WorkspaceView): void {
 	flush();
 }
 
-export function shutHostDialog(this v: WorkspaceView): void {
-	v.hostDialog.shut();
+function keyboardAfterHostDialog(this v: WorkspaceView): void {
 	flush();
 	v.giveKeyboardToPane();
+}
+
+export function shutHostDialog(this v: WorkspaceView): void {
+	v.hostDialog.shut();
+	v.keyboardAfterHostDialog();
 }
 
 export function chooseHost(this v: WorkspaceView, id: HostId): void {
@@ -77,24 +82,9 @@ export function submitHost(
 ): void {
 	const added = v.addHost(label, address);
 	if (!added.ok) {
-		v.hostDialog.setError(added.error);
+		v.hostDialog.refuse(added.error);
 		return;
 	}
-	v.hostDialog.setError("");
-	v.shutHostDialog();
-}
-
-export function stepHostChoice(this v: WorkspaceView, by: int32): void {
-	const d = v.hostDialog;
-	if (d.ask() != HostAsk.Pick && d.ask() != HostAsk.Forget) { return; }
-	const count = d.choices().length as int32;
-	d.setPicked(steppedPick(d.picked(), by, count));
-}
-
-export function editHostLabel(this v: WorkspaceView, label: string): void {
-	if (v.hostDialog.ask() == HostAsk.Add) { v.hostDialog.setLabel(label); }
-}
-
-export function editHostAddress(this v: WorkspaceView, address: string): void {
-	if (v.hostDialog.ask() == HostAsk.Add) { v.hostDialog.setAddress(address); }
+	v.hostDialog.accept();
+	v.keyboardAfterHostDialog();
 }

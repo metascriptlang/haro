@@ -8,7 +8,8 @@ import {
 import { AppCommand, AppCommandKind, HostDialogView } from "../../../../surface/surface";
 import { eventNodes, mockSurface, namedButton } from "../../../surfaceTestSupport";
 import {
-	HostAsk, HostDialogModel, askAdd, hostDialogView, open, shut,
+	HostAsk, HostDialogModel, accept, askAdd, editAddress, editLabel,
+	hostDialogView, open, refuse,
 } from "./hostDialogModel";
 import { HostDialog } from "./hostDialog";
 
@@ -20,16 +21,19 @@ test "host inputs dispatch edits and submission reads command-owned drafts and e
 	const commands: AppCommand[] = [];
 	let applyEdits = false;
 	let submitted = "";
-	let accept = false;
+	let accepting = false;
 	h.run = (c: AppCommand): void => {
 		commands.push(c);
 		match (c.kind) {
-			AppCommandKind.EditHostLabel => { if (applyEdits) { model.setLabel(c.label); } },
-			AppCommandKind.EditHostAddress => { if (applyEdits) { model.setAddress(c.address); } },
+			AppCommandKind.EditHostLabel => { if (applyEdits) { model.editLabel(c.label); } },
+			AppCommandKind.EditHostAddress => { if (applyEdits) { model.editAddress(c.address); } },
 			AppCommandKind.SubmitHost => {
 				submitted = `${c.label}:${c.address}`;
-				model.setError(accept ? "" : "declined");
-				if (accept) { model.shut(); }
+				if (accepting) {
+					model.accept();
+				} else {
+					model.refuse("declined");
+				}
 			},
 			_ => { throw new Error(`unexpected command ${c.kind.toString()}`); },
 		}
@@ -60,7 +64,7 @@ test "host inputs dispatch edits and submission reads command-owned drafts and e
 		assert model.ask() == HostAsk.Add;
 		assert model.error() == "declined";
 		assert mockToString(root).includes("declined");
-		accept = true;
+		accepting = true;
 		fireEventWith(add, "onPress", neonEvent("click"));
 		flush();
 		assert model.ask() == HostAsk.Closed;

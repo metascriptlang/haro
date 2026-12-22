@@ -20,6 +20,7 @@ import {
 import { ConfirmClose } from "./components/features/confirm/confirmClose";
 import {
 	HostAsk, HostDialogModel, askForget, askPick, hostDialogView, open,
+	step,
 } from "./components/features/hosts/hostDialogModel";
 import { HostDialog } from "./components/features/hosts/hostDialog";
 import {
@@ -90,7 +91,7 @@ test "host navigation and selection emit typed commands without changing the que
 		assert d.picked() == 0;
 		assert commands[0].kind == AppCommandKind.StepHostChoice;
 		if (commands[0].kind == AppCommandKind.StepHostChoice) { assert commands[0].by == 1; }
-		d.setPicked(1);
+		d.step(1);
 		flush();
 		assert d.picked() == 1;
 		assert mockToString(root).includes("> second (offline)"), mockToString(root);

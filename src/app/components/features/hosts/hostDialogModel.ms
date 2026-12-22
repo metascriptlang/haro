@@ -64,6 +64,23 @@ export function askAdd(this d: HostDialogModel): void {
 	d.setAsk(HostAsk.Add);
 }
 
+export function editLabel(this d: HostDialogModel, label: string): void {
+	if (d.ask() == HostAsk.Add) { d.setLabel(label); }
+}
+
+export function editAddress(this d: HostDialogModel, address: string): void {
+	if (d.ask() == HostAsk.Add) { d.setAddress(address); }
+}
+
+export function refuse(this d: HostDialogModel, why: string): void {
+	d.setError(why);
+}
+
+export function accept(this d: HostDialogModel): void {
+	d.setError("");
+	d.shut();
+}
+
 export function shut(this d: HostDialogModel): void {
 	d.setAsk(HostAsk.Closed);
 }
@@ -71,6 +88,11 @@ export function shut(this d: HostDialogModel): void {
 export function steppedPick(picked: int32, by: int32, count: int32): int32 {
 	if (count <= 0) { return 0; }
 	return (((picked + by) % count) + count) % count;
+}
+
+export function step(this d: HostDialogModel, by: int32): void {
+	if (d.ask() != HostAsk.Pick && d.ask() != HostAsk.Forget) { return; }
+	d.setPicked(steppedPick(d.picked(), by, d.choices().length as int32));
 }
 
 export function hostDialogView(this d: HostDialogModel): HostDialogView {

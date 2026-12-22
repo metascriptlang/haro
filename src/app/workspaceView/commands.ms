@@ -7,6 +7,11 @@ import {
 } from "../../command/command";
 import { SelectOp } from "../../select/select";
 import { CommandKind } from "../../workspace/workspace";
+import {
+	editAddress,
+	editLabel,
+	step,
+} from "../components/features/hosts/hostDialogModel";
 import { dismissNotice } from "../components/features/notice/noticeModel";
 import { dismiss } from "../components/features/workspace/paneMenuModel";
 import {
@@ -30,10 +35,7 @@ import {
 	askNewHost,
 	askRemoveHost,
 	chooseHost,
-	editHostAddress,
-	editHostLabel,
 	shutHostDialog,
-	stepHostChoice,
 	submitHost,
 } from "./hostDialogCommands";
 import {
@@ -154,9 +156,9 @@ export function run(this v: WorkspaceView, c: AppCommand): void {
 		AppCommandKind.ChooseHost => v.chooseHost(c.host),
 		AppCommandKind.SubmitHost => v.submitHost(c.label, c.address),
 		AppCommandKind.DismissHostDialog => v.shutHostDialog(),
-		AppCommandKind.StepHostChoice => v.stepHostChoice(c.by),
-		AppCommandKind.EditHostLabel => v.editHostLabel(c.label),
-		AppCommandKind.EditHostAddress => v.editHostAddress(c.address),
+		AppCommandKind.StepHostChoice => v.hostDialog.step(c.by),
+		AppCommandKind.EditHostLabel => v.hostDialog.editLabel(c.label),
+		AppCommandKind.EditHostAddress => v.hostDialog.editAddress(c.address),
 		AppCommandKind.ConfirmClose => {
 			if (v.confirm.visible()) { v.confirmed(); }
 		},

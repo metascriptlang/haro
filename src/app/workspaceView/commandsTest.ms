@@ -265,7 +265,7 @@ test "the surface reads live queries and runs the same window dispatch" {
 		assert v.sidebarShown() != shown;
 		v.run({ kind: AppCommandKind.ConfirmClose });
 		assert !v.quitting;
-		v.confirm.setVisible(true);
+		v.confirm.ask({ what: Closing.Pane, program: "vim", count: 1 }, 8, 800);
 		v.run({ kind: AppCommandKind.CancelClose });
 		assert !v.confirm.visible() && !v.quitting;
 	} finally {

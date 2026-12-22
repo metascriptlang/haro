@@ -1,5 +1,21 @@
 import { KeyMod } from "../keys/keys";
-import { autoscrollOf, claimsMouse, opensLinks, rectangular } from "../input/pointer";
+import {
+	autoscrollOf,
+	claimsMouse,
+	opensLinks,
+	rectangular,
+} from "../input/mouseRules";
+import {
+	canExtend,
+	clear,
+	drag,
+	extend,
+	press,
+	release,
+	selected,
+	showHover,
+	sync,
+} from "../input/pointer";
 import { linkUnder } from "../screen/linksGrid";
 import { WheelRoute, route } from "../input/wheel";
 import { MouseAction, MouseInput, Vt } from "../vt/vt";

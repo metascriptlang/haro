@@ -1,5 +1,3 @@
-import { KeyMod, modSet } from "../keys/keys";
-import { chordOf } from "./keySyntax";
 import { Link } from "../screen/linksGrid";
 import { Point, Selection, Unit } from "../select/select";
 import { Vt, VtError } from "../vt/vt";
@@ -48,7 +46,10 @@ export function spotAt(
 	cols: int32,
 	rows: int32,
 ): Spot {
-	return { col: cellIndex(x, cellWidth, cols), row: cellIndex(y, rowHeight, rows) };
+	return {
+		col: cellIndex(x, cellWidth, cols),
+		row: cellIndex(y, rowHeight, rows),
+	};
 }
 
 function cellIndex(offset: float64, size: float64, count: int32): int32 {
@@ -56,36 +57,6 @@ function cellIndex(offset: float64, size: float64, count: int32): int32 {
 	const cell = Math.floor(offset / size);
 	if (Number.isNaN(cell)) { return 0; }
 	return Math.max(0, Math.min(cell, count - 1)) as int32;
-}
-
-const AUTOSCROLL_EDGE_PX: float64 = 1;
-
-export function autoscrollOf(yPx: float64, heightPx: float64): int32 {
-	if (yPx <= AUTOSCROLL_EDGE_PX) { return -1; }
-	if (yPx > heightPx - AUTOSCROLL_EDGE_PX) { return 1; }
-	return 0;
-}
-
-when (macos) {
-	export const OPEN_MOD: KeyMod = KeyMod.Super;
-} else {
-	export const OPEN_MOD: KeyMod = KeyMod.Ctrl;
-}
-
-export function opensLinks(mods: BitSet<KeyMod>): boolean {
-	return chordOf(mods) == modSet(OPEN_MOD);
-}
-
-export function rectangular(mods: BitSet<KeyMod>): boolean {
-	when (macos) {
-		return mods.has(KeyMod.Alt);
-	} else {
-		return mods.has(KeyMod.Ctrl) && mods.has(KeyMod.Alt);
-	}
-}
-
-export function claimsMouse(tracking: boolean, shift: boolean): boolean {
-	return tracking && !shift;
 }
 
 function shown(this p: Pointer): Selection | null {
@@ -130,7 +101,11 @@ export function press(
 	return p.publish(vt);
 }
 
-export function drag(this p: Pointer, vt: Vt, at: Spot): Result<boolean, VtError> {
+export function drag(
+	this p: Pointer,
+	vt: Vt,
+	at: Spot,
+): Result<boolean, VtError> {
 	const sel = p.sel;
 	if (!p.dragging || sel === null) { return Result.ok(false); }
 	const top = try vt.scrollOffset();
@@ -144,7 +119,11 @@ export function canExtend(this p: Pointer, time: float64): boolean {
 	return p.shown() !== null && !p.clicks.recent(time);
 }
 
-export function extend(this p: Pointer, vt: Vt, at: Spot): Result<boolean, VtError> {
+export function extend(
+	this p: Pointer,
+	vt: Vt,
+	at: Spot,
+): Result<boolean, VtError> {
 	p.hover = null;
 	p.dragging = true;
 	return p.drag(vt, at);
@@ -172,7 +151,10 @@ export function sync(this p: Pointer, vt: Vt): Result<boolean, VtError> {
 	return Result.ok(true);
 }
 
-export function copyText(this p: Pointer, vt: Vt): Result<string | null, VtError> {
+export function copyText(
+	this p: Pointer,
+	vt: Vt,
+): Result<string | null, VtError> {
 	if (!p.selected()) { return Result.ok(null); }
 	const text = try vt.selectedText();
 	if (text === null || text == "") { return Result.ok(null); }
@@ -278,20 +260,6 @@ test "a double click stays a word selection even with the rectangle modifiers he
 		assert p.copied(vt) == "bar";
 		assert p.sel !== null;
 		if (p.sel !== null) { assert !p.sel.block; }
-	}
-}
-
-test "rectangular selection takes Option on macOS and Ctrl with Alt elsewhere" {
-	const none = 0 as BitSet<KeyMod>;
-	assert !rectangular(none);
-	assert !rectangular(none.incl(KeyMod.Shift));
-	when (macos) {
-		assert rectangular(none.incl(KeyMod.Alt));
-		assert !rectangular(none.incl(KeyMod.Ctrl));
-	} else {
-		assert rectangular(none.incl(KeyMod.Ctrl).incl(KeyMod.Alt));
-		assert !rectangular(none.incl(KeyMod.Alt));
-		assert !rectangular(none.incl(KeyMod.Ctrl));
 	}
 }
 
@@ -455,9 +423,11 @@ test "a selection whose start is pruned from scrollback shows what the terminal 
 		defer vt.free();
 		const bottom = (try vt.scrollOffset() catch 0) + 3;
 		const p = Pointer.open();
-		const sel = Selection
-			.press(Unit.Cell, { start: { row: 0, col: 1 }, end: { row: 0, col: 1 } }, false)
-			.drag({ start: { row: bottom, col: 2 }, end: { row: bottom, col: 2 } });
+		const sel = Selection.press(
+			Unit.Cell,
+			{ start: { row: 0, col: 1 }, end: { row: 0, col: 1 } },
+			false,
+		).drag({ start: { row: bottom, col: 2 }, end: { row: bottom, col: 2 } });
 		p.sel = sel;
 		assert vt.selectionSet(sel.marked()).ok;
 		assert vt.pruneOnePage();
@@ -484,9 +454,11 @@ test "a selection pruned whole from scrollback is gone" {
 	if (vt !== null) {
 		defer vt.free();
 		const p = Pointer.open();
-		const sel = Selection
-			.press(Unit.Cell, { start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }, false)
-			.drag({ start: { row: 1, col: 1 }, end: { row: 1, col: 1 } });
+		const sel = Selection.press(
+			Unit.Cell,
+			{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } },
+			false,
+		).drag({ start: { row: 1, col: 1 }, end: { row: 1, col: 1 } });
 		p.sel = sel;
 		assert vt.selectionSet(sel.marked()).ok;
 		assert vt.pruneOnePage();
@@ -534,39 +506,15 @@ test "a selection the terminal let go of is dropped here too" {
 	}
 }
 
-test "only the open modifier alone opens links: Cmd on macOS, Ctrl elsewhere" {
-	const none = 0 as BitSet<KeyMod>;
-	assert opensLinks(none.incl(OPEN_MOD));
-	assert opensLinks(none.incl(OPEN_MOD).incl(KeyMod.CapsLock).incl(KeyMod.NumLock));
-	assert !opensLinks(none);
-	assert !opensLinks(none.incl(OPEN_MOD).incl(KeyMod.Shift));
-	assert !opensLinks(none.incl(OPEN_MOD).incl(KeyMod.Alt));
-	assert !opensLinks(none.incl(KeyMod.Alt));
-	when (macos) {
-		assert !opensLinks(none.incl(KeyMod.Ctrl));
-	} else {
-		assert !opensLinks(none.incl(KeyMod.Super));
+function selectedAndCopied(
+	this p: Pointer,
+	vt: Vt,
+	from: int32,
+	to: int32,
+): string {
+	if (!p.click(vt, from, 0, 0) || !p.drag(vt, spot(to, 0)).ok) {
+		return "select failed";
 	}
-}
-
-test "an app that tracks the mouse owns it unless shift is held" {
-	assert claimsMouse(true, false);
-	assert !claimsMouse(true, true);
-	assert !claimsMouse(false, false);
-	assert !claimsMouse(false, true);
-}
-
-test "a drag within a pixel of the top or the bottom scrolls that way" {
-	assert autoscrollOf(-40, 300) == -1;
-	assert autoscrollOf(1, 300) == -1;
-	assert autoscrollOf(2, 300) == 0;
-	assert autoscrollOf(299, 300) == 0;
-	assert autoscrollOf(299.5, 300) == 1;
-	assert autoscrollOf(420, 300) == 1;
-}
-
-function selectedAndCopied(this p: Pointer, vt: Vt, from: int32, to: int32): string {
-	if (!p.click(vt, from, 0, 0) || !p.drag(vt, spot(to, 0)).ok) { return "select failed"; }
 	return p.copied(vt);
 }
 

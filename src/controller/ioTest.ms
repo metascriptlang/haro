@@ -15,7 +15,7 @@ import { Term, TermError } from "./term";
 import { SelectOp, SelectRequest, Step, Unit } from "../select/select";
 import { defaults } from "../config/config";
 import { KeyAction, NO_MODS, keyEvent, modSet } from "../keys/keys";
-import { OPEN_MOD } from "../input/pointer";
+import { OPEN_MOD } from "../input/mouseRules";
 import { MouseButton } from "./mouseButton";
 import { Sink, hitAt, hitWith, key as keyOf, lines, offsetOf, onFresh, onTerm } from "./terminalRig";
 

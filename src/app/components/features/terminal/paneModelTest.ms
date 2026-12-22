@@ -30,7 +30,7 @@ import { Action, actionNamed, actionNames } from "../../../../input/bindings";
 import { commandOf } from "../../../../command/command";
 import { HookPane, KeyAnswer, UNHANDLED } from "../../../../config/hooks";
 import { KeyEvent, NO_MODS, modSet } from "../../../../keys/keys";
-import { OPEN_MOD } from "../../../../input/pointer";
+import { OPEN_MOD } from "../../../../input/mouseRules";
 import { cancelDialog, committed, confirmDialog, droppedFiles, keyReleased } from "./paneEvents";
 import { Where } from "../../../../controller/io";
 import { Io, open, port } from "../../../../controller/terminalIo";

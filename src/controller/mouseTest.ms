@@ -1,6 +1,7 @@
 import { MouseButton } from "./mouseButton";
 import { KeyEvent, KeyMod } from "../keys/keys";
-import { OPEN_MOD, selected } from "../input/pointer";
+import { selected } from "../input/pointer";
+import { OPEN_MOD } from "../input/mouseRules";
 import { View, fitRows, open, paint } from "../app/frame";
 import { bounds } from "../select/select";
 import { Term } from "./term";

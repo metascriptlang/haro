@@ -16,16 +16,9 @@ import {
 import { predict } from "./predict";
 import { View, fitRows, open, paint, text } from "../app/frame";
 import { RowNote } from "../grid/lines";
-import {
-	Frame,
-	Term,
-	TermError,
-	sendReplies,
-	shutdown,
-	drain,
-	predictTyped,
-	pumpFrame,
-} from "./term";
+import { Term, TermError, shutdown, drain } from "./term";
+import { sendReplies } from "./termInput";
+import { Frame, predictTyped, pumpFrame } from "./termFrame";
 import {
 	FrameError,
 	RowUpdate,

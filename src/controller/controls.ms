@@ -93,11 +93,6 @@ export function open(this typeof Controls): Controls {
 	};
 }
 
-export function vtOf(this t: Term): Vt | null {
-	const s = t.session;
-	if (s === null) { return null; }
-	return s.vt;
-}
 
 export function takeAsks(this c: Controls): Asks {
 	const asks = c.asks;

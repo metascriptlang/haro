@@ -4,8 +4,9 @@ import { linkUnder } from "../screen/linksGrid";
 import { WheelRoute, route } from "../input/wheel";
 import { MouseAction, MouseInput, Vt } from "../vt/vt";
 import { MouseButton } from "./mouseButton";
-import { Term, TermError, tapKey, vtFailed } from "./term";
-import { Controls, Hit, holding, vtOf } from "./controls";
+import { Term, TermError, vtFailed, vtOf } from "./term";
+import { tapKey } from "./termInput";
+import { Controls, Hit, holding } from "./controls";
 import { copyKept, copySelection, pasteFrom } from "./clipboard";
 
 function reportMouse(

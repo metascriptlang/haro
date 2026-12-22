@@ -10,7 +10,7 @@ import { nativeSnapshot, snapshot } from "../vt/snapshot";
 import { Annotation, Decoration, FrameRows, none } from "./rows";
 import { Action } from "../input/bindings";
 import { Direction } from "../workspace/workspace";
-import { Hit, vtOf } from "./controls";
+import { Hit } from "./controls";
 import { SelectRequest } from "../select/select";
 import { nativeSnapshot, pwd, snapshot, title } from "../vt/vt";
 import { fileUri, isLocalHost } from "../term/pwd";
@@ -60,9 +60,16 @@ import {
 	write,
 } from "./io";
 import {
-	OpenPty, Tee, TermError, busy, foreground, fresh, openTerm, predictTyped,
+	OpenPty,
+	TermError,
+	busy,
+	foreground,
+	openTerm,
 	shownSeq,
+	vtOf,
 } from "./term";
+import { predictTyped } from "./termFrame";
+import { Tee, fresh } from "./tee";
 import { heardOutput, hide, predict } from "./predict";
 
 export struct Snapshot {

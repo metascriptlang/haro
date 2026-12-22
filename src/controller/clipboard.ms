@@ -2,8 +2,9 @@ import { KeyEvent } from "../keys/keys";
 import { Reply, droppedPaths, replyTo, replyToRead, warningFor, Warning } from "../input/paste";
 import { clear, copyText } from "../input/pointer";
 import { answerClipboard, modes } from "../vt/vt";
-import { PasteCheck, Term, TermError, vtFailed } from "./term";
-import { ClipRead, Controls, askRead, typed, vtOf } from "./controls";
+import { Term, TermError, vtFailed, vtOf } from "./term";
+import { PasteCheck } from "./termInput";
+import { ClipRead, Controls, askRead, typed } from "./controls";
 
 export enum Pasted {
 	Sent,

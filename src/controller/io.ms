@@ -27,7 +27,16 @@ import {
 } from "./rows";
 import { Mark } from "./mark";
 import { answer } from "../session/session";
-import { Asks, Controls, Hit, holding, refit, selectBy, takeAsks, typed, vtOf } from "./controls";
+import {
+	Asks,
+	Controls,
+	Hit,
+	holding,
+	refit,
+	selectBy,
+	takeAsks,
+	typed,
+} from "./controls";
 import { SelectRequest } from "../select/select";
 import { cancel, clipboardAsked, clipboardText, confirm, drop } from "./clipboard";
 import { act, closeKey, closeWindow, keyDown, keyUp } from "./keyboard";
@@ -42,26 +51,27 @@ import {
 	syncSelection,
 } from "./mouse";
 import {
-	Frame,
-	Output,
 	Term,
 	TermError,
 	dropEffects,
 	exitedAbnormally,
 	drain,
 	drainSlice,
-	inkCursor,
-	pumpFrame,
+	shellExitCode,
+	takeOutput,
+	shellExitSignal,
+	shutdown,
+	vtOf,
+} from "./term";
+import {
 	releaseHeldKey,
 	sendFocus,
 	sendInput,
 	sendKey,
 	sendText,
-	shellExitCode,
-	takeOutput,
-	shellExitSignal,
-	shutdown,
-} from "./term";
+} from "./termInput";
+import { Frame, inkCursor, pumpFrame } from "./termFrame";
+import { Output } from "./tee";
 
 export struct Settings {
 	foreground: Rgb;

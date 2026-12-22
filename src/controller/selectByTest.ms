@@ -1,7 +1,7 @@
 import { Marked, Point, SelectOp, SelectRequest, Step, Unit } from "../select/select";
 import { selectedText, selection } from "../vt/vt";
-import { Controls, selectBy, vtOf } from "./controls";
-import { Term, TermError } from "./term";
+import { Controls, selectBy } from "./controls";
+import { Term, TermError, vtOf } from "./term";
 import { Sink, lines, offsetOf, onTerm } from "./terminalRig";
 
 const TEXT = "hello world\r\nsecond line";

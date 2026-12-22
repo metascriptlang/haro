@@ -9,6 +9,7 @@ import { Term, TermError, openTerm } from "./term";
 import { Controls, Hit, takeAsks } from "./controls";
 import { clipboardText } from "./clipboard";
 import { pointerDown, pointerMove, pointerUp } from "./mouse";
+import { pumpFrame } from "./termFrame";
 
 export interface Sink {
 	sent: string;

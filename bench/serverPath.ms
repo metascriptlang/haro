@@ -16,7 +16,15 @@ import { RemotePty, Seed, asPty, dropInbound, empty, feed, seededVt } from "../s
 import { reseeded } from "../src/session/session";
 import { Feed, add } from "../src/client/feeds";
 import { screenParts } from "../src/client/wire";
-import { Term, drain, fit, openTerm, sendInput, settleSize, shutdown } from "../src/controller/term";
+import {
+	Term,
+	drain,
+	fit,
+	openTerm,
+	settleSize,
+	shutdown,
+} from "../src/controller/term";
+import { sendInput } from "../src/controller/termInput";
 import { Vt, cursor, free, lines, update, vtBuild } from "../src/vt/vt";
 import { MAX_SCREEN_BYTES, Message, MessageKind } from "../src/server/protocol";
 import { Server, start } from "../src/server/serve";
@@ -27,7 +35,7 @@ import { serverPath as remoteServerPath, sshDial, versionLine } from "../src/cli
 import { proxy } from "../src/server/proxy";
 import { DelayRelay, carriedBack, delayed, relay } from "../src/server/delayRelay";
 import { overlayAt, predict } from "../src/controller/predict";
-import { predictTyped, pumpFrame } from "../src/controller/term";
+import { predictTyped, pumpFrame } from "../src/controller/termFrame";
 import { Axis, CellRect, PaneId, panes } from "../src/workspace/tree";
 import { CommandKind, DEFAULT_DIVIDER_CELLS, EventKind, Tab, Workspace, apply, create } from "../src/workspace/workspace";
 

@@ -3,7 +3,9 @@ import { KeyEvent, KeyMod } from "../keys/keys";
 import { OPEN_MOD, selected } from "../input/pointer";
 import { View, fitRows, open, paint } from "../app/frame";
 import { bounds } from "../select/select";
-import { Term, pumpFrame, releaseHeldKey, sendKey } from "./term";
+import { Term } from "./term";
+import { releaseHeldKey, sendKey } from "./termInput";
+import { pumpFrame } from "./termFrame";
 import { Controls, Hit } from "./controls";
 import { keyDown } from "./keyboard";
 import {

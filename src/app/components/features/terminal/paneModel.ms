@@ -36,7 +36,8 @@ import {
 	label,
 	settingsOf,
 } from "../../../../controller/io";
-import { SelectionChange, TermError, exitCodeText } from "../../../../controller/term";
+import { TermError, exitCodeText } from "../../../../controller/term";
+import { SelectionChange } from "../../../../controller/termFrame";
 
 const HOLD_RECHECK_MS = 100;
 const AUTOSCROLL_MS = 15;

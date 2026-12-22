@@ -12,8 +12,9 @@ import {
 	scrollPages,
 	scrollTop,
 } from "../vt/vt";
-import { Term, TermError, clearScreen, cooked, vtFailed } from "./term";
-import { Controls, holding, selectAll, typed, vtOf } from "./controls";
+import { Term, TermError, vtFailed, vtOf } from "./term";
+import { clearScreen, cooked } from "./termInput";
+import { Controls, holding, selectAll, typed } from "./controls";
 import { answerHeld, copySelection, pasteFrom } from "./clipboard";
 
 const SUPER_ONLY: BitSet<KeyMod> = (0 as BitSet<KeyMod>).incl(KeyMod.Super);

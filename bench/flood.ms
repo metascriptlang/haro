@@ -2,7 +2,8 @@ import { argv, exit } from "std/process";
 import { NativePty, spawn } from "../src/pty/pty";
 import { Pty, PtyError } from "../src/pty/transport";
 import { send } from "../src/session/session";
-import { Term, drain, openTerm, pumpFrame, shutdown } from "../src/controller/term";
+import { Term, drain, openTerm, shutdown } from "../src/controller/term";
+import { pumpFrame } from "../src/controller/termFrame";
 
 const COLS: int32 = 120;
 const ROWS: int32 = 40;

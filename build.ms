@@ -142,6 +142,7 @@ function serverBundle(): Bundled {
 		icon: null,
 		resources: [
 			{ from: path("assets/shell"), to: "assets/shell" },
+			{ from: path("assets/agents"), to: "assets/agents" },
 			{ from: path("assets/haro"), to: "assets/haro" },
 			{ from: std, to: "metascript/std" },
 			{ from: compilerCHeaders, to: "metascript/src/module/cparse/include" },
@@ -161,6 +162,7 @@ function serverInstallNode(): BuildNode {
 			inputs: [
 				installFile(writeFiles().addCopyFile(getEmittedBin(server), "haro-server"), `${serverDir}/haro-server`),
 				installDirectory({ source: path("assets/shell"), installSubdir: `${serverDir}/assets/shell` }),
+				installDirectory({ source: path("assets/agents"), installSubdir: `${serverDir}/assets/agents` }),
 				installDirectory({ source: path("assets/haro"), installSubdir: `${serverDir}/assets/haro` }),
 				installDirectory({ source: std, installSubdir: `${serverDir}/metascript/std` }),
 				installDirectory({ source: compilerCHeaders, installSubdir: `${serverDir}/metascript/src/module/cparse/include` }),

@@ -1,11 +1,14 @@
 import { isAbsolute } from "std/fs/path";
 import { AppCommand, AppCommandKind, paneCommandOf } from "./command";
+import { HostId, HostPane, HostSession, HostTab } from "../workspace/hosted";
+import { PaneId } from "../workspace/tree";
 import { SidebarHost, ViewTheme } from "../surface/sidebar";
 import { FrameView } from "../surface/frame";
 import { HostDialogView } from "../surface/dialog";
 
 export const MAX_WINDOW_PACKET_BYTES: int32 = 1024 * 1024;
 const MAX_JSON_DEPTH: int32 = 64;
+const MAX_INT32_CHARS: int32 = 11;
 
 export struct WindowStatus {
 	pid: int32;
@@ -74,6 +77,37 @@ export class WindowPacket {
 	}
 }
 
+function checkInt32(token: string): Result<void, string> {
+	const first: int32 = token.startsWith("-") ? 1 : 0;
+	if (token.length == first || token.length > MAX_INT32_CHARS ||
+		(token.charAt(first) == "0" && token.length > first + 1)) {
+		return Result.err("window request numbers must be int32 integers");
+	}
+	for (let i = first; i < token.length; i++) {
+		const digit = token.charCodeAt(i) - "0".code;
+		if (digit < 0 || digit > 9) {
+			return Result.err("window request numbers must be int32 integers");
+		}
+	}
+	const value = parseFloat(token);
+	if (value < -2147483648 || value > 2147483647) {
+		return Result.err("window request integer is outside int32");
+	}
+	return Result.ok(null);
+}
+
+function startsNumber(ch: string): boolean {
+	return ch == "-" || (ch >= "0" && ch <= "9");
+}
+
+function numberEnd(text: string, start: int32): int32 {
+	let end = start;
+	while (end < text.length && !",}] \t\r\n".includes(text.charAt(end))) {
+		end++;
+	}
+	return end;
+}
+
 function jsonLimits(text: string, integers: boolean): Result<void, string> {
 	if (text.byteLength() > MAX_WINDOW_PACKET_BYTES) {
 		return Result.err("window packet exceeds 1 MiB");
@@ -97,123 +131,102 @@ function jsonLimits(text: string, integers: boolean): Result<void, string> {
 			}
 		}
 		if (ch == "}" || ch == "]") { depth--; }
-		if (!integers || (ch != "-" && (ch < "0" || ch > "9"))) { continue; }
-		const start = i;
-		while (i < text.length && !",}] \t\r\n".includes(text.charAt(i))) {
-			i++;
+		if (integers && startsNumber(ch)) {
+			const end = numberEnd(text, i);
+			try checkInt32(text.slice(i, end));
+			i = end - 1;
 		}
-		const token = text.slice(start, i);
-		const first: int32 = token.startsWith("-") ? 1 : 0;
-		if (token.length == first || token.length > 11 ||
-			(token.charAt(first) == "0" && token.length > first + 1)) {
-			return Result.err("window request numbers must be int32 integers");
-		}
-		for (let digit = first; digit < token.length; digit++) {
-			const code = token.charCodeAt(digit) - "0".code;
-			if (code < 0 || code > 9) {
-				return Result.err("window request numbers must be int32 integers");
-			}
-		}
-		const value = parseFloat(token);
-		if (value < -2147483648 || value > 2147483647) {
-			return Result.err("window request integer is outside int32");
-		}
-		i--;
 	}
 	return Result.ok(null);
 }
 
-export function readWindowRequest(text: string): Result<WindowRequest, string> {
-	try jsonLimits(text, true);
-	const request = try JSON.parse<WindowRequest>(text);
-	if (request.kind == WindowRequestKind.Shot && !isAbsolute(request.path)) {
-		return Result.err(`a shot needs an absolute path, not '${request.path}'`);
+function checkPane(at: HostPane | null): Result<void, string> {
+	if (at !== null && ((at.host as int32) < 0 || (at.pane as int32) < 1)) {
+		return Result.err("invalid host or pane identifier");
 	}
-	if (request.kind != WindowRequestKind.Run) { return Result.ok<WindowRequest, string>(request); }
-	const c = request.command;
+	return Result.ok(null);
+}
+
+function checkTab(at: HostTab): Result<void, string> {
+	if ((at.host as int32) < 0 || (at.tab as int32) < 1) {
+		return Result.err("invalid host or tab identifier");
+	}
+	return Result.ok(null);
+}
+
+function checkSession(at: HostSession): Result<void, string> {
+	if ((at.host as int32) < 0 || (at.session as int32) < 1) {
+		return Result.err("invalid host or session identifier");
+	}
+	return Result.ok(null);
+}
+
+function checkHost(host: HostId | null): Result<void, string> {
+	if (host !== null && (host as int32) < 0) {
+		return Result.err("invalid host identifier");
+	}
+	return Result.ok(null);
+}
+
+function checkSessionName(name: string | null): Result<void, string> {
+	if (name !== null && name.trim() == "") {
+		return Result.err("empty session name");
+	}
+	return Result.ok(null);
+}
+
+function checkSwap(at: HostPane, target: PaneId): Result<void, string> {
+	try checkPane(at);
+	try checkPane({ host: at.host, pane: target });
+	if (at.pane == target) {
+		return Result.err("cannot swap a pane with itself");
+	}
+	return Result.ok(null);
+}
+
+function checkCommand(c: AppCommand): Result<void, string> {
 	match (c.kind) {
-		AppCommandKind.ClosePane | AppCommandKind.SplitPane | AppCommandKind.ZoomPane => {
-			if (c.pane !== null && ((c.pane.host as int32) < 0 ||
-				(c.pane.pane as int32) < 1)) {
-				return Result.err("invalid host or pane identifier");
-			}
-		},
-		AppCommandKind.FocusPane | AppCommandKind.DismissNotice => {
-			if ((c.pane.host as int32) < 0 || (c.pane.pane as int32) < 1) {
-				return Result.err("invalid host or pane identifier");
-			}
-		},
+		AppCommandKind.ClosePane | AppCommandKind.SplitPane |
+		AppCommandKind.ZoomPane => { return checkPane(c.pane); },
+		AppCommandKind.FocusPane | AppCommandKind.DismissNotice |
+		AppCommandKind.SelectAtCursor | AppCommandKind.AdjustSelection |
+		AppCommandKind.ClearSelection => { return checkPane(c.pane); },
 		AppCommandKind.MoveDivider => {
-			if ((c.host as int32) < 0 || (c.pane as int32) < 1) {
-				return Result.err("invalid host or pane identifier");
-			}
+			return checkPane({ host: c.host, pane: c.pane });
 		},
 		AppCommandKind.SelectTab | AppCommandKind.CloseTabAt |
 		AppCommandKind.BeginTabRename | AppCommandKind.SetTabTitle => {
-			if ((c.tab.host as int32) < 0 || (c.tab.tab as int32) < 1) {
-				return Result.err("invalid host or tab identifier");
-			}
+			return checkTab(c.tab);
 		},
-		AppCommandKind.NewTab | AppCommandKind.NewSession => {
-			if (c.host !== null && (c.host as int32) < 0) {
-				return Result.err("invalid host identifier");
-			}
-			if (c.kind == AppCommandKind.NewSession &&
-				c.name !== null && c.name.trim() == "") {
-				return Result.err("empty session name");
-			}
+		AppCommandKind.NewTab => { return checkHost(c.host); },
+		AppCommandKind.NewSession => {
+			try checkHost(c.host);
+			return checkSessionName(c.name);
 		},
-		AppCommandKind.SelectSession | AppCommandKind.RenameSession => {
-			if ((c.session.host as int32) < 0 ||
-				(c.session.session as int32) < 1) {
-				return Result.err("invalid host or session identifier");
-			}
-			if (c.kind == AppCommandKind.RenameSession && c.name.trim() == "") {
-				return Result.err("empty session name");
-			}
+		AppCommandKind.SelectSession => { return checkSession(c.session); },
+		AppCommandKind.RenameSession => {
+			try checkSession(c.session);
+			return checkSessionName(c.name);
 		},
-		AppCommandKind.ChooseHost => {
-			if ((c.host as int32) < 0) {
-				return Result.err("invalid host identifier");
-			}
-		},
+		AppCommandKind.ChooseHost => { return checkHost(c.host); },
 		AppCommandKind.GotoTab => {
 			if (c.index < 0) { return Result.err("invalid tab index"); }
 		},
 		AppCommandKind.PaneAction => {
-			if (c.pane !== null && ((c.pane.host as int32) < 0 ||
-				(c.pane.pane as int32) < 1)) {
-				return Result.err("invalid host or pane identifier");
-			}
+			try checkPane(c.pane);
 			if (paneCommandOf(c.action) === null) {
 				return Result.err(`${c.action.toString()} is not a pane action`);
 			}
 		},
-		AppCommandKind.SwapPanes => {
-			if ((c.pane.host as int32) < 0 || (c.pane.pane as int32) < 1 ||
-				(c.target as int32) < 1) {
-				return Result.err("invalid host or pane identifier");
-			}
-			if ((c.pane.pane as int32) == (c.target as int32)) {
-				return Result.err("cannot swap a pane with itself");
-			}
-		},
+		AppCommandKind.SwapPanes => { return checkSwap(c.pane, c.target); },
 		AppCommandKind.SendText => {
-			if ((c.pane.host as int32) < 0 || (c.pane.pane as int32) < 1) {
-				return Result.err("invalid host or pane identifier");
-			}
+			try checkPane(c.pane);
 			if (c.text == "") { return Result.err("empty text"); }
 		},
 		AppCommandKind.SelectAt => {
-			if ((c.pane.host as int32) < 0 || (c.pane.pane as int32) < 1) {
-				return Result.err("invalid host or pane identifier");
-			}
-			if (c.row < 0 || c.col < 0) { return Result.err("invalid row or column"); }
-		},
-		AppCommandKind.SelectAtCursor | AppCommandKind.AdjustSelection |
-		AppCommandKind.ClearSelection => {
-			if ((c.pane.host as int32) < 0 || (c.pane.pane as int32) < 1) {
-				return Result.err("invalid host or pane identifier");
+			try checkPane(c.pane);
+			if (c.row < 0 || c.col < 0) {
+				return Result.err("invalid row or column");
 			}
 		},
 		AppCommandKind.ViewCommand => {
@@ -222,20 +235,47 @@ export function readWindowRequest(text: string): Result<WindowRequest, string> {
 		},
 		_ => {},
 	}
+	return Result.ok(null);
+}
+
+export function readWindowRequest(text: string): Result<WindowRequest, string> {
+	try jsonLimits(text, true);
+	const request = try JSON.parse<WindowRequest>(text);
+	match (request.kind) {
+		WindowRequestKind.Run => { try checkCommand(request.command); },
+		WindowRequestKind.Status => {},
+		WindowRequestKind.Shot => {
+			if (!isAbsolute(request.path)) {
+				return Result.err(
+					`a shot needs an absolute path, not '${request.path}'`,
+				);
+			}
+		},
+	}
 	return Result.ok(request);
+}
+
+function checkPid(pid: int32): Result<void, string> {
+	if (pid < 1) { return Result.err("invalid window process ID"); }
+	return Result.ok(null);
 }
 
 export function readWindowReply(text: string): Result<WindowReply, string> {
 	try jsonLimits(text, false);
 	const reply = try JSON.parse<WindowReply>(text);
-	if (reply.kind == WindowReplyKind.Accepted) {
-		if (reply.pid < 1) { return Result.err("invalid window process ID"); }
-	} else if (reply.kind == WindowReplyKind.Status) {
-		if (reply.status.pid < 1) { return Result.err("invalid window process ID"); }
-	} else if (reply.kind == WindowReplyKind.Shot) {
-		if (reply.width < 1 || reply.height < 1) { return Result.err("invalid shot size"); }
-	} else if (reply.message == "") {
-		return Result.err("empty failure from window");
+	match (reply.kind) {
+		WindowReplyKind.Accepted => { try checkPid(reply.pid); },
+		WindowReplyKind.Status => { try checkPid(reply.status.pid); },
+		WindowReplyKind.Shot => {
+			if (reply.width < 1 || reply.height < 1) {
+				return Result.err("invalid shot size");
+			}
+		},
+		WindowReplyKind.Failed => {
+			if (reply.message == "") {
+				return Result.err("empty failure from window");
+			}
+		},
 	}
 	return Result.ok(reply);
 }

@@ -82,6 +82,36 @@ export class WindowControl {
 		});
 	}
 
+	private refuse(c: Connection, message: string): void {
+		this.reply(c, { kind: WindowReplyKind.Failed, message }, null);
+	}
+
+	private answer(c: Connection, text: string): void {
+		const parsed = readWindowRequest(text);
+		if (!parsed.ok) { this.refuse(c, parsed.error); return; }
+		const request = parsed.value;
+		try {
+			const status = this.target.status();
+			match (request.kind) {
+				WindowRequestKind.Status => {
+					this.reply(c, { kind: WindowReplyKind.Status, status }, null);
+				},
+				WindowRequestKind.Shot => {
+					this.target.shot(request.path, (reply: WindowReply): void => {
+						if (c.isOpen()) { this.reply(c, reply, null); }
+					});
+				},
+				WindowRequestKind.Run => {
+					this.reply(c, {
+						kind: WindowReplyKind.Accepted, pid: status.pid,
+					}, request.command);
+				},
+			}
+		} catch (error) {
+			this.refuse(c, `${error}`);
+		}
+	}
+
 	accept(c: Connection): void {
 		if (!this.open || this.clients.length >= MAX_CONNECTIONS) {
 			c.close();
@@ -95,33 +125,8 @@ export class WindowControl {
 			const got = packet.push(chunk);
 			if (got.ok && got.value === null) { return; }
 			answered = true;
-			if (!got.ok) {
-				this.reply(c, { kind: WindowReplyKind.Failed, message: got.error }, null);
-				return;
-			}
-			const text = got.value;
-			if (text === null) { return; }
-			const parsed = readWindowRequest(text);
-			if (!parsed.ok) {
-				this.reply(c, { kind: WindowReplyKind.Failed, message: parsed.error }, null);
-				return;
-			}
-			const request = parsed.value;
-			try {
-				const status = this.target.status();
-				if (request.kind == WindowRequestKind.Status) {
-					this.reply(c, { kind: WindowReplyKind.Status, status }, null);
-				} else if (request.kind == WindowRequestKind.Shot) {
-					this.target.shot(request.path, (reply: WindowReply): void => {
-						if (c.isOpen()) { this.reply(c, reply, null); }
-					});
-				} else {
-					this.reply(c, { kind: WindowReplyKind.Accepted, pid: status.pid },
-						request.command);
-				}
-			} catch (error) {
-				this.reply(c, { kind: WindowReplyKind.Failed, message: `${error}` }, null);
-			}
+			if (!got.ok) { this.refuse(c, got.error); return; }
+			if (got.value !== null) { this.answer(c, got.value); }
 		}, (why: CloseReason): void => {
 			this.clients = this.clients.filter((known: Connection): boolean => known !== c);
 		});
@@ -145,6 +150,20 @@ export function listenWindow(
 	}
 	control.listener = listening.value;
 	return Result.ok(control);
+}
+
+function wrongReply(
+	asked: WindowRequestKind,
+	got: WindowReplyKind,
+): string | null {
+	return match (asked) {
+		WindowRequestKind.Status => got == WindowReplyKind.Status ?
+			null : "window did not return its status",
+		WindowRequestKind.Run => got == WindowReplyKind.Accepted ?
+			null : "window did not accept the command",
+		WindowRequestKind.Shot => got == WindowReplyKind.Shot ?
+			null : "window did not return a shot",
+	};
 }
 
 export async function askWindow(
@@ -181,15 +200,8 @@ export async function askWindow(
 	const got = answer;
 	if (got === null) { return Result.err(`window at ${path} did not answer in time`); }
 	if (got.kind == WindowReplyKind.Failed) { return Result.err(got.message); }
-	if (request.kind == WindowRequestKind.Status && got.kind != WindowReplyKind.Status) {
-		return Result.err("window did not return its status");
-	}
-	if (request.kind == WindowRequestKind.Run && got.kind != WindowReplyKind.Accepted) {
-		return Result.err("window did not accept the command");
-	}
-	if (request.kind == WindowRequestKind.Shot && got.kind != WindowReplyKind.Shot) {
-		return Result.err("window did not return a shot");
-	}
+	const wrong = wrongReply(request.kind, got.kind);
+	if (wrong !== null) { return Result.err(wrong); }
 	return Result.ok<WindowReply, string>(got);
 }
 

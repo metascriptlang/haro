@@ -43,6 +43,23 @@ function parseCheck(args: string[]): Result<ToolInvocation | null, string> {
 	return Result.ok({ kind: ToolKind.Check, file });
 }
 
+function processIdOf(text: string): Result<int32, string> {
+	if (text == "") {
+		return Result.err("--window requires a positive process ID");
+	}
+	for (let i: int32 = 0; i < text.length; i++) {
+		const digit = text.charCodeAt(i) - "0".code;
+		if (digit < 0 || digit > 9) {
+			return Result.err("--window requires a positive process ID");
+		}
+	}
+	const value = parseFloat(text);
+	if (value < 1 || value > 2147483647) {
+		return Result.err("--window process ID is outside int32");
+	}
+	return Result.ok(value as int32);
+}
+
 function parseWindowTool(args: string[]): Result<ToolInvocation | null, string> {
 	if (args.length == 2 && args[1] == "--help") {
 		return Result.ok({ kind: ToolKind.Help });
@@ -50,36 +67,28 @@ function parseWindowTool(args: string[]): Result<ToolInvocation | null, string> 
 	let window: int32 | null = null;
 	let at: int32 = 1;
 	if (args.length > 1 && args[1] == "--window") {
-		if (args.length < 3 || args[2].length == 0) {
-			return Result.err("--window requires a positive process ID");
-		}
-		for (let i: int32 = 0; i < args[2].length; i++) {
-			const digit = args[2].charCodeAt(i) - "0".code;
-			if (digit < 0 || digit > 9) {
-				return Result.err("--window requires a positive process ID");
-			}
-		}
-		const value = parseFloat(args[2]);
-		if (value < 1 || value > 2147483647) {
-			return Result.err("--window process ID is outside int32");
-		}
-		window = value as int32;
+		window = try processIdOf(args.length < 3 ? "" : args[2]);
 		at = 3;
 	}
-	if (args[0] == "status") {
-		if (args.length != at) {
-			return Result.err("expected status [--window PID]");
-		}
-		return Result.ok({ kind: ToolKind.Status, window });
+	const rest = args.slice(at);
+	match (args[0]) {
+		"status" => {
+			if (rest.length != 0) {
+				return Result.err("expected status [--window PID]");
+			}
+			return Result.ok({ kind: ToolKind.Status, window });
+		},
+		"shot" => {
+			if (rest.length != 1 || rest[0] == "" || rest[0].startsWith("-")) {
+				return Result.err("expected shot [--window PID] PATH");
+			}
+			return Result.ok({ kind: ToolKind.Shot, path: rest[0], window });
+		},
+		_ => {
+			const command = try parseDo(rest);
+			return Result.ok({ kind: ToolKind.Do, command, window });
+		},
 	}
-	if (args[0] == "shot") {
-		if (args.length != at + 1 || args[at].length == 0 || args[at].startsWith("-")) {
-			return Result.err("expected shot [--window PID] PATH");
-		}
-		return Result.ok({ kind: ToolKind.Shot, path: args[at], window });
-	}
-	const command = try parseDo(args.slice(at));
-	return Result.ok({ kind: ToolKind.Do, command, window });
 }
 
 export function parseTool(

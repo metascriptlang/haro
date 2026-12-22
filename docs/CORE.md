@@ -196,7 +196,7 @@ no frame for a layout-only change until neon `2104058`.
   and responsible pid.
 - On macOS std's I/O engine sends without `MSG_NOSIGNAL` (only the uring engine and FreeBSD set it), so a
   write to a peer that left raises SIGPIPE and ends the process unless the socket sets `SO_NOSIGPIPE`;
-  every `Connection` sets it (`src/server/transport.ms`).
+  every `Connection` sets it (`src/server/transport/connection.ms`).
 - A restart first pauses each window of protocol 14 or later (Pause, answered by Paused behind every
   keystroke it already sent), outside the server's job queue, so a job stuck on a holder cannot hold the
   restart back. The window holds later typing (up to 1 MiB) and resends it in order once attached to the
@@ -213,9 +213,9 @@ no frame for a layout-only change until neon `2104058`.
   save. In a split run, `saveGuest` (the kept compiler session) took about 88% of a save and most of the
   growth; the candidate guest that checks a new registry before the running views are touched took
   170-220 ms. The candidate is what keeps a broken edit from replacing the last good view.
-- A full `msc build gate` took 40 min on rtx (2026-12-11) after a change to `src/server/protocol.ms` and
-  `src/server/transport.ms`, because nearly every test node rebuilds and each test binary embeds the
-  compiler.
+- A full `msc build gate` took 40 min on rtx (2026-12-11) after a change to the protocol and
+  transport modules (`src/server/protocol`, `src/server/transport`), because nearly every test node
+  rebuilds and each test binary embeds the compiler.
 
 ## Measured
 

@@ -29,7 +29,7 @@ signature is a new identity on every build.
 
 A server left running by an older Haro keeps its shells, and a newer window attaches to it. A
 server welcomes any protocol from `OLDEST_PROTOCOL` to `PROTOCOL_VERSION`
-(`src/server/protocol.ms` `greet`) and decodes each connection in the version its Hello asked
+(`src/server/protocol/version.ms` `greet`) and decodes each connection in the version its Hello asked
 for; a window or `haro-server` command refused at its own version dials again one version lower,
 down to the oldest (`src/client/link.ms` `attachFrom`, `src/server/control.ms` `dialed`), and
 encodes in the version it got. What the older server cannot carry is refused at the window with
@@ -39,8 +39,8 @@ to upgrade; this exists because a stop closes the user's shells, and a wire chan
 build made that the price of each update.
 
 So a wire change goes behind a version test, as `splitsBefore` does for the split's side, and
-keeps `OLDEST_PROTOCOL`; `src/server/protocolTest.ms` "every message but a split encodes alike in
-each protocol a server speaks" goes red on one that does not. Raising `OLDEST_PROTOCOL` drops the
+keeps `OLDEST_PROTOCOL`; `src/server/protocol/versionTest.ms` "commands retain their wire format
+except at their negotiated version boundaries" goes red on one that does not. Raising `OLDEST_PROTOCOL` drops the
 servers below it, which then attach nothing: the window shows which program holds the socket (its
 path and pid, read from the socket's peer) and how to stop it once its shells are done,
 `<that haro-server> stop`, in a dialog before it exits. Nothing stops it for the user. The proxy

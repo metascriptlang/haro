@@ -166,6 +166,8 @@ export interface HaroConfig {
 	sidebarWidth?: int32;
 	confirmClose?: boolean;
 	agentResume?: boolean;
+	agentSound?: boolean;
+	agentSoundFile?: string;
 	newPaneCwd?: "focused" | "start";
 	serverTailnet?: boolean;
 	serverTailnetPort?: int32;

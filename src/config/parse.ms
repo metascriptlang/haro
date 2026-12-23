@@ -1,5 +1,6 @@
 import { JSON, JsonKind, JsonValue } from "std/core/json";
 import { isAbsolute } from "std/fs/path";
+import { checkPlayable } from "../../../ion/src/audioFormat";
 import { destinationOf } from "../client/destination";
 import { viewCommandNamed } from "../command/command";
 import { Predicting } from "../controller/predict";
@@ -106,6 +107,20 @@ function readPalette(v: JsonValue, key: string): Result<Vec<Rgb>, string> {
 function readLineColor(v: JsonValue, key: string): Result<Rgb | null, string> {
 	const colour: Rgb | null = try readColor(v, key);
 	return Result.ok(colour);
+}
+
+function readSoundFile(
+	v: JsonValue,
+	key: string,
+): Result<string | null, string> {
+	const text = try readString(v, key);
+	if (!text.startsWith("~/") && !isAbsolute(text)) {
+		return Result.err(
+			`${key} "${text}" must be an absolute path or a path under ~/`,
+		);
+	}
+	const played = checkPlayable(text);
+	return played.ok ? Result.ok(text) : Result.err(`${key}: ${played.error}`);
 }
 
 function readStartDir(
@@ -493,6 +508,12 @@ function readField(
 		},
 		"agentResume" => {
 			c.agentResume = try given(v, key, c.agentResume, readBool);
+		},
+		"agentSound" => {
+			c.agentSound = try given(v, key, c.agentSound, readBool);
+		},
+		"agentSoundFile" => {
+			c.agentSoundFile = try given(v, key, c.agentSoundFile, readSoundFile);
 		},
 		"newPaneCwd" => {
 			c.newPaneCwd = try given(v, key, c.newPaneCwd, readPaneCwd);

@@ -79,6 +79,8 @@ export struct Config {
 	sidebarWidth: int64 | null;
 	confirmClose: boolean;
 	agentResume: boolean;
+	agentSound: boolean;
+	agentSoundFile: string | null;
 	newPaneCwd: PaneCwd;
 	serverTailnet: boolean;
 	serverTailnetPort: int32;
@@ -144,6 +146,8 @@ export function defaults(): Config {
 		sidebarWidth: null,
 		confirmClose: true,
 		agentResume: true,
+		agentSound: true,
+		agentSoundFile: null,
 		newPaneCwd: PaneCwd.Focused,
 		serverTailnet: false,
 		serverTailnetPort: SERVER_TAILNET_PORT,

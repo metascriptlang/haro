@@ -84,6 +84,20 @@ test "the pane, sidebar and close fields a config gives replace the defaults" {
 	assert c.value.newPaneCwd == PaneCwd.Start;
 }
 
+test "an agent's turn that comes back sounds unless the config turns it off, with a file of its own when it names one" {
+	const unset = parse("{}");
+	assert unset.ok && unset.value.agentSound;
+	assert unset.value.agentSoundFile === null;
+	const off = parse(`{"agentSound":false}`);
+	assert off.ok && !off.value.agentSound;
+	const own = parse(`{"agentSoundFile":"~/sounds/bell.wav"}`);
+	assert own.ok && own.value.agentSoundFile == "~/sounds/bell.wav";
+	assert refusal(`{"agentSoundFile":"bell.wav"}`) ==
+		`agentSoundFile "bell.wav" must be an absolute path or a path under ~/`;
+	assert refusal(`{"agentSoundFile":"~/bell.aiff"}`)
+		.startsWith("agentSoundFile: unsupported audio format .aiff");
+}
+
 test "remote prediction is auto unless the config turns it on or off" {
 	const unset = parse("{}");
 	assert unset.ok && unset.value.remotePrediction == Predicting.Auto;

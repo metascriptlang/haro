@@ -6,7 +6,9 @@ import {
 	askRestart,
 	askStop,
 	replaces,
+	ServerBuild,
 } from "../server/control";
+import { anotherLogin, graphicLogin, loginLives } from "../server/loginSession";
 import { handsOver } from "../server/protocol";
 import { HARO_BUILD, HARO_RELEASE } from "../server/buildVersion";
 import { Dial, DialError, offline } from "./link";
@@ -42,12 +44,23 @@ async function startServer(server: string): Promise<Result<void, string>> {
 	return Result.ok(null);
 }
 
+let refreshed = false;
+
+// Once per window: a login the next server does not take on either must not restart it at every dial.
+async function startedBeforeLogin(running: ServerBuild): Promise<boolean> {
+	const login = graphicLogin();
+	if (refreshed || !handsOver(running.version) || !anotherLogin(login, running.login)) { return false; }
+	refreshed = await loginLives(login);
+	return refreshed;
+}
+
 // A replaced server stops, keeping its workspace, and the one this window installed reopens every pane
 // and resumes its agents. `replace` is only for a window that carries its server, so a development run
 // never stops the person's server.
 async function replaced(path: string, first: Connection): Promise<boolean> {
 	const running = await answeringBuild(path);
-	if (running === null || !replaces(running, HARO_BUILD, HARO_RELEASE)) {
+	const relogin = running !== null && await startedBeforeLogin(running);
+	if (running === null || (!relogin && !replaces(running, HARO_BUILD, HARO_RELEASE))) {
 		if (running !== null && running.build != HARO_BUILD) {
 			console.error(`Haro attaches to the server of build ${running.build}, which is not older than its own ${HARO_BUILD}`);
 		}

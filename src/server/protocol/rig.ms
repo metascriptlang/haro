@@ -279,6 +279,7 @@ export function messages(): Message[] {
 			vtBuild: "",
 			build: "4f64f0a1b2c3",
 			release: "0.2.0",
+			login: 100127,
 		},
 		{ kind: MessageKind.Attach },
 		layout(),

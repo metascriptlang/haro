@@ -1,7 +1,7 @@
 import { HARO_BUILD, HARO_RELEASE } from "../buildVersion";
 import { Message, MessageKind } from "./message";
 
-export const PROTOCOL_VERSION: uint32 = 16;
+export const PROTOCOL_VERSION: uint32 = 17;
 export const OLDEST_PROTOCOL: uint32 = 4;
 const EVERY_PROTOCOL: uint32 = 0;
 const SPLIT_SIDE_PROTOCOL: uint32 = 5;
@@ -16,6 +16,7 @@ const HANDOVER_PROTOCOL: uint32 = 13;
 const PAUSE_PROTOCOL: uint32 = 14;
 const RELEASE_PROTOCOL: uint32 = 15;
 const RESUME_PROTOCOL: uint32 = 16;
+const LOGIN_PROTOCOL: uint32 = 17;
 
 export function introducedIn(kind: MessageKind): uint32 {
 	return match (kind) {
@@ -73,6 +74,11 @@ export function tellsRelease(version: uint32): boolean {
 	return version >= RELEASE_PROTOCOL;
 }
 
+// The macOS login a server was started in, 0 when it has none.
+export function tellsLogin(version: uint32): boolean {
+	return version >= LOGIN_PROTOCOL;
+}
+
 // A planned restart: the server hands its programs over to the next one instead
 // of ending them.
 export function handsOver(version: uint32): boolean {
@@ -104,6 +110,7 @@ export function greet(
 	vtBuild: string,
 	build: string = HARO_BUILD,
 	release: string = HARO_RELEASE,
+	login: uint32 = 0,
 ): Message {
 	if (!spoken(version)) {
 		return {
@@ -121,5 +128,6 @@ export function greet(
 		vtBuild: vtBuild,
 		build: build,
 		release: release,
+		login: login,
 	};
 }

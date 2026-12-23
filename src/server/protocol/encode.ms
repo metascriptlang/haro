@@ -5,6 +5,7 @@ import {
 	introducedIn,
 	sentBuiltAt,
 	tellsBuild,
+	tellsLogin,
 	tellsRelease,
 } from "./version";
 import { layout } from "./writeLayout";
@@ -53,6 +54,7 @@ function payload(this w: Writer, m: Message): void {
 			if (tellsBuild(m.version)) { w.text(m.build); }
 			if (sentBuiltAt(m.version)) { w.i64(0); }
 			if (tellsRelease(m.version)) { w.text(m.release); }
+			if (tellsLogin(m.version)) { w.u32(m.login); }
 		},
 		MessageKind.Attach => {},
 		MessageKind.Layout => {

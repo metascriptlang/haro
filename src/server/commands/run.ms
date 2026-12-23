@@ -14,6 +14,7 @@ import {
 	takeCoreLock,
 } from "../core";
 import { HolderLink } from "../holderLink";
+import { graphicLogin, loginSession } from "../loginSession";
 import { HolderStart } from "../paneHost";
 import { serveOn } from "../serve";
 import { coreLockPath, keptWorkspacePath, stateDir } from "../statePaths";
@@ -127,5 +128,6 @@ export async function run(
 		startIn: startFolder(config),
 		dividerCells: dividerCellsOf(config),
 		kept: keptWorkspacePath(socket),
+		login: fromLaunchd ? loginSession() : graphicLogin(),
 	}, tailnetChoice(inv, config), logged, holder, await linkHolders(socket, logged));
 }

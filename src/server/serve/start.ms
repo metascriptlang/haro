@@ -47,6 +47,7 @@ export struct ServeOptions {
 	startIn: string | null;
 	dividerCells: DividerCells;
 	kept: string;
+	login: uint32;
 }
 
 function openWake(this s: Server): boolean {
@@ -192,6 +193,7 @@ export async function serveOn(
 		resumeAgents: config.agentResume,
 		resumeAfterMs: RESUME_AFTER_MS,
 		restartAfterMs: RESTART_AFTER_MS,
+		login: options.login,
 	}, holder, found);
 	if (!started.ok) {
 		log(`haro server: ${started.error}`);

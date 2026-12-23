@@ -2,6 +2,7 @@ import { pid } from "std/process";
 import { PaneId, panes } from "../../workspace/tree";
 import { CommandKind, WorkspaceCommand } from "../../workspace/workspace";
 import { recordedCommand } from "../agentRecord";
+import { HARO_BUILD, HARO_RELEASE } from "../buildVersion";
 import { busy, foreground, looked, write } from "../paneHost";
 import {
 	Message,
@@ -134,7 +135,9 @@ function refuse(this s: Server, c: Client, reason: string): void {
 
 function hello(this s: Server, c: Client, m: Message): void {
 	if (m.kind != MessageKind.Hello) { return; }
-	const answer = greet(m.version, pid, s.vtBuild);
+	const answer = greet(
+		m.version, pid, s.vtBuild, HARO_BUILD, HARO_RELEASE, s.setup.login,
+	);
 	s.sendTo(c, answer);
 	if (answer.kind == MessageKind.Refused) {
 		s.log(`client refused: ${answer.reason}`);

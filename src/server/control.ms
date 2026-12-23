@@ -136,6 +136,7 @@ export struct ServerBuild {
 	build: string;
 	release: string;
 	version: uint32;
+	login: uint32;
 }
 
 // The build of the server answering at `socket`: build "" for one older than protocol 11 and release ""
@@ -146,7 +147,12 @@ export async function answeringBuild(socket: string): Promise<ServerBuild | null
 	a.value.part();
 	const welcome = a.value.got[0];
 	return welcome.kind == MessageKind.Welcome
-		? { build: welcome.build, release: welcome.release, version: welcome.version } : null;
+		? {
+			build: welcome.build,
+			release: welcome.release,
+			version: welcome.version,
+			login: welcome.login,
+		} : null;
 }
 
 export async function askStatus(socket: string): Promise<Result<StatusReport, string>> {
@@ -317,11 +323,11 @@ export async function otherVersion(socket: string): Promise<string | null> {
 }
 
 test "a window replaces only a server of an older release" {
-	assert replaces({ build: "", release: "", version: 10 }, "b2", "0.2.0"), "a server before protocol 11 is older";
-	assert replaces({ build: "b1", release: "", version: 14 }, "b2", "0.2.0"), "a server before protocol 15 is older";
-	assert replaces({ build: "b1", release: "0.1.0", version: 15 }, "b2", "0.2.0");
-	assert !replaces({ build: "b3", release: "0.3.0", version: 15 }, "b2", "0.2.0"), "a newer server stays";
-	assert !replaces({ build: "b2", release: "0.2.0", version: 15 }, "b2", "0.2.0"), "the same build stays";
-	assert !replaces({ build: "b1", release: "0.2.0", version: 15 }, "b2", "0.2.0"), "a development build of the same release replaces nothing";
-	assert !replaces({ build: "b1", release: "0.1.0", version: 15 }, "b2", ""), "a window without a release replaces nothing";
+	assert replaces({ build: "", release: "", version: 10, login: 0 }, "b2", "0.2.0"), "a server before protocol 11 is older";
+	assert replaces({ build: "b1", release: "", version: 14, login: 0 }, "b2", "0.2.0"), "a server before protocol 15 is older";
+	assert replaces({ build: "b1", release: "0.1.0", version: 15, login: 0 }, "b2", "0.2.0");
+	assert !replaces({ build: "b3", release: "0.3.0", version: 15, login: 0 }, "b2", "0.2.0"), "a newer server stays";
+	assert !replaces({ build: "b2", release: "0.2.0", version: 15, login: 0 }, "b2", "0.2.0"), "the same build stays";
+	assert !replaces({ build: "b1", release: "0.2.0", version: 15, login: 0 }, "b2", "0.2.0"), "a development build of the same release replaces nothing";
+	assert !replaces({ build: "b1", release: "0.1.0", version: 15, login: 0 }, "b2", ""), "a window without a release replaces nothing";
 }

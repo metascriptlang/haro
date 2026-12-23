@@ -68,6 +68,7 @@ export struct WelcomePayload {
 	draining: boolean;
 	previous: PreviousMode;
 	panes: HeldPane[];
+	login: uint32 | null;
 }
 
 export struct SpawnedPayload { pid: uint32; }

@@ -194,6 +194,10 @@ no frame for a layout-only change until neon `2104058`.
   pane was closed before, and every haro-server with what that runs. On Windows a job object does it, and macOS
   hides the environment of its own programs, so one of those left without a parent is missed
   (`src/server/paneHost/sweep.ms`).
+- A server and its holders outlive a macOS logout, but what they start afterwards belongs to the login that
+  ended and cannot reach the next one's screen, keychain or clipboard. Protocol 17 tells the server's login, so
+  a window of another living login has it hand over to a new server, once per window, and new terminals go to a
+  holder of that login; those already open run on (`src/server/loginSession.ms`, `src/client/connect.ms`).
 - macOS ends a process coalition with its app. Measured 2026-12-11 with `proc_pidinfo`: window, server,
   holder and pane programs all sat in the app's coalition, so quitting the app ended every PTY. `start`
   therefore runs the server through a one-shot launchd job and holders disclaim responsibility

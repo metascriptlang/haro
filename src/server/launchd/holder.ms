@@ -3,14 +3,12 @@ when (macos) {
 	import { env, execPath } from "std/process";
 	import { BUNDLED_SERVER } from "../paths";
 	import { execDisclaimed } from "./exec";
-	import { launchctlWithin } from "./launchctl";
+	import { graphicLogin, loginLives } from "../loginSession";
 
-	@include("bsm/audit.h");
 	@include("dlfcn.h");
 	@include("unistd.h");
 
 	extern function getpid(): int32;
-	extern function getaudit_addr(info: Ptr<void>, size: int32): int32;
 	extern function dlopen(path: cstring, mode: int32): Ptr<void> | null;
 	extern function dlsym(handle: Ptr<void>, name: cstring): Ptr<void> | null;
 	extern const RTLD_LAZY: int32 from "RTLD_LAZY";
@@ -30,10 +28,7 @@ when (macos) {
 
 	const APPKIT = "/System/Library/Frameworks/AppKit.framework/AppKit";
 	const RESPONSIBLE_ENV = "_HARO_RESPONSIBLE_PID";
-	const GUI_CHECK_MS: int32 = 1000;
 	const ACCESSORY_POLICY: int64 = 1;
-	const AUDIT_GRAPHIC_FLAG: uint32 = 0x10;
-	const AUDIT_INFO_BYTES: int32 = 48;
 
 	function inBundle(exe: string): boolean {
 		return exe.endsWith(`/${BUNDLED_SERVER}`);
@@ -54,13 +49,6 @@ when (macos) {
 		const _set = env.set(RESPONSIBLE_ENV, `${getpid()}`);
 		const failed = execDisclaimed([bundledExe(), ...args]);
 		return `cannot disclaim holder responsibility (${failed})`;
-	}
-
-	function graphicSession(): int32 | null {
-		const info: uint32[] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-		const into = info as Span<uint32> as Ptr<void>;
-		if (getaudit_addr(into, AUDIT_INFO_BYTES) != 0) { return null; }
-		return (info[10] & AUDIT_GRAPHIC_FLAG) != 0 ? info[9] as int32 : null;
 	}
 
 	function registeredAsAccessory(): Result<void, string> {
@@ -94,13 +82,9 @@ when (macos) {
 	// represented after GUI programs started in its terminals quit.
 	export async function holderCheckIn(): Promise<Result<void, string>> {
 		if (!inBundle(bundledExe())) { return Result.ok(null); }
-		const session = graphicSession();
-		if (session === null) { return Result.ok(null); }
-		const usable = await launchctlWithin(
-			["print", `login/${session}`],
-			GUI_CHECK_MS,
-		);
-		if (!usable.ok) {
+		const login = graphicLogin();
+		if (login == 0) { return Result.ok(null); }
+		if (!(await loginLives(login))) {
 			return Result.err(
 				"GUI login unavailable; retaining headless holder startup",
 			);

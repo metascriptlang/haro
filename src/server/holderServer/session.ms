@@ -10,6 +10,7 @@ import {
 	parseHelloPayload,
 	push,
 } from "../holderProtocol";
+import { loginSession } from "../loginSession";
 import { CloseReason, Connection } from "../transport";
 import { command } from "./commands";
 import { pumpAll } from "./pump";
@@ -93,6 +94,7 @@ function hello(this h: Holder, link: Link, frame: HolderFrame): void {
 			draining: h.draining,
 			previous: h.previous,
 			panes: inventory,
+			login: loginSession(),
 		}),
 	);
 	for (const pane of ordered) {

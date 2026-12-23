@@ -12,10 +12,10 @@ import { commands, events, messages, pane, withContext } from "./rig";
 import { OLDEST_PROTOCOL, PROTOCOL_VERSION, greet } from "./version";
 
 const MESSAGE_FRAMES: string[] = [
-	"0000002000000000100100000051000000190000000f767420312e322e332b61626320" +
+	"0000002000000000110100000051000000190000000f767420312e322e332b61626320" +
 		"c3a9",
-	"00000025010000001000001092000000000000000c3466363466306131623263330000" +
-		"0005302e322e30",
+	"00000029010000001100001092000000000000000c3466363466306131623263330000" +
+		"0005302e322e300001871f",
 	"0000000002",
 	"0000010803000000020000000100000005466972737401000000010000005100000019" +
 		"00000002000000054275696c6401000000040000005000000018000000020000000100" +
@@ -155,6 +155,12 @@ const WELCOME_FRAMES: Greeting[] = [
 			"0000001f010000000f00000007000000027674000000043466363400000005302e" +
 				"322e30",
 	},
+	{
+		version: 17,
+		frame:
+			"00000023010000001100000007000000027674000000043466363400000005302e" +
+				"322e300001871f",
+	},
 ];
 
 const HEX_DIGITS = "0123456789abcdef";
@@ -264,9 +270,9 @@ test "a pane's context gains its fields at protocols 6, 9 and 10" {
 	}
 }
 
-test "a Welcome gains its build at protocol 11 and its release at 15" {
+test "a Welcome gains its build at protocol 11, its release at 15 and its login at 17" {
 	for (const w of WELCOME_FRAMES) {
-		const m = greet(w.version, 7, "vt", "4f64", "0.2.0");
+		const m = greet(w.version, 7, "vt", "4f64", "0.2.0", 100127);
 		assert encoded(m, w.version) == w.frame, `${w.version}`;
 		assert reencoded(w.frame, w.version) == w.frame, `${w.version}`;
 	}

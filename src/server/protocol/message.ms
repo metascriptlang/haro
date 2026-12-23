@@ -72,6 +72,7 @@ export struct Message = match (kind: MessageKind) {
 		vtBuild: string,
 		build: string,
 		release: string,
+		login: uint32,
 	},
 	MessageKind.Attach => {},
 	MessageKind.Layout => {

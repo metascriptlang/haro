@@ -219,7 +219,7 @@ function fakeHolder(
 			if (f.kind == KIND_HELLO) {
 				const _welcomed = conn.send(encodeWelcome({
 					version: HOLDER_VERSION, instance: "fake", pid: 1, build: "fake",
-					draining: false, previous: PreviousMode.None, panes: panes,
+					draining: false, previous: PreviousMode.None, panes: panes, login: null,
 				}));
 				for (const p of panes) { const _t = conn.send(encodeTail(p.id, firstWords())); }
 			} else if (f.kind == KIND_SPAWN) {

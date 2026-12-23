@@ -170,7 +170,7 @@ test "WelcomePayload roundtrip with panes: running and exited" {
 		pid: 42 as uint32,
 		build: "build-xyz",
 		draining: true,
-		previous: PreviousMode.Handover,
+		previous: PreviousMode.Handover, login: 100127,
 		panes: [
 			{ id: 1 as uint32, pid: 100 as uint32, cols: 80, rows: 24, exit: null },
 			{
@@ -218,7 +218,7 @@ test "WelcomePayload roundtrip: empty pane list and PreviousMode.None" {
 		pid: 1 as uint32,
 		build: "b",
 		draining: false,
-		previous: PreviousMode.None,
+		previous: PreviousMode.None, login: 100127,
 		panes: [],
 	};
 	const f = one(encodeWelcome(p));
@@ -230,10 +230,18 @@ test "WelcomePayload roundtrip: empty pane list and PreviousMode.None" {
 	}
 }
 
+test "a holder from before logins were told is read, and names none" {
+	const got = parseWelcomePayload([
+		...`{"version":1,"instance":"i","pid":7,"build":"b","draining":false,"previous":"Crash","panes":[]}`
+			.asBytes(),
+	]);
+	assert got.ok && got.value.login === null, got.ok ? "" : got.error;
+}
+
 test "WelcomePayload: PreviousMode.Crash roundtrips" {
 	const p: WelcomePayload = {
 		version: HOLDER_VERSION, instance: "i", pid: 1 as uint32, build: "b",
-		draining: false, previous: PreviousMode.Crash, panes: [],
+		draining: false, previous: PreviousMode.Crash, login: 100127, panes: [],
 	};
 	const encoded = encodeWelcome(p);
 	const got = parseWelcomePayload(encoded[HOLDER_HEADER_BYTES..encoded.length].slice());
@@ -367,7 +375,7 @@ test "split at every byte boundary yields the same frames" {
 		pid: 12345 as uint32,
 		build: "v1.0.0",
 		draining: false,
-		previous: PreviousMode.None,
+		previous: PreviousMode.None, login: 100127,
 		panes: [
 			{ id: 1 as uint32, pid: 54321 as uint32, cols: 80, rows: 24, exit: null },
 		],
@@ -601,7 +609,7 @@ test "a server's control frames keep the exact text version 1 writes" {
 test "a holder's control frames keep the exact text version 1 writes" {
 	const welcome = encodeWelcome({
 		version: 1, instance: "i", pid: 7 as uint32, build: "b",
-		draining: false, previous: PreviousMode.Crash,
+		draining: false, previous: PreviousMode.Crash, login: 100127,
 		panes: [
 			{ id: 1 as uint32, pid: 2 as uint32, cols: 80, rows: 24, exit: null },
 			{
@@ -614,7 +622,8 @@ test "a holder's control frames keep the exact text version 1 writes" {
 		`{"version":1,"instance":"i","pid":7,"build":"b","draining":false,` +
 		`"previous":"Crash","panes":[` +
 		`{"id":1,"pid":2,"cols":80,"rows":24,"exit":null},` +
-		`{"id":2,"pid":3,"cols":80,"rows":24,"exit":{"code":0,"signal":null}}]}`;
+		`{"id":2,"pid":3,"cols":80,"rows":24,"exit":{"code":0,"signal":null}}],` +
+		`"login":100127}`;
 	assert welcome[0] == KIND_WELCOME;
 	assert frameText(encodeSpawned(1 as uint32, { pid: 9 as uint32 })) ==
 		`104 1 0 0 0 9 0 0 0|{"pid":9}`;

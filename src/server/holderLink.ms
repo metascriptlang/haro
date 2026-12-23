@@ -35,6 +35,7 @@ import {
 import { CloseReason, Connection, connectToUnix } from "./transport";
 import { append } from "../pty/bytes";
 import { HARO_BUILD } from "./buildVersion";
+import { anotherLogin, loginSession } from "./loginSession";
 
 export const WELCOME_MS: int32 = 10000;
 export const BYE_MS: int32 = 6000;
@@ -260,10 +261,11 @@ function frame(this link: HolderLink, f: HolderFrame): void {
 	}
 }
 
-// Whether new terminals go to this holder: one of this build that is not draining.
+// Whether new terminals go to this holder: one of this build and login that is not draining.
 export function current(this link: HolderLink): boolean {
 	const w = link.welcome;
-	return w !== null && w.build == HARO_BUILD && !w.draining;
+	return w !== null && w.build == HARO_BUILD && !w.draining &&
+		!anotherLogin(w.login ?? 0, loginSession());
 }
 
 export function drain(this link: HolderLink): void {

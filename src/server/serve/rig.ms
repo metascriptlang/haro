@@ -70,6 +70,7 @@ when (!windows) {
 			resumeAgents: false,
 			resumeAfterMs: 0,
 			restartAfterMs: 50,
+			login: 0,
 		};
 	}
 

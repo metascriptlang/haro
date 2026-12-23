@@ -1,6 +1,7 @@
 import { HARO_BUILD } from "../buildVersion";
 import { Invocation } from "../cli";
 import { GRACE_MS, Holder, start as startHolder } from "../holderServer";
+import { graphicLogin, loginLives } from "../loginSession";
 import { leaveSession } from "./session";
 import { start } from "./start";
 import { logged } from "./stateLog";
@@ -8,6 +9,14 @@ import { logged } from "./stateLog";
 when (macos) {
 	import { argv } from "std/process";
 	import { holderCheckIn, holderDisclaim } from "../launchd/holder";
+}
+
+// A server started from a login that ended could reach nothing of the next one:
+// the next login's window starts it.
+async function startServer(inv: Invocation): Promise<void> {
+	const login = graphicLogin();
+	if (login != 0 && !(await loginLives(login))) { return; }
+	const _started = await start(inv, logged);
 }
 
 export async function hold(inv: Invocation): Promise<int32> {
@@ -32,7 +41,7 @@ export async function hold(inv: Invocation): Promise<int32> {
 		socket: socket,
 		build: HARO_BUILD,
 		graceMs: GRACE_MS,
-		launchCore: (): void => { const _starting = start(inv, logged); },
+		launchCore: (): void => { const _starting = startServer(inv); },
 		log: logged,
 	});
 	if (!held.ok) {

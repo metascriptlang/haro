@@ -25,6 +25,7 @@ export struct ServerSetup {
 	resumeAgents: boolean;
 	resumeAfterMs: int32;
 	restartAfterMs: int32;
+	login: uint32;
 }
 
 export struct Typed {

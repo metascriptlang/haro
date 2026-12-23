@@ -25,6 +25,7 @@ import {
 	introducedIn,
 	sentBuiltAt,
 	tellsBuild,
+	tellsLogin,
 	tellsRelease,
 } from "./version";
 
@@ -84,6 +85,7 @@ export function message(
 			const build = tellsBuild(version) ? try r.text() : "";
 			if (sentBuiltAt(version)) { const _builtAt = try r.i64(); }
 			const release = tellsRelease(version) ? try r.text() : "";
+			const login = tellsLogin(version) ? try r.u32() : 0;
 			Result.ok({
 				kind: MessageKind.Welcome,
 				version: version,
@@ -91,6 +93,7 @@ export function message(
 				vtBuild: vtBuild,
 				build: build,
 				release: release,
+				login: login,
 			})
 		},
 		MessageKind.Attach => Result.ok({ kind: MessageKind.Attach }),

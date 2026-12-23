@@ -1,6 +1,7 @@
 import { argv, exit } from "std/process";
 import { destinationOf } from "../client/destination";
 import { parseTool } from "../command/frontDoor";
+import { shareHiddenConsole } from "../process/hiddenConsole";
 import { readConfig } from "./configWatch";
 import { flagValue, hasFlag } from "./launch/flags";
 import { HaroApp, open } from "./launch/haroApp";
@@ -22,11 +23,16 @@ import { mark } from "./stats";
 import { writeViewFiles } from "./views/viewFiles";
 
 async function runAttached(app: HaroApp): Promise<int32> {
-	if (flagValue("--shell") !== null) {
-		fail(
-			"--shell picks the shell only on Windows; " +
-				"elsewhere the server runs command from config.ms",
-		);
+	const shell = flagValue("--shell");
+	if (shell !== null) {
+		when (windows) {
+			return await runShell(app, shell);
+		} else {
+			fail(
+				"--shell picks the shell only on Windows; " +
+					"elsewhere the server runs command from config.ms",
+			);
+		}
 	}
 	if (hasFlag("--smoke-attach")) {
 		return await runAttachSmoke(app);
@@ -49,6 +55,7 @@ async function runAttached(app: HaroApp): Promise<int32> {
 }
 
 async function runWindow(): Promise<int32> {
+	shareHiddenConsole();
 	const app = HaroApp.open();
 	app.stats.mark("main", Date.now());
 	app.config.readConfig();
@@ -57,12 +64,7 @@ async function runWindow(): Promise<int32> {
 	if (recording !== null) {
 		return await runReplay(app, recording);
 	}
-	when (windows) {
-		const command = flagValue("--shell") ?? app.config.loaded.config.command;
-		return await runShell(app, command);
-	} else {
-		return await runAttached(app);
-	}
+	return await runAttached(app);
 }
 
 async function main(): Promise<int32> {

@@ -100,7 +100,7 @@ export const gate = testSuite({
 	only: chosenTests,
 	inputs: [path("assets"), path("fixtures")],
 	after: [vt],
-	maxRss: 1.2e10,
+	maxRss: hostOs == "windows" ? 1.4e10 : 1.2e10,
 	optimize: shipped,
 });
 if (hostOs != "windows" && (chosenTests.length == 0 ||

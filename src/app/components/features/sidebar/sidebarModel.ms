@@ -9,6 +9,7 @@ import {
 	MAX_SIDEBAR_WIDTH,
 	SidebarSide,
 } from "../../../../config/config";
+import { narrowestFullCols } from "../../../../surface/surface";
 
 export interface SidebarModel {
 	shown: Accessor<boolean>;
@@ -21,9 +22,14 @@ export interface SidebarModel {
 export function open(
 	this typeof SidebarModel,
 	config: Accessor<Config>,
+	cellWidth: Accessor<number>,
 ): SidebarModel {
 	const [toggled, setToggled] = createSignal<boolean | null>(null);
 	const [dragged, setDragged] = createSignal<int32 | null>(null);
+	const configured = (): int32 => {
+		const cols = config().sidebarWidth;
+		return cols === null ? narrowestFullCols(cellWidth()) : cols as int32;
+	};
 	return {
 		shown: createMemo<boolean>(
 			(): boolean => toggled() ?? config().sidebarVisible,
@@ -32,7 +38,7 @@ export function open(
 			(): boolean => config().sidebarPosition == SidebarSide.Left,
 		),
 		cols: createMemo<int32>(
-			(): int32 => dragged() ?? (config().sidebarWidth as int32),
+			(): int32 => dragged() ?? configured(),
 		),
 		setToggled,
 		setDragged,

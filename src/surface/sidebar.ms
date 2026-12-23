@@ -108,6 +108,14 @@ export function sidebarPixels(cols: int32, cellWidth: float64): float64 {
 	return sidebarRailed(cols, cellWidth) ? SIDEBAR_RAIL_WIDTH : cols * cellWidth;
 }
 
+const SIDEBAR_COLS_UNMEASURED: int32 = 22;
+
+export function narrowestFullCols(cellWidth: float64): int32 {
+	return cellWidth <= 0
+		? SIDEBAR_COLS_UNMEASURED
+		: Math.ceil(SIDEBAR_RAIL_BELOW / cellWidth) as int32;
+}
+
 export function draggedSidebarCols(width: float64, cellWidth: float64): int32 {
 	return cellWidth <= 0 ? 1 : Math.max(Math.round(width / cellWidth), 1) as int32;
 }
@@ -116,6 +124,15 @@ test "a sidebar narrower than the rail threshold draws the rail at its own width
 	assert !sidebarRailed(20, 8) && sidebarPixels(20, 8) == 160;
 	assert sidebarRailed(19, 8) && sidebarPixels(19, 8) == SIDEBAR_RAIL_WIDTH;
 	assert sidebarPixels(1, 8) == SIDEBAR_RAIL_WIDTH;
+}
+
+test "the narrowest full sidebar is the fewest cells that stay above the rail threshold" {
+	for (const cell of [7.0, 7.8, 8.0, 8.7, 9.6, 13.0]) {
+		const cols = narrowestFullCols(cell);
+		assert !sidebarRailed(cols, cell) && sidebarRailed(cols - 1, cell),
+			`${cell}: ${cols}`;
+	}
+	assert narrowestFullCols(0) == SIDEBAR_COLS_UNMEASURED;
 }
 
 test "a dragged sidebar width rounds to whole cells and keeps at least one" {

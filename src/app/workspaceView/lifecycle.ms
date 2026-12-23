@@ -96,6 +96,7 @@ export function open(
 	const [tabRename, setTabRename] = createSignal<TabRenameView | null>(null);
 	const [shown, setShown] = createSignal<HostId>(0 as HostId);
 	const [config, setConfig] = createSignal<Config>(started, { equals: false });
+	const font = CellFont.open(started, host.fontFamily);
 	const store = openViewStore(host.viewStore, host.report.note);
 	const v: WorkspaceView = {
 		host,
@@ -116,7 +117,7 @@ export function open(
 		setShown,
 		pendingShow: null,
 		begun: false,
-		font: CellFont.open(started, host.fontFamily),
+		font,
 		confirm: ConfirmModel.open(),
 		hostDialog: HostDialogModel.open(),
 		paneMenu: PaneMenuModel.open(),
@@ -131,7 +132,7 @@ export function open(
 		setLayout,
 		tabs,
 		setTabs,
-		sidebar: SidebarModel.open(config),
+		sidebar: SidebarModel.open(config, font.metrics.cellWidth),
 		look: createMemo<FrameLook>((): FrameLook => lookOf(config())),
 		theme: createMemo<ViewTheme>((): ViewTheme => themeOf(config())),
 		inset: createMemo<float64>((): float64 => config().padding),

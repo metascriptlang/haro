@@ -76,7 +76,7 @@ export struct Config {
 	paneResizeStep: int64;
 	sidebarPosition: SidebarSide;
 	sidebarVisible: boolean;
-	sidebarWidth: int64;
+	sidebarWidth: int64 | null;
 	confirmClose: boolean;
 	agentResume: boolean;
 	newPaneCwd: PaneCwd;
@@ -90,7 +90,6 @@ const POINTS_PER_INCH: float64 = 72;
 export const MIN_FONT_SIZE: float64 = 1;
 export const MAX_FONT_SIZE: float64 = 255;
 const PANE_RESIZE_STEP: int64 = 10;
-const SIDEBAR_WIDTH: int64 = 22;
 export const MAX_SIDEBAR_WIDTH: int64 = 200;
 const SERVER_TAILNET_PORT: int32 = 7681;
 
@@ -142,7 +141,7 @@ export function defaults(): Config {
 		paneResizeStep: PANE_RESIZE_STEP,
 		sidebarPosition: SidebarSide.Left,
 		sidebarVisible: true,
-		sidebarWidth: SIDEBAR_WIDTH,
+		sidebarWidth: null,
 		confirmClose: true,
 		agentResume: true,
 		newPaneCwd: PaneCwd.Focused,

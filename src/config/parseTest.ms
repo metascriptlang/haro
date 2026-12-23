@@ -53,7 +53,7 @@ test "an empty config keeps every default" {
 	assert c.value.paneResizeStep == 10;
 	assert c.value.sidebarPosition == SidebarSide.Left;
 	assert c.value.sidebarVisible;
-	assert c.value.sidebarWidth == 22;
+	assert c.value.sidebarWidth === null;
 	assert c.value.confirmClose;
 	assert c.value.agentResume;
 	assert c.value.newPaneCwd == PaneCwd.Focused;

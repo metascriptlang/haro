@@ -77,8 +77,13 @@ function readResizeStep(v: JsonValue, key: string): Result<int64, string> {
 	return readWhole(v, key, 1, MAX_PANE_RESIZE_STEP, "cells");
 }
 
-function readSidebarWidth(v: JsonValue, key: string): Result<int64, string> {
-	return readWhole(v, key, MIN_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH, "cells");
+function readSidebarWidth(
+	v: JsonValue,
+	key: string,
+): Result<int64 | null, string> {
+	const cols: int64 | null =
+		try readWhole(v, key, MIN_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH, "cells");
+	return Result.ok(cols);
 }
 
 function readPort(v: JsonValue, key: string): Result<int32, string> {

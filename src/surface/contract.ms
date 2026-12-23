@@ -38,7 +38,7 @@ export struct SettingsView {
 	paneTitle: string;
 	sidebarPosition: string;
 	sidebarVisible: boolean;
-	sidebarWidth: int64;
+	sidebarWidth: int64 | null;
 }
 
 export struct TitleStrip {

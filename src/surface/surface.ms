@@ -1,8 +1,8 @@
 
 export {
 	PaneScroll, SidebarAgent, SidebarPane, SidebarTab, SidebarSession, SidebarHost, ViewTheme,
-	SIDEBAR_RAIL_WIDTH, counted, draggedSidebarCols, machineName, shownPath, sidebarPixels,
-	sidebarRailed,
+	SIDEBAR_RAIL_WIDTH, counted, draggedSidebarCols, machineName, narrowestFullCols,
+	shownPath, sidebarPixels, sidebarRailed,
 } from "./sidebar";
 export { ProgramNeed, ProgramState } from "../vt/programStatus";
 export {

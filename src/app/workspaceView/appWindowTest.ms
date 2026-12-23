@@ -27,6 +27,7 @@ import { FontId } from "../../../../void/src/void2d/font";
 import { AppCommandKind } from "../../command/command";
 import { defaults } from "../../config/config";
 import { Action } from "../../input/bindings";
+import { narrowestFullCols } from "../../surface/surface";
 import { HostPane } from "../../workspace/hosted";
 import { Axis, PaneId, Placed } from "../../workspace/tree";
 import {
@@ -711,6 +712,28 @@ test "a shown sidebar takes the pane area's spare width, so the pane area holds 
 		assert v.area.spare() == 0;
 	} finally {
 		await closeAll(t);
+	}
+}
+
+test "the sidebar opens at the narrowest width that still shows it in full" {
+	const notes = new Notes();
+	const v = openView(notes);
+	try {
+		v.connect();
+		const h = v.surface();
+		registerChromeFont();
+		notes.configured({
+			outcome: ConfigOutcome.Loaded,
+			config: defaults(),
+			family: CHROME_FONT_FAMILY,
+			error: "",
+		});
+		const cell = h.metrics.cellWidth();
+		assert cell > 0;
+		assert h.sidebarCols() == narrowestFullCols(cell),
+			`${h.sidebarCols()} cells of ${cell}`;
+	} finally {
+		await v.quit();
 	}
 }
 

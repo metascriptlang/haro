@@ -73,6 +73,12 @@ folder of its own under `~/.haro/versions`, checks that its server runs, and onl
 `~/.haro/bin` at it, under a lock, so a window never runs a half-unpacked server and two windows
 that install at once take turns.
 
+A host may still run the server from before that install. The proxy belongs to the installed one,
+so before it bridges it asks a running server of an older release to hand its programs over and
+starts the installed server, which takes them over: the shells keep running and every attached
+window attaches again. A server too old to hand over (before protocol 13) keeps its shells and
+stays until its last one closes (`src/server/control.ms` `retireOlder`).
+
 ## Slow links
 
 A remote host's sidebar row shows its smoothed round trip, `rtx · 42 ms`, measured by a ping each

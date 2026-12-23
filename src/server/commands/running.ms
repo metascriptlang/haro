@@ -1,6 +1,6 @@
 import { readFile } from "std/fs";
 import { Invocation } from "../cli";
-import { askRestart, askStatus, askStop } from "../control";
+import { askRestart, askStatus, askStop, retireOlder } from "../control";
 import { proxy } from "../proxy";
 import { socketPath } from "../transport";
 import { start } from "./start";
@@ -57,6 +57,10 @@ export function logs(inv: Invocation): int32 {
 }
 
 export async function bridged(inv: Invocation): Promise<int32> {
+	const retired = await retireOlder(socketPath());
+	if (!retired.ok) {
+		logged(`haro-server proxy: the older server stays: ${retired.error}`);
+	}
 	const done = await proxy(
 		socketPath(),
 		async (): Promise<boolean> => (await start(inv, logged)) == 0,

@@ -1,7 +1,7 @@
 import { removeAll } from "std/fs";
 import { join } from "std/fs/path";
 import { tmpDir } from "std/os";
-import { askStatus, askStop, answeringPid, nobody, otherVersion, otherVersionAdvice } from "./control";
+import { askStatus, askStop, answeringPid, nobody, otherVersion, otherVersionAdvice, retireOlder } from "./control";
 import { MAX_SCREEN_BYTES, MessageKind, encode } from "./protocol";
 import { CloseReason, Connection, listenUnix } from "./transport";
 import { Server, start } from "./serve";
@@ -50,6 +50,27 @@ when (!windows) {
 		while (code < 0 && Date.now() < deadline) { await sleepAsync(5); }
 		assert code == 0;
 		assert await answeringPid(socket) === null;
+		const _removed = removeAll(socket.slice(0, socket.lastIndexOf("/")));
+	}
+
+	test "a server retires for an install of a newer release, and stays for any other" {
+		const socket = socketIn("retired");
+		const s = await serving(socket);
+		let code: int32 = -1;
+		s.finished.then((c: int32): void => { code = c; });
+		const same = await retireOlder(socket);
+		assert same.ok && !same.value;
+		const unreleased = await retireOlder(socket, "other", "");
+		assert unreleased.ok && !unreleased.value;
+		assert await answeringPid(socket) == getpid();
+		const newer = await retireOlder(socket, "other", "9.0.0");
+		assert newer.ok && newer.value, newer.ok ? "it stayed" : newer.error;
+		const deadline = Date.now() + 5000;
+		while (code < 0 && Date.now() < deadline) { await sleepAsync(5); }
+		assert code == 0;
+		assert await answeringPid(socket) === null;
+		const gone = await retireOlder(socket, "other", "9.0.0");
+		assert gone.ok && !gone.value;
 		const _removed = removeAll(socket.slice(0, socket.lastIndexOf("/")));
 	}
 

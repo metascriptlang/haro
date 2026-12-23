@@ -12,6 +12,7 @@ import {
 	refusesVersion,
 } from "./protocol";
 import { CloseReason, Connection, PeerProgram, connectToUnix, peerProgram } from "./transport";
+import { HARO_BUILD, HARO_RELEASE, newerRelease } from "./buildVersion";
 import { CommandKind, Direction } from "../workspace/workspace";
 import { PaneId } from "../workspace/tree";
 
@@ -194,6 +195,31 @@ export async function askRestart(
 	return await gone(a, socket, "restart");
 }
 
+// Only a server of an older release is replaced, so two windows of different builds never take turns
+// replacing it: the older window attaches to the newer server.
+export function replaces(running: ServerBuild, build: string, release: string): boolean {
+	return running.build != build && newerRelease(release, running.release);
+}
+
+// A machine reached over ssh may still run the server from before its last
+// install: that one hands its programs over and exits, and the caller starts
+// the installed one. One too old to hand over keeps its shells and stays.
+export async function retireOlder(
+	socket: string,
+	build: string = HARO_BUILD,
+	release: string = HARO_RELEASE,
+): Promise<Result<boolean, string>> {
+	const running = await answeringBuild(socket);
+	if (
+		running === null || !handsOver(running.version) ||
+		!replaces(running, build, release)
+	) {
+		return Result.ok(false);
+	}
+	const _pid = try await askRestart(socket);
+	return Result.ok(true);
+}
+
 export async function askFocus(socket: string, from: PaneId, direction: Direction): Promise<Result<void, string>> {
 	const a = try await greeted(socket);
 	const bytes = encode({
@@ -287,4 +313,14 @@ export async function otherVersion(socket: string): Promise<string | null> {
 	}
 	a.part();
 	return null;
+}
+
+test "a window replaces only a server of an older release" {
+	assert replaces({ build: "", release: "", version: 10 }, "b2", "0.2.0"), "a server before protocol 11 is older";
+	assert replaces({ build: "b1", release: "", version: 14 }, "b2", "0.2.0"), "a server before protocol 15 is older";
+	assert replaces({ build: "b1", release: "0.1.0", version: 15 }, "b2", "0.2.0");
+	assert !replaces({ build: "b3", release: "0.3.0", version: 15 }, "b2", "0.2.0"), "a newer server stays";
+	assert !replaces({ build: "b2", release: "0.2.0", version: 15 }, "b2", "0.2.0"), "the same build stays";
+	assert !replaces({ build: "b1", release: "0.2.0", version: 15 }, "b2", "0.2.0"), "a development build of the same release replaces nothing";
+	assert !replaces({ build: "b1", release: "0.1.0", version: 15 }, "b2", ""), "a window without a release replaces nothing";
 }

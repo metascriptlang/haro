@@ -23,13 +23,15 @@ int ptyResize(int id, int cols, int rows, int widthPx, int heightPx);
 int ptyExited(int id);
 int ptyExitCode(int id);
 void ptyClose(int id);
+int ptyChildPid(int id);
 #ifdef _WIN32
+void ptyTerminate(int id);
+int64_t ptyJobPids(int id, uint32_t* pids, int64_t room);
 #define PTY_TREE_FAILED (-1)
 #define PTY_TREE_TRUNCATED (-2)
 int64_t ptyTreeNames(int id, uint8_t* buf, int64_t cap);
 #else
 int ptyMaster(int id);
-int ptyChildPid(int id);
 int ptyExitSignal(int id);
 #endif
 uint8_t** ptyEnviron(void);

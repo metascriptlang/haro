@@ -22,6 +22,7 @@ typedef struct {
 	HANDLE input;
 	HANDLE output;
 	HANDLE process;
+	HANDLE job;
 	HANDLE reader;
 	HANDLE waiter;
 	HANDLE writer;
@@ -288,10 +289,26 @@ uint8_t** ptyEnviron(void) {
 
 static void teardown(Pty* p);
 
+// Everything the program starts goes with it: the job ends its processes when
+// its last handle closes, this process dying included. Breakaway lets a server
+// or holder started from inside a pane outlive the pane.
+static HANDLE paneJob(void) {
+	HANDLE job = CreateJobObjectW(NULL, NULL);
+	JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits;
+	memset(&limits, 0, sizeof limits);
+	limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_BREAKAWAY_OK;
+	if (job && !SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof limits)) {
+		CloseHandle(job);
+		return NULL;
+	}
+	return job;
+}
+
 static int openIn(
 	Pty* p, const char* commandLine, const char* cwd, const uint8_t* envBlock, int64_t envLen,
 	int cols, int rows, int widthPx, int heightPx
 ) {
+	if (commandLine[strspn(commandLine, " \t\n")] == '\0') return PTY_OPEN_BLANK_COMMAND;
 	if (envLen > 0 && envBlock[envLen - 1] != '\0') return PTY_OPEN_BAD_ENV;
 	wchar_t* wideEnv = widenedBlock(envBlock, envLen);
 	if (!wideEnv) return PTY_OPEN_BAD_ENV;
@@ -328,17 +345,22 @@ static int openIn(
 	memset(&si, 0, sizeof si);
 	si.StartupInfo.cb = sizeof si;
 	si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+	si.StartupInfo.hStdInput = INVALID_HANDLE_VALUE;
+	si.StartupInfo.hStdOutput = INVALID_HANDLE_VALUE;
+	si.StartupInfo.hStdError = INVALID_HANDLE_VALUE;
 	si.lpAttributeList = attrs;
 	wchar_t* wide = expanded(widened(commandLine));
 	wchar_t* wideCwd = cwd[0] != '\0' ? widened(cwd) : NULL;
 	PROCESS_INFORMATION pi;
 	memset(&pi, 0, sizeof pi);
-	int ok = attrs && wide && (cwd[0] == '\0' || wideCwd)
+	HANDLE job = paneJob();
+	int ok = job && attrs && wide && (cwd[0] == '\0' || wideCwd)
 		&& InitializeProcThreadAttributeList(attrs, 1, 0, &attrSize)
 		&& UpdateProcThreadAttribute(
 			attrs, 0, PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, console, sizeof console, NULL, NULL)
 		&& CreateProcessW(
-			NULL, wide, NULL, NULL, FALSE, EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT,
+			NULL, wide, NULL, NULL, FALSE,
+			EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT | CREATE_SUSPENDED,
 			wideEnv, wideCwd,
 			&si.StartupInfo, &pi);
 	if (attrs) {
@@ -348,18 +370,27 @@ static int openIn(
 	free(wide);
 	free(wideCwd);
 	free(wideEnv);
+	if (ok && !AssignProcessToJobObject(job, pi.hProcess)) {
+		TerminateProcess(pi.hProcess, 1);
+		CloseHandle(pi.hThread);
+		CloseHandle(pi.hProcess);
+		ok = 0;
+	}
 	if (!ok) {
+		if (job) CloseHandle(job);
 		api.close(console);
 		CloseHandle(inWrite);
 		CloseHandle(outRead);
 		return PTY_OPEN_EXEC_FAILED;
 	}
+	ResumeThread(pi.hThread);
 	CloseHandle(pi.hThread);
 
 	p->console = console;
 	p->input = inWrite;
 	p->output = outRead;
 	p->process = pi.hProcess;
+	p->job = job;
 	p->exitCode = -1;
 	InitializeCriticalSection(&p->lock);
 	InitializeConditionVariable(&p->space);
@@ -464,6 +495,31 @@ int ptyExitCode(int id) {
 	return code;
 }
 
+int ptyChildPid(int id) {
+	Pty* p = slot(id);
+	return p ? (int)GetProcessId(p->process) : -1;
+}
+
+void ptyTerminate(int id) {
+	Pty* p = slot(id);
+	if (p) TerminateJobObject(p->job, 1);
+}
+
+int64_t ptyJobPids(int id, uint32_t* pids, int64_t room) {
+	Pty* p = slot(id);
+	if (!p) return -1;
+	struct {
+		JOBOBJECT_BASIC_PROCESS_ID_LIST list;
+		ULONG_PTR more[255];
+	} held;
+	memset(&held, 0, sizeof held);
+	QueryInformationJobObject(p->job, JobObjectBasicProcessIdList, &held, sizeof held, NULL);
+	int64_t count = held.list.NumberOfProcessIdsInList;
+	if (count > room) count = room;
+	for (int64_t i = 0; i < count; i++) pids[i] = (uint32_t)held.list.ProcessIdList[i];
+	return count;
+}
+
 int64_t ptyTreeNames(int id, uint8_t* buf, int64_t cap) {
 	Pty* p = slot(id);
 	if (!p) return PTY_TREE_FAILED;
@@ -535,6 +591,7 @@ static void teardown(Pty* p) {
 	WakeAllConditionVariable(&p->space);
 	WakeAllConditionVariable(&p->pending);
 	LeaveCriticalSection(&p->lock);
+	TerminateJobObject(p->job, 1);
 	TerminateProcess(p->process, 1);
 	if (p->waiter) {
 		WaitForSingleObject(p->waiter, INFINITE);
@@ -549,6 +606,7 @@ static void teardown(Pty* p) {
 	if (p->waiter) CloseHandle(p->waiter);
 	if (p->writer) CloseHandle(p->writer);
 	CloseHandle(p->process);
+	CloseHandle(p->job);
 	if (p->ready) CloseHandle(p->ready);
 	DeleteCriticalSection(&p->lock);
 	free(p->in.data);

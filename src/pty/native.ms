@@ -26,4 +26,5 @@ export extern function ptyEnviron(): Ptr<Ptr<char>>;
 
 when (windows) {
 	export extern function ptyTreeNames(id: int32, buf: Span<uint8>): int64;
+	export extern function ptyJobPids(id: int32, pids: Span<uint32>): int64;
 }

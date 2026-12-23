@@ -3,20 +3,23 @@ import { childEnv, envBlock } from "./childEnv";
 import { langEntry } from "./locale";
 import { ptyOpen, ptyRead, ptyWrite } from "./native";
 import {
+	ptyChildPid,
 	ptyClose,
 	ptyExitCode,
 	ptyExited,
 	ptyResize,
 	ptyWait,
 } from "./nativePty.h";
+import { argvOf } from "./processes";
 import { ShellLaunch, bashMajorOf, launchOf } from "./shellIntegration";
 import { Pty, PtyError } from "./transport";
 
 when (windows) {
-	import { ptyTreeNames } from "./native";
-	import { jobRunning, newestProgram } from "./processes";
+	import { ptyJobPids, ptyTreeNames } from "./native";
+	import { inFront, jobProcesses, jobRunning } from "./processes";
 
 	const PTY_TREE_NAMES_CAPACITY = 16384;
+	const JOB_PIDS_CAPACITY = 256;
 
 	function treeNames(p: NativePty): string | null {
 		let names: Vec<uint8> = new Array(PTY_TREE_NAMES_CAPACITY);
@@ -25,8 +28,8 @@ when (windows) {
 	}
 } else {
 	import { env } from "std/process";
-	import { ptyChildPid, ptyExitSignal, ptyMaster } from "./nativePty.h";
-	import { argvOf, processName } from "./processes";
+	import { ptyExitSignal, ptyMaster } from "./nativePty.h";
+	import { processName } from "./processes";
 
 	@include("unistd.h");
 	@include("termios.h");
@@ -190,10 +193,14 @@ export function busy(this p: NativePty): boolean {
 }
 
 export function foregroundGroup(this p: NativePty): int32 {
+	if (ptyExited(p.id) != 0) { return 0; }
 	when (windows) {
-		return -1;
+		let pids: Vec<uint32> = new Array(JOB_PIDS_CAPACITY);
+		const n = ptyJobPids(p.id, pids);
+		if (n <= 0) { return 0; }
+		const root = ptyChildPid(p.id) as uint32;
+		return inFront(root, jobProcesses(pids[0..n as int32])) as int32;
 	} else {
-		if (ptyExited(p.id) != 0) { return 0; }
 		return tcgetpgrp(ptyMaster(p.id));
 	}
 }
@@ -207,14 +214,8 @@ export function foregroundName(this p: NativePty, group: int32): string {
 }
 
 export function foreground(this p: NativePty): string[] {
-	when (windows) {
-		if (ptyExited(p.id) != 0) { return []; }
-		const newest = newestProgram(treeNames(p) ?? "");
-		return newest == "" ? [] : [newest];
-	} else {
-		const group = p.foregroundGroup();
-		return group > 0 ? argvOf(group) : [];
-	}
+	const group = p.foregroundGroup();
+	return group > 0 ? argvOf(group) : [];
 }
 
 export function readsUnseen(this p: NativePty): boolean {

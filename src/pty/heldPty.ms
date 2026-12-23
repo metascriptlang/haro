@@ -1,9 +1,10 @@
 import { NativePty, busy, close, exitCode, exitSignal, foregroundGroup, foregroundName, read, readsUnseen, resize, wait, write } from "./pty";
+import { ptyChildPid } from "./nativePty.h";
 import { PtyError } from "./transport";
 
 when (windows) {
+	import { ptyTerminate } from "./nativePty.h";
 } else {
-	import { ptyChildPid } from "./nativePty.h";
 	@include("signal.h");
 	extern function kill(pid: int32, sig: int32): int32;
 }
@@ -62,11 +63,7 @@ export class TailRing {
 }
 
 export function childPid(this p: NativePty): uint32 {
-	when (windows) {
-		return 0 as uint32;
-	} else {
-		return ptyChildPid(p.id) as uint32;
-	}
+	return ptyChildPid(p.id) as uint32;
 }
 
 // One terminal a holder keeps for whichever server is attached. It always reads, so programs never stall on
@@ -125,10 +122,12 @@ export class HeldPty {
 	}
 
 	// The foreground job, or the program itself when the terminal has none.
+	// Windows has no signal to ask a program with: any ends the pane's job.
 	signal(sig: int32): void {
+		if (this._drained) { return; }
 		when (windows) {
+			ptyTerminate(this.native.id);
 		} else {
-			if (this._drained) { return; }
 			const own = ptyChildPid(this.native.id);
 			const group = this.native.foregroundGroup();
 			const target: int32 = group > 0 ? group : own;

@@ -15,7 +15,7 @@ import {
 	wait,
 	write,
 } from "./pty";
-import { jobRunning, newestProgram, nulSeparated, procArgs } from "./processes";
+import { JobProcess, inFront, jobRunning, nulSeparated, procArgs } from "./processes";
 import { comSpecCommand, envBlock, mergedEnv, sortedByName } from "./childEnv";
 import { ensureDir, normalize, remove, removeAll, writeFile } from "std/fs";
 import { tmpDir } from "std/os";
@@ -123,10 +123,23 @@ test "a process's arguments are read past its executable path and stop at argc" 
 	assert nulSeparated("a\x00b".asBytes(), 9).join(",") == "a,b";
 }
 
-test "a console tree's newest program is its last one that is not a console host" {
-	assert newestProgram("cmd.exe\nconhost.exe\nnode.exe\n") == "node";
-	assert newestProgram("pwsh.exe\nOpenConsole.exe\n") == "pwsh";
-	assert newestProgram("") == "";
+test "the program in front of a Windows terminal is the newest one its shell started, through nested shells and past console hosts" {
+	const p = (pid: uint32, parent: uint32, name: string): JobProcess =>
+		({ pid, parent, started: pid as uint64, name });
+	const shell = p(10, 1, "powershell.exe");
+	assert inFront(10, [shell]) == 10, "only the shell";
+	assert inFront(10, [
+		shell, p(11, 10, "node.exe"), p(12, 10, "claude.exe"),
+		p(13, 10, "conhost.exe"), p(14, 12, "node.exe"),
+	]) == 12, "a helper of the program and a console host stay behind it";
+	assert inFront(10, [
+		p(10, 1, "CMD.EXE"), p(11, 10, "pwsh.exe"), p(12, 11, "claude.exe"),
+	]) == 12, "a shell started from a shell";
+	assert inFront(10, [p(10, 1, "node.exe"), p(11, 10, "ping.exe")]) == 10,
+		"a program run without a shell";
+	assert inFront(10, [shell, p(9, 10, "old.exe")]) == 10,
+		"a process older than its parent only reuses that pid";
+	assert inFront(10, []) == 10;
 }
 
 test "a child's output reaches read and its exit ends the stream" {
@@ -608,13 +621,14 @@ when (windows) {
 		});
 	}
 
-	test "the foreground program is the newest one in the console tree, then the shell again" {
+	test "the foreground program is the one the shell runs, with its arguments, then the shell again" {
 		const command = "cmd.exe /c \"ping -n 3 127.0.0.1 > nul & set /p line=\"";
 		assert withPty(command, (p: NativePty): void => {
 			const pty = p.toPty();
-			assert pty.foregroundBecomes("ping", 5000), pty.foreground().join(" ");
-			assert p.foreground().join(" ").toLowerCase() == "ping";
-			assert pty.foregroundBecomes("cmd", 5000), pty.foreground().join(" ");
+			assert pty.foregroundBecomes("ping -n 3 127.0.0.1", 5000),
+				pty.foreground().join(" ");
+			assert pty.foregroundBecomes(command.replaceAll("\"", ""), 5000),
+				pty.foreground().join(" ");
 		});
 	}
 

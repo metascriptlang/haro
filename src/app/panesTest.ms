@@ -220,6 +220,7 @@ when (!windows) {
 		const resized = await ran(ws, p, { kind: CommandKind.Resize, direction: Direction.Left, cells: 5 }, seen);
 		const cols = colsOf(resized, 2);
 		assert cols == 45, `${cols}`;
+		while (second.model.sizeTimer !== null) { await sleepAsync(1); }
 		second.model.io.text(`printf '\\033]7;file://localhost/%s\\007' "$(stty size | tr ' ' x)"\r`, 0);
 		assert await second.reportsPwd(`file://localhost/${ROWS}x${cols}`);
 

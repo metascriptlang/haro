@@ -206,8 +206,14 @@ no frame for a layout-only change until neon `2104058`.
   workspace saves each pane's context; after a handover the next server puts the reports, ended turns and
   seen turns back into the adopted pane. It does so after the first fit, because the vt session is made
   at the first fit with its seed and `vtOf()` is null before it. A shell prompt settles every unfinished
-  report (`src/vt/programEffects.ms` `semanticPrompt`), which a foreground agent never meets. After a crash only
-  the holder's tail speaks for a pane's status.
+  report (`src/vt/programEffects.ms` `semanticPrompt`), which a foreground agent never meets. After a crash or
+  a relink the holder's tail repeats reports the kept context already counted, so the replay sets their final
+  word and ends at most the one turn that was running (`src/vt/programStatus.ms` `replayOver`); a turn that
+  began and ended entirely while no server ran is not counted.
+- Several programs may start the next server at once: the app, a window that reconnects, and each holder 3 s
+  after its server left. Measured 2026-12-20 on a loaded Mac, a handover of 15 panes took 8 s to answer, so
+  two holders each started a server that only exited. A starter therefore waits while another server holds
+  the core lock, and starts one only once that lock is free (`src/server/commands/start.ms`).
 - `views.ms` reload, msc `181110e5e`, rtx, ReleaseSafe test build, one small component, tree
   `5797bf4a42b777953cf47896ed4d2a3f4267ee00`: first load 5.8 s, warm save 1.2-1.5 s, RSS up 28-54 MB per
   save. In a split run, `saveGuest` (the kept compiler session) took about 88% of a save and most of the

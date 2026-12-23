@@ -87,10 +87,10 @@ export async function startHeld(
 
 // A terminal the holder kept across the last server: its screen comes back from
 // the snapshot the last server saved on a handover (exact), or else from the
-// holder's tail; full-screen programs repaint after a tail. After a handover
-// the pane also gets back what its kept context recorded of the program (its
-// status reports, ended and seen turns), which the screen does not carry; after
-// a crash only the tail speaks for it.
+// holder's tail; full-screen programs repaint after a tail. The pane also gets
+// back what its kept context recorded of the program (its status reports, ended
+// and seen turns), which the screen does not carry; without a handover the tail
+// repeats reports that context already counted.
 export async function adoptHeld(
 	this h: PaneHost,
 	link: HolderLink,
@@ -110,9 +110,10 @@ export async function adoptHeld(
 		return TermError.PtyOpenFailed;
 	}
 	shell.fit(waiting.cols, waiting.rows, 0, 0);
-	if (handover && kept !== null) {
+	if (kept !== null) {
 		const programs: ProgramReport[] = [...kept.programs];
-		shell.restorePrograms(move programs, kept.turns);
+		const replaying = !handover && waiting.bytes.length > 0;
+		shell.restorePrograms(move programs, kept.turns, replaying);
 		pane.context.value.programs = [...kept.programs];
 		pane.context.value.turns = kept.turns;
 		pane.context.value.seen = kept.seen < kept.turns ? kept.seen : kept.turns;

@@ -1,5 +1,6 @@
 import { closed } from "../../controller/shell";
 import { TermError } from "../../controller/term";
+import { copied } from "../../workspace/paneContext";
 import { PaneId, cellRect } from "../../workspace/tree";
 import {
 	HOLDER_DIAL_MS,
@@ -84,7 +85,12 @@ async function takeBack(
 	const refused =
 		waiting === null
 			? TermError.PtyOpenFailed
-			: await h.adoptHeld(link, id, cellRect(0, 0, waiting.cols, waiting.rows));
+			: await h.adoptHeld(
+				link,
+				id,
+				cellRect(0, 0, waiting.cols, waiting.rows),
+				pane.context.value.copied(),
+			);
 	h.starting = h.starting.filter((p: PaneId): boolean => p != id);
 	const cancelled = h.cancelled.includes(id);
 	h.cancelled = h.cancelled.filter((p: PaneId): boolean => p != id);

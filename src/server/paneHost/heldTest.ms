@@ -6,7 +6,7 @@ when (!windows) {
 	import { TermError } from "../../controller/term";
 	import { CommandKind, Workspace, WorkspaceCommand, apply, create } from "../../workspace/workspace";
 	import {
-		HostLaunch, PaneHost, PaneSink, adopt, apply as applyEvent, busy, closeAll, contexts, dropUnclaimed, endHeld, handover, open, paneOf, reopen,
+		HostLaunch, PaneHost, PaneSink, adopt, apply as applyEvent, busy, closeAll, contexts, dropUnclaimed, endHeld, handover, looked, open, paneOf, reopen,
 		snapshot, write,
 	} from "./index";
 	import { ProgramState } from "../../vt/programStatus";
@@ -438,6 +438,40 @@ when (!windows) {
 		}
 	}
 
+	const TURN = "printf '\\033]7501;state=working:app=build\\007\\033]7501;state=done:app=build\\007'\r";
+
+	test "a server that vanished leaves its pane's agent status: the next server counts the turn that was running, not the ones already counted" {
+		const r = await rig();
+		const launch: HostLaunch = { command: "exec sh -m", shellScripts: null, startIn: tmpDir(), originCwd: false };
+		let next: PaneHost | null = null;
+		try {
+			await ran(r, { kind: CommandKind.NewTab });
+			assert typed(r, 1, TURN) && typed(r, 1, TURN);
+			assert await until((): boolean => (r.host.contexts()[0]?.turns ?? 0) == 2), r.seen.fatal;
+			let kept = r.host.contexts()[0];
+			kept.turns = 5;
+			kept.seen = 5;
+			kept.programs[0].state = ProgramState.Working;
+			r.link.relink = null;
+			r.link.conn.close();
+			await sleepAsync(100);
+			const n = PaneHost.open(launch, sinkOf(r.seen),
+				async (): Promise<Result<HolderLink, string>> => Result.err("no new holder in this test"), "");
+			next = n;
+			n.adopt([await linked(r.socket)]);
+			const refused = await n.reopen(1 as PaneId, { x: 0, y: 0, cols: COLS, rows: ROWS }, "", kept);
+			assert refused === null, r.seen.fatal;
+			assert await until((): boolean => (n.contexts()[0]?.turns ?? 0) == 6),
+				`turns ${n.contexts()[0]?.turns ?? 0}`;
+			const back = n.contexts()[0];
+			assert back.seen == 5 && back.programs.length == 1 && back.programs[0].state == ProgramState.Done;
+		} finally {
+			if (next !== null) { await next.endHeld(); await next.closeAll(); }
+			r.holder.stop();
+			cleanUp(r.socket);
+		}
+	}
+
 	test "a server that vanished is taken over too: the next server adopts the shell and rebuilds its screen from the holder's tail" {
 		const r = await rig();
 		let next: PaneHost | null = null;
@@ -474,9 +508,16 @@ when (!windows) {
 			await ran(r, { kind: CommandKind.NewTab });
 			assert typed(r, 1, "MARK=relinked-$((7 * 7)); echo before-$((1 + 1))\r");
 			assert await until((): boolean => printed(r, 1).includes("before-2")), printed(r, 1);
+			assert typed(r, 1, TURN) && typed(r, 1, TURN);
+			assert await until((): boolean => (r.host.contexts()[0]?.turns ?? 0) == 2), r.seen.fatal;
+			assert r.host.looked(1 as PaneId, 2);
 			const pid = pidOf(r, 1);
 			r.link.conn.close();
 			assert await until((): boolean => r.seen.replaced == "1 "), r.seen.fatal;
+			assert await until((): boolean => {
+				const c = r.host.contexts()[0];
+				return c.turns == 2 && c.seen == 2 && c.programs.length == 1;
+			}), "the agent's seen turns did not come back";
 			assert pidOf(r, 1) == pid && r.seen.exits == "", `pid ${pidOf(r, 1)} was ${pid}, exits ${r.seen.exits}`;
 			assert (await screenOf(r.host)).includes("before-2"), "the tail did not rebuild the screen";
 			r.seen.printed.set(1, "");

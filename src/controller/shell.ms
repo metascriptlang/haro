@@ -237,6 +237,7 @@ export actor Shell {
 		const io = this.io;
 		if (io === null) { return null; }
 		let got = io.drainOutput();
+		if (!got.more) { vtIn(io)?.effects.programs.endReplay(); }
 		return move got;
 	}
 
@@ -285,10 +286,18 @@ export actor Shell {
 
 	startedIn(): string { return this.initialDirectory; }
 
-	restorePrograms(records: ProgramReport[], turns: uint64): void {
+	restorePrograms(
+		records: ProgramReport[],
+		turns: uint64,
+		replaying: boolean,
+	): void {
 		const vt = vtIn(this.io);
 		if (vt === null) { return; }
-		vt.effects.programs.restore(records, turns);
+		if (replaying) {
+			vt.effects.programs.replayOver(records, turns);
+		} else {
+			vt.effects.programs.restore(records, turns);
+		}
 	}
 
 	programStatus(): ProgramSnapshot {

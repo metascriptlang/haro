@@ -31,10 +31,15 @@ export interface ProgramReports {
 	revision: uint64;
 	turns: uint64;
 	error: string;
+	replaying: boolean;
+	workedBefore: boolean;
 }
 
 export function create(this typeof ProgramReports): ProgramReports {
-	return { records: [], updatedAt: [], revision: 0, turns: 0, error: "" };
+	return {
+		records: [], updatedAt: [], revision: 0, turns: 0, error: "",
+		replaying: false, workedBefore: false,
+	};
 }
 
 function rootWorking(this reports: ProgramReports): boolean {
@@ -43,6 +48,7 @@ function rootWorking(this reports: ProgramReports): boolean {
 }
 
 function endTurn(this reports: ProgramReports, wasWorking: boolean): void {
+	if (reports.replaying) { return; }
 	if (wasWorking && !reports.rootWorking()) { reports.turns += 1; }
 }
 
@@ -125,6 +131,23 @@ export function restore(this reports: ProgramReports, records: ProgramReport[], 
 	}
 	reports.revision += 1;
 	reports.turns = turns;
+}
+
+export function replayOver(
+	this reports: ProgramReports,
+	records: ProgramReport[],
+	turns: uint64,
+): void {
+	reports.restore(records, turns);
+	reports.workedBefore = reports.rootWorking();
+	reports.replaying = true;
+}
+
+export function endReplay(this reports: ProgramReports): void {
+	if (!reports.replaying) { return; }
+	reports.replaying = false;
+	reports.revision += 1;
+	reports.endTurn(reports.workedBefore);
 }
 
 export function appOf(reports: ProgramReport[], id: string): string {
@@ -241,4 +264,27 @@ test "restore puts back a server's reports and ended turns, keeping the newest w
 	assert reports.turns == 7 && reports.revision > before;
 	reports.replace(sample("new", ""));
 	assert !reports.records.some((r: ProgramReport): boolean => r.id == "2"), "the oldest restored report is evicted first";
+}
+
+test "a replayed tail repeats counted turns once at most: only a turn running at the crash ends with it" {
+	const working = sample("", "agent");
+	const done: ProgramReport = { ...working, state: ProgramState.Done };
+	const tail = [working, done, working, done];
+	const counted = ProgramReports.create();
+	counted.replayOver([done], 5);
+	for (const r of tail) { counted.replace(r); }
+	counted.endReplay();
+	assert counted.turns == 5 && counted.records[0].state == ProgramState.Done;
+	const running = ProgramReports.create();
+	running.replayOver([working], 5);
+	for (const r of tail) { running.replace(r); }
+	running.endReplay();
+	assert running.turns == 6;
+	running.replace(working);
+	running.replace(done);
+	assert running.turns == 7, "a turn after the replay counts again";
+	const silent = ProgramReports.create();
+	silent.replayOver([working], 5);
+	silent.endReplay();
+	assert silent.turns == 5 && silent.records.length == 1;
 }

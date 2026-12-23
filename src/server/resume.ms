@@ -66,12 +66,13 @@ export function typedLine(command: string[]): string {
 export function programName(foreground: string[]): string {
 	if (foreground.length == 0) { return ""; }
 	const first = foreground[0];
-	const name = first.slice(first.lastIndexOf("/") + 1);
+	const slash = Math.max(first.lastIndexOf("/"), first.lastIndexOf("\\"));
+	const name = first.slice(slash + 1);
 	return name.startsWith("-") ? name.slice(1) : name;
 }
 
 export function runsShell(foreground: string[]): boolean {
-	return SHELLS.includes(programName(foreground));
+	return SHELLS.includes(programName(foreground).toLowerCase());
 }
 
 test "a resume command is typed as it was given, a word a shell would read otherwise in quotes" {
@@ -99,6 +100,7 @@ test "a command a shell could not take as typed is refused" {
 test "only a shell in the foreground takes a resume" {
 	assert runsShell(["-zsh"]) && runsShell(["/bin/bash", "-l"]) && runsShell(["fish"]);
 	assert !runsShell(["work", "--resume", "x"]) && !runsShell([]) && !runsShell(["nvim"]);
+	assert runsShell(["C:\\Program Files\\PowerShell\\7\\pwsh.exe"]) && runsShell(["C:\\Windows\\system32\\CMD.EXE"]);
 	assert programName(["-zsh"]) == "zsh" && programName([]) == "";
 	assert programName(["/opt/homebrew/bin/nvim", "notes.md"]) == "nvim";
 }

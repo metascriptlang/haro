@@ -1,4 +1,4 @@
-import { dirname } from "std/fs/path";
+import { basename, dirname } from "std/fs/path";
 import { homeDir } from "std/os";
 import { env } from "std/process";
 import { defaultSocketPath } from "./transport";
@@ -17,7 +17,7 @@ export function stateDir(): string {
 // outside the default directory adds a hash of its directory, so a server on
 // another HARO_SOCKET never reads, overwrites or locks the person's own.
 export function instanceName(socket: string, defaultSocket: string): string {
-	const name = (socket.split("/").pop() ?? "").replaceAll(".", "-");
+	const name = basename(socket).replaceAll(".", "-");
 	const dir = dirname(socket);
 	if (dir == dirname(defaultSocket)) { return name; }
 	let hash: uint32 = 2166136261;

@@ -11,6 +11,15 @@ export function serverPath(): string {
 	return `.haro/${BIN_SUBDIR}/${BIN_ENTRY}`;
 }
 
+// The server's file on this machine; the one on a remote host is a Unix program.
+export function localEntry(): string {
+	when (windows) {
+		return `${BIN_ENTRY}.exe`;
+	} else {
+		return BIN_ENTRY;
+	}
+}
+
 export function localServerPath(): string {
-	return join(homeDir(), serverPath());
+	return join(join(join(homeDir(), ".haro"), BIN_SUBDIR), localEntry());
 }

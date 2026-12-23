@@ -2,17 +2,36 @@ import { CloseReason, Connection, connectToUnix } from "./transport";
 import { MessageKind, encode } from "./protocol";
 import { otherVersion } from "./control";
 
-when (!windows) {
-	@include("./pump.h");
-	@compile("./pump.c");
+@include("./pump.h");
+@compile("./pump.c");
+
+extern function haroPumpToSocket(from: int32): int32;
+
+when (windows) {
+	extern function haroWriteSome(
+		to: int32,
+		bytes: Ptr<uint8>,
+		count: int32,
+	): int32;
+
+	function putSome(fd: int32, bytes: Span<uint8>): int64 {
+		return haroWriteSome(fd, bytes as Ptr<uint8>, bytes.length) as int64;
+	}
+} else {
 	@passL("-lpthread");
 	@include("unistd.h");
 	@include("errno.h");
 
-	extern function haroPumpToSocket(from: int32): int32;
 	extern function write(fd: int32, buf: Ptr<uint8>, count: uint64): int64;
 	extern const EINTR: int32 from "EINTR";
 	extern const errno: int32 from "errno";
+
+	function putSome(fd: int32, bytes: Span<uint8>): int64 {
+		while (true) {
+			const put = write(fd, bytes as Ptr<uint8>, bytes.length as uint64);
+			if (put >= 0 || errno != EINTR) { return put; }
+		}
+	}
 }
 
 const STDIN: int32 = 0;
@@ -24,13 +43,9 @@ function writeAll(fd: int32, chunk: uint8[]): boolean {
 	let bytes: Vec<uint8> = [...chunk];
 	let at: int32 = 0;
 	while (at < bytes.length) {
-		const rest = bytes.slice(at, bytes.length);
-		const put = write(fd, rest as Span<uint8> as Ptr<uint8>, rest.length as uint64);
-		if (put < 0) {
-			if (errno != EINTR) { return false; }
-		} else {
-			at += put as int32;
-		}
+		const put = putSome(fd, bytes[at..bytes.length]);
+		if (put < 0) { return false; }
+		at += put as int32;
 	}
 	return true;
 }

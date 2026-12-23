@@ -5,9 +5,31 @@
 static atomic_int wakeFd = -1;
 
 #ifdef _WIN32
-int serverWakeOpen(void) { return -1; }
-void serverWakeClose(void) {}
-void serverWake(void) {}
+#include "loopbackPair.h"
+
+int serverWakeOpen(void) {
+	SOCKET reader, writer;
+	if (!pairOnLoopback(&reader, &writer)) return -1;
+	u_long nonBlocking = 1;
+	BOOL now = TRUE;
+	ioctlsocket(writer, FIONBIO, &nonBlocking);
+	setsockopt(writer, IPPROTO_TCP, TCP_NODELAY, (const char*)&now, sizeof now);
+	int old = atomic_exchange(&wakeFd, (int)writer);
+	if (old >= 0) closesocket((SOCKET)old);
+	return (int)reader;
+}
+
+void serverWakeClose(void) {
+	int fd = atomic_exchange(&wakeFd, -1);
+	if (fd >= 0) closesocket((SOCKET)fd);
+}
+
+void serverWake(void) {
+	int fd = atomic_load(&wakeFd);
+	if (fd < 0) return;
+	char b = 1;
+	(void)send((SOCKET)fd, &b, 1, 0);
+}
 #else
 #include <fcntl.h>
 #include <sys/socket.h>

@@ -1,5 +1,66 @@
 #include "pump.h"
 
+#ifdef _WIN32
+#include "loopbackPair.h"
+
+#include <io.h>
+#include <stdlib.h>
+
+typedef struct {
+	HANDLE from;
+	SOCKET to;
+} Pump;
+
+static int sentAll(SOCKET to, const char* at, int left) {
+	while (left > 0) {
+		int put = send(to, at, left, 0);
+		if (put <= 0) return 0;
+		at += put;
+		left -= put;
+	}
+	return 1;
+}
+
+static DWORD WINAPI pumpLoop(LPVOID arg) {
+	Pump p = *(Pump*)arg;
+	free(arg);
+	char buf[65536];
+	DWORD got = 0;
+	while (ReadFile(p.from, buf, sizeof buf, &got, NULL) && got > 0) {
+		if (!sentAll(p.to, buf, (int)got)) break;
+	}
+	shutdown(p.to, SD_SEND);
+	closesocket(p.to);
+	return 0;
+}
+
+int haroPumpToSocket(int from) {
+	SOCKET reader;
+	Pump* p = malloc(sizeof *p);
+	if (!p) return -1;
+	p->from = (HANDLE)_get_osfhandle(from);
+	if (!pairOnLoopback(&reader, &p->to)) {
+		free(p);
+		return -1;
+	}
+	SOCKET to = p->to;
+	HANDLE thread = CreateThread(NULL, 0, pumpLoop, p, 0, NULL);
+	if (!thread) {
+		closesocket(reader);
+		closesocket(to);
+		free(p);
+		return -1;
+	}
+	CloseHandle(thread);
+	return (int)reader;
+}
+
+// The C runtime's write would turn a line feed into two bytes.
+int haroWriteSome(int to, uint8_t* bytes, int count) {
+	DWORD wrote = 0;
+	return WriteFile((HANDLE)_get_osfhandle(to), bytes, (DWORD)count, &wrote, NULL) ? (int)wrote : -1;
+}
+#else
 #include <errno.h>
 #include <pthread.h>
 #include <stdint.h>
@@ -63,3 +124,4 @@ int haroPumpToSocket(int from) {
 	pthread_detach(thread);
 	return fds[0];
 }
+#endif

@@ -64,10 +64,6 @@ async function perform(inv: Invocation, fromLaunchd: boolean): Promise<int32> {
 }
 
 async function main(args: string[]): Promise<int32> {
-	when (windows) {
-		say("haro-server does not run on Windows yet");
-		return 1;
-	}
 	let given = args;
 	let fromLaunchd = false;
 	when (macos) {

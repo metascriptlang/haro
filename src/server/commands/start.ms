@@ -1,14 +1,12 @@
 import { ensureDir, readFile } from "std/fs";
-import { ChildStream, execPath, spawn as spawnProcess } from "std/process";
+import { execPath } from "std/process";
+import { startDetached } from "../../process/detached";
 import { Invocation, runArgs } from "../cli";
 import { answeringPid } from "../control";
+import { coreLockHeld } from "../core";
 import { coreLockPath } from "../statePaths";
 import { socketPath } from "../transport";
 import { lastLines, logIn, rotated, stateDirOf } from "./stateLog";
-
-when (!windows) {
-	import { coreLockHeld } from "../core";
-}
 
 when (macos) {
 	import { DIRECT_ENV } from "../launchd/inherited";
@@ -19,49 +17,31 @@ when (macos) {
 const START_WAIT_MS: int32 = 15000;
 const START_POLL_MS: int32 = 50;
 const LOG_TAIL_LINES: int32 = 20;
-const SHELL_WAIT_MS: int32 = 5000;
 
 function startDirectly(inv: Invocation, log: string): Result<void, string> {
-	let mark = "";
-	when (macos) { mark = `${DIRECT_ENV}=1 `; }
-	const detach = `log=$1; shift; ${mark}"$@" </dev/null >>"$log" 2>&1 &`;
-	const launched = spawnProcess("/bin/sh", [
-		"-c",
-		detach,
-		"haro-server",
-		log,
-		execPath,
-		...runArgs(inv),
-	]);
-	if (!launched.ok) {
-		return Result.err(
-			`starting ${execPath} failed: ${launched.error.message}`,
-		);
+	const args = [execPath, ...runArgs(inv)];
+	when (macos) {
+		return startDetached(args, log, `${DIRECT_ENV}=1 `);
+	} else {
+		return startDetached(args, log);
 	}
-	const shell = launched.value;
-	const _drained = shell.read(ChildStream.Stdout, SHELL_WAIT_MS);
-	const _waited = shell.wait(SHELL_WAIT_MS);
-	shell.close();
-	return Result.ok(null);
 }
 
 async function answeredByLockOwner(
 	socket: string,
 ): Promise<Result<int32 | null, string>> {
-	when (!windows) {
-		const lock = coreLockPath(socket);
-		const deadline = Date.now() + START_WAIT_MS;
-		while (coreLockHeld(lock)) {
-			const pid = await answeringPid(socket);
-			if (pid !== null) { return Result.ok(pid); }
-			if (Date.now() >= deadline) {
-				return Result.err(
-					`the server that holds ${lock} did not answer or exit ` +
-						`within ${START_WAIT_MS / 1000} s`,
-				);
-			}
-			await sleepAsync(START_POLL_MS);
+	const lock = coreLockPath(socket);
+	const deadline = Date.now() + START_WAIT_MS;
+	while (coreLockHeld(lock)) {
+		const pid = await answeringPid(socket);
+		if (pid !== null) { return Result.ok(pid); }
+		if (Date.now() >= deadline) {
+			return Result.err(
+				`the server that holds ${lock} did not answer or exit ` +
+					`within ${START_WAIT_MS / 1000} s`,
+			);
 		}
+		await sleepAsync(START_POLL_MS);
 	}
 	return Result.ok(null);
 }

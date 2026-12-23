@@ -25,6 +25,7 @@ import {
 	Desktop,
 	HostEvents,
 } from "./components/features/terminal/paneModel";
+import { refresh } from "./components/features/terminal/paneRefresh";
 import {
 	NewPaneCwd,
 	PaneHost,

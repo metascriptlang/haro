@@ -721,6 +721,34 @@ test "a holder that exits takes its programs with it: the pane ends as killed" {
 	}
 }
 
+when (linux) {
+	test "a program that ignores the hangup of its dead holder is ended, and one from a pane closed before is not" {
+		const r = await rig();
+		const deaf = "(trap '' HUP TERM; exec sleep 60) & echo deaf-$!-\r";
+		const pidIn = (id: int32): int32 =>
+			parseInt(printed(r, id).split("deaf-").at(-1)?.split("-")[0] ?? "") as int32;
+		const started = (id: int32): boolean => pidIn(id) > 0;
+		try {
+			await ran(r, { kind: CommandKind.NewTab });
+			await ran(r, { kind: CommandKind.NewTab });
+			assert typed(r, 1, deaf) && typed(r, 2, deaf);
+			assert await until((): boolean => started(1) && started(2)), printed(r, 1);
+			const left = pidIn(1);
+			const closedBefore = pidIn(2);
+			await ran(r, { kind: CommandKind.ClosePane, pane: 2 as PaneId });
+			assert await until((): boolean => r.holder.panes.length == 1);
+			assert running(left) && running(closedBefore), `${left} ${closedBefore}`;
+			r.holder.stop();
+			assert await until((): boolean => !running(left)), "a program outlived its dead holder";
+			assert running(closedBefore), "the sweep ended a program its pane's close left alone";
+			const _ended = kill(closedBefore, 9);
+		} finally {
+			await r.host.closeAll();
+			cleanUp(r.socket);
+		}
+	}
+}
+
 test "one core holds its lock until it lets go, and the lock names its socket" {
 	const socket = socketIn();
 	const dir = socket.slice(0, socket.lastIndexOf("/"));

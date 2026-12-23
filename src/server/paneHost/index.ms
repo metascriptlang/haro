@@ -7,7 +7,13 @@ export {
 	title,
 	write,
 } from "./access";
-export { adopt, dropUnclaimed, endHeld, handover } from "./holders";
+export {
+	adopt,
+	dropUnclaimed,
+	endHeld,
+	handover,
+	sweepLater,
+} from "./holders";
 export { busy, contexts, foreground, looked, sync } from "./metadata";
 export { holding, release, wake } from "./output";
 export { apply, reopen } from "./start";

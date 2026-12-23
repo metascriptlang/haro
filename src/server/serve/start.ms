@@ -4,8 +4,15 @@ import { Config, PaneCwd } from "../../config/config";
 import { ptySetWake } from "../../pty/nativePty.h";
 import { DividerCells, PaneId } from "../../workspace/tree";
 import { Workspace, create } from "../../workspace/workspace";
-import { HolderLink } from "../holderLink";
-import { HolderStart, PaneHost, adopt, dropUnclaimed, open } from "../paneHost";
+import { FoundHolders } from "../core";
+import {
+	HolderStart,
+	PaneHost,
+	adopt,
+	dropUnclaimed,
+	open,
+	sweepLater,
+} from "../paneHost";
 import { MAX_SCREEN_BYTES, MessageKind } from "../protocol";
 import {
 	TailnetChoice,
@@ -105,7 +112,7 @@ export async function start(
 	this typeof Server,
 	setup: ServerSetup,
 	holder: HolderStart | null = null,
-	adopted: HolderLink[] = [],
+	found: FoundHolders = { links: [], gone: [] },
 ): Promise<Result<Server, string>> {
 	const workspace = Workspace.create(setup.dividerCells);
 	if (!workspace.ok) {
@@ -122,7 +129,7 @@ export async function start(
 	s.listeners.push(listening.value);
 	s.serving.push(`unix ${setup.socket}`);
 	s.openHost(holder);
-	s.hostOf().adopt(adopted);
+	s.hostOf().adopt(found.links);
 	if (holder === null && !s.openWake()) {
 		s.stop(1);
 		await s.finished;
@@ -136,6 +143,10 @@ export async function start(
 				"were ended",
 		);
 	}
+	s.hostOf().sweepLater(
+		found.gone,
+		s.paneIds().map((id: PaneId): uint32 => id as uint32),
+	);
 	const tailnet = setup.tailnet;
 	if (tailnet !== null) { s.listenTailnet(tailnet); }
 	s.log(`serving ${setup.socket}`);
@@ -162,7 +173,7 @@ export async function serveOn(
 	tailnet: TailnetChoice | null,
 	log: (line: string) => void,
 	holder: HolderStart | null = null,
-	adopted: HolderLink[] = [],
+	found: FoundHolders = { links: [], gone: [] },
 ): Promise<int32> {
 	const config = options.config;
 	const started = await Server.start({
@@ -181,7 +192,7 @@ export async function serveOn(
 		resumeAgents: config.agentResume,
 		resumeAfterMs: RESUME_AFTER_MS,
 		restartAfterMs: RESTART_AFTER_MS,
-	}, holder, adopted);
+	}, holder, found);
 	if (!started.ok) {
 		log(`haro server: ${started.error}`);
 		return 1;

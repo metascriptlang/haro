@@ -54,7 +54,7 @@ export interface PaneHost {
 	cancelled: PaneId[];
 	screens: string;
 	relinkedAt: Map<string, float64>;
-	relinks: Promise<void>[];
+	recoveries: Promise<void>[];
 	disconnected: Map<string, string>;
 	settled: boolean;
 	stopping: boolean;
@@ -83,7 +83,7 @@ export function open(
 		cancelled: [],
 		screens: screens,
 		relinkedAt: new Map(),
-		relinks: [],
+		recoveries: [],
 		disconnected: new Map(),
 		settled: false,
 		stopping: false,

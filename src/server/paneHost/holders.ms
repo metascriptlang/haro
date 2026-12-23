@@ -5,9 +5,7 @@ import { PaneId, cellRect } from "../../workspace/tree";
 import {
 	HOLDER_DIAL_MS,
 	HolderLink,
-	SIGHUP_NUMBER,
 	SIGKILL_NUMBER,
-	SIGTERM_NUMBER,
 	current,
 	drain,
 	endHeldTerm,
@@ -23,17 +21,8 @@ import { connectToUnix } from "../transport";
 import { adoptHeld, heldTerm } from "./held";
 import { saveScreen } from "./savedScreens";
 import { HolderStart, HostedPane, PaneHost, paneOf, stop } from "./state";
+import { STOP_LADDER, scopeOf, sweep } from "./sweep";
 
-struct StopStep {
-	signal: int32;
-	waitMs: float64;
-}
-
-const STOP_LADDER: StopStep[] = [
-	{ signal: SIGHUP_NUMBER, waitMs: 500 },
-	{ signal: SIGTERM_NUMBER, waitMs: 500 },
-	{ signal: SIGKILL_NUMBER, waitMs: 2000 },
-];
 export const RELINK_GAP_MS: float64 = 5000;
 export const RELINK_WAIT_MS: int32 = 5000;
 
@@ -61,7 +50,35 @@ export async function holder(
 
 function own(this h: PaneHost, link: HolderLink): void {
 	h.links.push(link);
-	link.relink = (why: string): void => { h.relinks.push(h.relink(link, why)); };
+	link.relink = (why: string): void => { h.recoveries.push(h.relink(link, why)); };
+	link.gone = (panes: uint32[]): void => { h.sweepLater([link.path], panes); };
+}
+
+// Closing a terminal only hangs up, so what ran in a holder that is gone may
+// have outlived it. A holder that still answers keeps its programs.
+async function sweepLost(
+	h: PaneHost,
+	holders: string[],
+	panes: uint32[],
+): Promise<void> {
+	const scopes: string[] = [];
+	for (const holder of holders) {
+		const dialed = await connectToUnix(holder, HOLDER_DIAL_MS);
+		if (dialed.ok) {
+			dialed.value.close();
+			continue;
+		}
+		for (const pane of panes) { scopes.push(scopeOf(holder, pane)); }
+	}
+	await sweep(scopes);
+}
+
+export function sweepLater(
+	this h: PaneHost,
+	holders: string[],
+	panes: uint32[],
+): void {
+	h.recoveries.push(sweepLost(h, holders, panes));
 }
 
 function endWaiting(this link: HolderLink): int32 {
@@ -144,6 +161,10 @@ async function relink(
 			`haro server: ${why}; holder ${instance} is gone, ` +
 				"and its programs with it",
 		);
+		h.sweepLater(
+			[lost.path],
+			theirs.map((p: HostedPane): uint32 => p.id as uint32),
+		);
 		for (const pane of theirs) {
 			if (h.paneOf(pane.id) === pane) {
 				h.heldTerm(pane).exited({
@@ -162,11 +183,12 @@ async function relink(
 }
 
 // A relink in flight ends before a stop or handover speaks to the holders, so
-// the holder it takes back, or leaves disconnected, hears the goodbye too.
-async function settleRelinks(this h: PaneHost): Promise<void> {
-	const relinks = h.relinks;
-	h.relinks = [];
-	for (const relinking of relinks) { await relinking; }
+// the holder it takes back, or leaves disconnected, hears the goodbye too. A
+// sweep in flight ends first as well, since the next server knows nothing of it.
+async function settleRecoveries(this h: PaneHost): Promise<void> {
+	const recoveries = h.recoveries;
+	h.recoveries = [];
+	for (const recovery of recoveries) { await recovery; }
 }
 
 // Err "" when no holder answers at the path any more.
@@ -230,7 +252,7 @@ export function dropUnclaimed(this h: PaneHost): int32 {
 // left, and let the holder exit.
 export async function endHeld(this h: PaneHost): Promise<void> {
 	h.stopping = true;
-	await h.settleRelinks();
+	await h.settleRecoveries();
 	const live = (): HostedPane[] =>
 		h.panes.filter(
 			(p: HostedPane): boolean => p.link !== null && !p.link.closed && !p.ended,
@@ -255,7 +277,7 @@ export async function endHeld(this h: PaneHost): Promise<void> {
 // exactly for the next server, which adopts the holders.
 export async function handover(this h: PaneHost): Promise<void> {
 	h.stopping = true;
-	await h.settleRelinks();
+	await h.settleRecoveries();
 	for (const pane of h.panes) {
 		if (pane.link === null || pane.ended) { continue; }
 		const shot = await pane.shell.snapshot(true);

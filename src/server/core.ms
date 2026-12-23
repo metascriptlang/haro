@@ -42,14 +42,21 @@ function holderSockets(socket: string): string[] {
 		.map((name: string): string => join(dir, name));
 }
 
+export interface FoundHolders {
+	links: HolderLink[];
+	gone: string[];
+}
+
 // Every holder still running beside the socket, linked before the server serves, so the kept panes
 // take their programs back; a socket whose holder is gone is removed.
-export async function linkHolders(socket: string, say: (line: string) => void): Promise<HolderLink[]> {
+export async function linkHolders(socket: string, say: (line: string) => void): Promise<FoundHolders> {
 	const links: HolderLink[] = [];
+	const gone: string[] = [];
 	for (const path of holderSockets(socket)) {
 		const conn = await connectToUnix(path, HOLDER_DIAL_MS);
 		if (!conn.ok) {
-			const _gone = remove(path);
+			gone.push(path);
+			const _removed = remove(path);
 			continue;
 		}
 		const link = await HolderLink.open(conn.value, say, path);
@@ -59,7 +66,7 @@ export async function linkHolders(socket: string, say: (line: string) => void): 
 			say(`haro server: the holder at ${path} was not taken over: ${link.error}`);
 		}
 	}
-	return links;
+	return { links, gone };
 }
 
 // Holders listen beside the server's socket, `haro.sock` -> `haro.holder.<8 hex>.sock`.

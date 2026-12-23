@@ -1,5 +1,5 @@
 when (linux) {
-	import { readFileBytes } from "std/fs";
+	import { readDir, readFileBytes } from "std/fs";
 }
 
 when (macos) {
@@ -9,7 +9,7 @@ when (macos) {
 	extern function sysctl(
 		name: Ptr<int32>,
 		count: uint32,
-		into: Ptr<void>,
+		into: Ptr<void> | null,
 		size: Ptr<void>,
 		input: Ptr<void> | null,
 		inputSize: uint64,
@@ -18,6 +18,18 @@ when (macos) {
 	extern const KERN_ARGMAX: int32 from "KERN_ARGMAX";
 	extern const KERN_PROCARGS2: int32 from "KERN_PROCARGS2";
 	extern function proc_name(pid: int32, into: Ptr<void>, size: uint32): int32;
+	extern function proc_listallpids(into: Ptr<void> | null, size: int32): int32;
+	extern struct BsdInfo from "struct proc_bsdinfo" { pbi_ppid: uint32; }
+	extern function proc_pidinfo(
+		pid: int32,
+		what: int32,
+		argument: uint64,
+		ref info: BsdInfo,
+		size: int32,
+	): int32;
+	extern const PROC_PIDTBSDINFO: int32 from "PROC_PIDTBSDINFO";
+
+	const PIDS_STARTED_MEANWHILE: int32 = 64;
 }
 
 when (windows) {
@@ -152,6 +164,7 @@ const STATELESS_SHELLS: string[] = [
 ];
 const CONSOLE_HOSTS: string[] = ["conhost", "openconsole"];
 const PROCESS_NAME_BYTES: int32 = 256;
+const ALL_WORDS: int32 = 0x7fffffff;
 
 function withoutExe(name: string): string {
 	const exe = name.toLowerCase().endsWith(".exe");
@@ -201,13 +214,32 @@ function littleEndian(bytes: Readonly<Span<uint8>>): int32 {
 		(bytes[2] as int32) << 16 | (bytes[3] as int32) << 24;
 }
 
-export function procArgs(bytes: Readonly<Span<uint8>>): string[] {
-	if (bytes.length < 4) { return []; }
-	const count = littleEndian(bytes);
+struct ProcWords {
+	argc: int32;
+	words: string[];
+}
+
+function procWords(bytes: Readonly<Span<uint8>>): ProcWords {
+	if (bytes.length < 4) { return { argc: 0, words: [] }; }
 	let at: int32 = 4;
 	while (at < bytes.length && bytes[at] != 0) { at += 1; }
 	while (at < bytes.length && bytes[at] == 0) { at += 1; }
-	return nulSeparated(bytes[at..bytes.length], count);
+	return {
+		argc: littleEndian(bytes),
+		words: nulSeparated(bytes[at..bytes.length], ALL_WORDS),
+	};
+}
+
+export function procArgs(bytes: Readonly<Span<uint8>>): string[] {
+	const all = procWords(bytes);
+	return all.words.slice(0, all.argc);
+}
+
+export function procEnviron(bytes: Readonly<Span<uint8>>): string[] {
+	const all = procWords(bytes);
+	return all.words.slice(all.argc).filter(
+		(word: string): boolean => word != "",
+	);
 }
 
 export function nulSeparated(
@@ -234,24 +266,31 @@ when (macos) {
 			into as Ptr<void>, size as Ptr<void>, null, 0);
 		return failed != 0 ? -1 : size[0] as int64;
 	}
+
+	function argumentLimit(): int32 {
+		let limit: int32[1] = [0];
+		let size: uint64[1] = [4];
+		let argmax: int32[2] = [CTL_KERN, KERN_ARGMAX];
+		const failed = sysctl(argmax as Ptr<int32>, 2, limit as Ptr<void>,
+			size as Ptr<void>, null, 0);
+		return failed != 0 ? 0 : limit[0];
+	}
+
+	function procArgs2(pid: int32, into: Span<uint8>): int32 {
+		let mib: int32[3] = [CTL_KERN, KERN_PROCARGS2, pid];
+		return Math.max(sysctlInto(mib, into), 0) as int32;
+	}
 }
 
 export function argvOf(pid: int32): string[] {
 	when (macos) {
-		let limit: int32[1] = [0];
-		let size: uint64[1] = [4];
-		let argmax: int32[2] = [CTL_KERN, KERN_ARGMAX];
-		if (sysctl(argmax as Ptr<int32>, 2, limit as Ptr<void>,
-			size as Ptr<void>, null, 0) != 0 || limit[0] <= 4) { return []; }
-		let args: Vec<uint8> = new Array(limit[0]);
-		let mib: int32[3] = [CTL_KERN, KERN_PROCARGS2, pid];
-		const n = sysctlInto(mib, args);
-		return n < 0 ? [] : procArgs(args[0..n as int32]);
+		let args: Vec<uint8> = new Array(argumentLimit());
+		return procArgs(args[0..procArgs2(pid, args)]);
 	} else when (linux) {
 		const read = readFileBytes(`/proc/${pid}/cmdline`);
 		if (!read.ok) { return []; }
 		const bytes: Vec<uint8> = [...read.value];
-		return nulSeparated(bytes, 0x7fffffff);
+		return nulSeparated(bytes, ALL_WORDS);
 	} else when (windows) {
 		const process =
 			OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid as uint32);
@@ -275,5 +314,67 @@ export function processName(pid: int32): string {
 		return read.ok ? read.value.toString().trimEnd() : "";
 	} else {
 		return "";
+	}
+}
+
+when (!windows) {
+	export struct LiveProcess {
+		pid: int32;
+		parent: int32;
+		name: string;
+	}
+
+	// Empty when the system hides it.
+	export function environOf(pid: int32): string[] {
+		when (macos) {
+			let size: uint64[1] = [0];
+			let mib: int32[3] = [CTL_KERN, KERN_PROCARGS2, pid];
+			if (sysctl(mib as Ptr<int32>, 3, null, size as Ptr<void>, null, 0) != 0) {
+				return [];
+			}
+			let args: Vec<uint8> = new Array(size[0] as int32);
+			return procEnviron(args[0..procArgs2(pid, args)]);
+		} else {
+			const read = readFileBytes(`/proc/${pid}/environ`);
+			if (!read.ok) { return []; }
+			const bytes: Vec<uint8> = [...read.value];
+			return nulSeparated(bytes, ALL_WORDS);
+		}
+	}
+
+	export function liveProcesses(): LiveProcess[] {
+		const live: LiveProcess[] = [];
+		when (macos) {
+			const room = proc_listallpids(null, 0) + PIDS_STARTED_MEANWHILE;
+			let pids: Vec<int32> = new Array(room);
+			const into = pids as Span<int32> as Ptr<int32> as Ptr<void>;
+			const count = proc_listallpids(into, room * (sizeof int32 as int32));
+			for (const pid of pids[0..Math.max(count, 0) as int32]) {
+				let info: BsdInfo = { pbi_ppid: 0 };
+				const size = sizeof BsdInfo as int32;
+				if (proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, info, size) != size) { continue; }
+				live.push({
+					pid,
+					parent: info.pbi_ppid as int32,
+					name: processName(pid),
+				});
+			}
+		} else when (linux) {
+			for (const entry of readDir("/proc")) {
+				const pid = parseInt(entry) as int32;
+				if (pid <= 0) { continue; }
+				const stat = readFileBytes(`/proc/${entry}/stat`);
+				if (!stat.ok) { continue; }
+				const text = stat.value.toString();
+				const fields = text.slice(text.lastIndexOf(")") + 2).split(" ");
+				if (fields.length < 2 || fields[0] == "Z" || fields[0] == "X") { continue; }
+				live.push({
+					pid,
+					parent: parseInt(fields[1]) as int32,
+					name: text.slice(text.indexOf("(") + 1, text.lastIndexOf(")")),
+				});
+			}
+		}
+		return live;
 	}
 }

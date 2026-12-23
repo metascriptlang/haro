@@ -108,6 +108,7 @@ export class HolderLink {
 	welcomed: (failure: string | null) => void = ignoreFailure;
 	ended: (ended: boolean) => void = ignoreEnd;
 	relink: ((why: string) => void) | null = null;
+	gone: ((panes: uint32[]) => void) | null = null;
 
 	constructor(conn: Connection, log: (line: string) => void, path: string) {
 		this.conn = conn;
@@ -332,6 +333,10 @@ function closedBy(this link: HolderLink, why: CloseReason): void {
 	link.asking = [];
 	for (const a of asking) { a.resolve(null); }
 	const terms = [...link.terms.values()];
+	const running = [
+		...link.terms.keys(),
+		...link.spawning.map((s: Spawning): uint32 => s.pane),
+	];
 	link.terms.clear();
 	const leaving = link.leaving;
 	const relink = link.relink;
@@ -346,6 +351,7 @@ function closedBy(this link: HolderLink, why: CloseReason): void {
 			link.log(`haro server: the holder at ${link.path} is gone (${why.toString()}), so its ${terms.length} pane(s) end`);
 		}
 		for (const term of terms) { term.exited({ code: 128 + SIGKILL_NUMBER, signal: SIGKILL_NUMBER }); }
+		link.gone?.(running);
 	}
 	const ended = link.ended;
 	link.ended = ignoreEnd;

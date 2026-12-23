@@ -24,6 +24,7 @@ import {
 	resize,
 	shellFor,
 } from "./state";
+import { SCOPE_ENV, scopeOf } from "./sweep";
 
 export function heldTerm(this h: PaneHost, pane: HostedPane): HeldTerm {
 	return {
@@ -66,7 +67,10 @@ export async function startHeld(
 			cellWidth: 0,
 			cellHeight: 0,
 			shellScripts: h.launch.shellScripts,
-			env: paneEnv(id as int32),
+			env: [
+				...paneEnv(id as int32),
+				`${SCOPE_ENV}=${scopeOf(link.path, id as uint32)}`,
+			],
 		},
 		h.heldTerm(pane),
 	);

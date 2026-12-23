@@ -149,6 +149,7 @@ function HostAddCard(props: HostCardProps): NeonNode {
 			onChangeText={(text: string): void => {
 				props.run({ kind: AppCommandKind.EditHostAddress, address: text });
 			}}
+			blurOnSubmit={false}
 			onSubmitEditing={(e: NeonEvent): void => { add(); }}
 		/>
 		<Show when={d().error != ""}>

@@ -5,13 +5,18 @@ import { neonEvent } from "../../../../../../neon/src/render/event";
 import {
 	HostNode, fireEventWith, mockHost, mockNode, mockToString, render,
 } from "../../../../../../neon/src/render/host";
-import { AppCommand, AppCommandKind, HostDialogView } from "../../../../surface/surface";
+import {
+	AppCommand, AppCommandKind, HaroSurface, HostDialogView,
+} from "../../../../surface/surface";
 import { eventNodes, mockSurface, namedButton } from "../../../surfaceTestSupport";
 import {
 	HostAsk, HostDialogModel, accept, askAdd, editAddress, editLabel,
 	hostDialogView, open, refuse,
 } from "./hostDialogModel";
 import { HostDialog } from "./hostDialog";
+import { voidHost } from "../workspace/chromeTestSupport";
+import { registerChromeFont } from "../../ui/chromeText";
+import { CHROME_FONT_FAMILY, DIALOG_WELL } from "../../../theme";
 
 test "host inputs dispatch edits and submission reads command-owned drafts and errors" {
 	const model = HostDialogModel.open();
@@ -69,5 +74,35 @@ test "host inputs dispatch edits and submission reads command-owned drafts and e
 		flush();
 		assert model.ask() == HostAsk.Closed;
 		assert model.error() == "";
+	} finally { dispose(); }
+}
+
+test "an address Enter could not add keeps the caret, so it is corrected where it stands" {
+	const model = HostDialogModel.open();
+	model.askAdd();
+	registerChromeFont();
+	const base = mockSurface();
+	const h: HaroSurface = { ...base, metrics: { ...base.metrics,
+		fontFamily: accessor((): string => CHROME_FONT_FAMILY) } };
+	h.hostDialog = accessor((): HostDialogView => model.hostDialogView());
+	h.run = (c: AppCommand): void => {
+		if (c.kind == AppCommandKind.SubmitHost) { model.refuse("declined"); }
+	};
+	const vh = voidHost();
+	const dispose = render(element(<HostDialog haro={h} />), vh.host, vh.root);
+	try {
+		flush();
+		vh.layout(800.0, 600.0, 1.0);
+		const fields = vh.tree.nodes.flatMap((n) => n !== null &&
+			n.style?.backgroundColor == DIALOG_WELL ? [n] : []);
+		assert fields.length == 2, `${fields.length}`;
+		vh.focus(fields[1]);
+		const enter = neonEvent("keydown");
+		enter.key = "Enter";
+		enter.code = "Enter";
+		vh.keyDown(enter);
+		flush();
+		assert model.hostDialogView().error == "declined";
+		assert vh.focused() === fields[1];
 	} finally { dispose(); }
 }

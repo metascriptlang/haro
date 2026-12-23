@@ -1,5 +1,10 @@
 import { argv, env, exit, pid } from "std/process";
-import { ChildProcess, ChildStream, spawn } from "std/process/child";
+import {
+	ChildProcess,
+	ChildStream,
+	ProcessErrorKind,
+	spawn,
+} from "std/process";
 import { exists, mkdirExclusive, readFile, removeAll } from "std/fs";
 import { sleepAsync } from "std/core/promise";
 import { PaneId } from "../workspace/tree";
@@ -15,10 +20,8 @@ import {
 	push,
 } from "./protocol";
 import { coreLockPath } from "./statePaths";
-
-when (!windows) {
-	import { closeLockFile, openLockFile, tryLock } from "../process/fileLock";
-}
+import { closeLockFile, openLockFile, tryLock } from "../process/fileLock";
+import { tmpDir } from "std/os";
 
 interface Ran {
 	code: int64;
@@ -68,12 +71,16 @@ function attachFrames(): string {
 async function heard(
 	window: ChildProcess,
 	wanted: (m: Message) => boolean,
+	d: Decoder = Decoder.create(),
 ): Promise<boolean> {
-	const d = Decoder.create();
 	const deadline = Date.now() + 10000;
 	while (Date.now() < deadline) {
 		const got = window.readBytes(ChildStream.Stdout, 1000);
-		if (!got.ok || got.value.ended) { return false; }
+		if (!got.ok) {
+			if (got.error.kind == ProcessErrorKind.Timeout) { continue; }
+			return false;
+		}
+		if (got.value.ended) { return false; }
 		const messages = d.push([...got.value.data]);
 		if (!messages.ok) { return false; }
 		if (messages.value.some(wanted)) { return true; }
@@ -81,10 +88,14 @@ async function heard(
 	return false;
 }
 
-async function pauseSeen(window: ChildProcess): Promise<boolean> {
+async function pauseSeen(
+	window: ChildProcess,
+	d: Decoder,
+): Promise<boolean> {
 	return await heard(
 		window,
 		(m: Message): boolean => m.kind == MessageKind.Pause,
+		d,
 	);
 }
 
@@ -93,11 +104,15 @@ function reportsCheck(c: PaneContext): boolean {
 		c.programs.some((r: ProgramReport): boolean => r.app == "check");
 }
 
-async function statusSeen(window: ChildProcess): Promise<boolean> {
+async function statusSeen(
+	window: ChildProcess,
+	d: Decoder = Decoder.create(),
+): Promise<boolean> {
 	return await heard(
 		window,
 		(m: Message): boolean =>
 			m.kind == MessageKind.Layout && m.contexts.some(reportsCheck),
+		d,
 	);
 }
 
@@ -154,6 +169,10 @@ function clientsOf(this c: Check): string {
 	return lineAfter(c.server(["status"]).out, "attached clients ");
 }
 
+async function clientsBecome(this c: Check, count: string): Promise<boolean> {
+	return await becomes((): boolean => c.clientsOf() == count);
+}
+
 function proxy(this c: Check): ChildProcess {
 	const started = spawn(c.bin, ["proxy", "--state-dir", c.state]);
 	if (!started.ok) { throw new Error(`proxy: ${started.error.message}`); }
@@ -202,25 +221,98 @@ when (macos) {
 	}
 }
 
-function alive(pid: string): boolean {
-	return ran("kill", ["-0", pid]).code == 0;
+async function becomes(held: () => boolean): Promise<boolean> {
+	const deadline = Date.now() + 15000;
+	while (!held()) {
+		if (Date.now() > deadline) { return false; }
+		await sleepAsync(100);
+	}
+	return true;
 }
 
-function children(pid: string): string {
-	return ran("pgrep", ["-P", pid]).out.trim();
+function has(pids: string, wanted: string): boolean {
+	const running = pids.split("\n");
+	return wanted != "" &&
+		wanted.split("\n").every((pid: string): boolean => running.includes(pid));
 }
 
-function holderOf(socket: string): string {
-	const base = socket.endsWith(".sock")
+function withoutSock(socket: string): string {
+	return socket.endsWith(".sock")
 		? socket.slice(0, socket.length - 5)
 		: socket;
-	return ran("pgrep", ["-f", `hold --socket ${base}.holder.`])
-		.out.trim()
-		.split("\n")[0];
 }
 
-function proxies(bin: string): string {
-	return ran("pgrep", ["-f", `${bin} proxy`]).out.trim();
+when (windows) {
+	function processesWhere(condition: string): string {
+		const query = "Get-CimInstance Win32_Process | " +
+			`Where-Object { $_.ProcessId -ne $PID -and ${condition} } | ` +
+			"ForEach-Object { $_.ProcessId }";
+		return ran("powershell", ["-NoProfile", "-Command", query])
+			.out.replaceAll("\r", "").trim();
+	}
+
+	function alive(pid: string): boolean {
+		return pid != "" && processesWhere(`$_.ProcessId -eq ${pid}`) != "";
+	}
+
+	function children(pid: string): string {
+		const hosts = "@('conhost.exe', 'OpenConsole.exe')";
+		return pid == "" ? "" : processesWhere(
+			`$_.ParentProcessId -eq ${pid} -and $_.Name -notin ${hosts}`,
+		);
+	}
+
+	function runningWith(words: string): string {
+		return processesWhere(
+			`$_.CommandLine -and $_.CommandLine.Contains('${words}')`,
+		);
+	}
+
+	function holders(socket: string): string {
+		return runningWith(`hold --socket ${withoutSock(socket)}.holder.`);
+	}
+
+	function proxies(c: Check): string {
+		return runningWith(`proxy --state-dir ${c.state}`);
+	}
+
+	function killed(pid: string): void {
+		const _killed = ran("taskkill", ["/F", "/PID", pid]);
+	}
+
+	const REPORT_DONE = "powershell -NoProfile -Command \"[Console]::Write(" +
+		"[char]27 + ']7501;state=done:app=check' + [char]7)\"\r";
+
+	function made(file: string): string {
+		return `type nul > "${file.replaceAll("/", "\\")}"\r`;
+	}
+} else {
+	function alive(pid: string): boolean {
+		return ran("kill", ["-0", pid]).code == 0;
+	}
+
+	function children(pid: string): string {
+		return ran("pgrep", ["-P", pid]).out.trim();
+	}
+
+	function holders(socket: string): string {
+		const words = `hold --socket ${withoutSock(socket)}.holder.`;
+		return ran("pgrep", ["-f", words]).out.trim();
+	}
+
+	function proxies(c: Check): string {
+		return ran("pgrep", ["-f", `${c.bin} proxy`]).out.trim();
+	}
+
+	function killed(pid: string): void {
+		const _killed = ran("kill", ["-9", pid]);
+	}
+
+	const REPORT_DONE = "printf '\\033]7501;state=done:app=check\\007'\r";
+
+	function made(file: string): string {
+		return `touch ${file}\r`;
+	}
 }
 
 function checkStart(c: Check): string {
@@ -301,22 +393,20 @@ when (macos) {
 
 async function checkProxy(c: Check, first: string): Promise<void> {
 	const held = c.proxy();
-	await sleepAsync(2000);
-	const welcome = held.readBytes(ChildStream.Stdout, 5000);
+	const welcome = held.readBytes(ChildStream.Stdout, 10000);
 	c.check(
 		"the proxy relays the server's Welcome first",
 		welcome.ok && welcome.value.data.length > 4 &&
 			welcome.value.data[4] == (MessageKind.Welcome as uint8),
 	);
-	c.check("the proxied client is attached", c.clientsOf() == "1");
-	const _hup = ran("kill", ["-HUP", `${held.pid}`]);
+	c.check("the proxied client is attached", await c.clientsBecome("1"));
+	when (!windows) { const _hup = ran("kill", ["-HUP", `${held.pid}`]); }
 	const _killed = held.kill();
-	await sleepAsync(1000);
+	c.check("the killed proxy's client is gone", await c.clientsBecome("0"));
 	c.check(
 		"the server outlives a hung-up, killed proxy",
 		c.pidOf() == first,
 	);
-	c.check("the killed proxy's client is gone", c.clientsOf() == "0");
 }
 
 function inputFrame(text: string): string {
@@ -334,16 +424,19 @@ async function checkRestart(
 	handed: string,
 ): Promise<string> {
 	const typing = c.proxy();
-	await sleepAsync(1500);
-	const report = "printf '\\033]7501;state=done:app=check\\007'\r";
-	const _reported = typing.write(inputFrame(report), 5000);
-	await sleepAsync(1500);
+	const heardByTyping = Decoder.create();
+	const _attached = await c.clientsBecome("1");
+	const _reported = typing.write(inputFrame(REPORT_DONE), 5000);
+	c.check(
+		"a window hears the agent status its pane reports",
+		await statusSeen(typing, heardByTyping),
+	);
 	const marker = `${c.work}/typed-behind-the-pause`;
 	const restarting = spawn(c.bin, ["restart", "--state-dir", c.state]);
-	const paused = await pauseSeen(typing);
+	const paused = await pauseSeen(typing, heardByTyping);
 	await sleepAsync(500);
 	const _typed = typing.write(
-		inputFrame(`touch ${marker}\r`) + frameOf({ kind: MessageKind.Paused }),
+		inputFrame(made(marker)) + frameOf({ kind: MessageKind.Paused }),
 		5000,
 	);
 	const status = restarting.ok ? restarting.value.wait(30000) : null;
@@ -369,8 +462,7 @@ async function checkRestart(
 		"a restart hands the shells over: " +
 			"the next server runs them, still in the same holder",
 		code == 0 && after != "" && after != first && !alive(first) &&
-			holderOf(c.socket) == holder && handed != "" &&
-			children(holder) == handed,
+			holders(c.socket) == holder && has(children(holder), handed),
 	);
 	return after;
 }
@@ -428,17 +520,15 @@ async function checkStop(
 	const lingering = c.proxy();
 	await sleepAsync(2000);
 	c.check("stop through the protocol", c.server(["stop"]).code == 0);
-	for (let waited = 0; waited < 50 && proxies(c.bin) != ""; waited++) {
+	for (let waited = 0; waited < 50 && proxies(c) != ""; waited++) {
 		await sleepAsync(100);
 	}
-	c.check("a proxy ends when its server stops", proxies(c.bin) == "");
+	c.check("a proxy ends when its server stops", proxies(c) == "");
 	c.check("no server answers after stop", c.server(["status"]).code != 0);
-	for (let waited = 0; waited < 50 && holderOf(c.socket) != ""; waited++) {
-		await sleepAsync(100);
-	}
 	c.check(
 		"the stopped server's holder and shells are gone",
-		holderOf(c.socket) == "" && children(holder) == "" && !alive(first),
+		await becomes((): boolean => holders(c.socket) == "") &&
+			children(holder) == "" && !alive(first),
 	);
 	const _lingering = lingering.kill();
 }
@@ -472,30 +562,26 @@ when (macos) {
 	}
 }
 
-when (!windows) {
-	async function checkWaitingStarter(c: Check): Promise<void> {
-		const fd = openLockFile(coreLockPath(c.socket));
-		if (fd === null || !tryLock(fd).ok) {
-			c.check("the stopped server let go of its lock", false);
-			return;
-		}
-		const seen = serverLog(c).length;
-		const starting = spawn(c.bin, ["start", "--state-dir", c.state]);
-		await sleepAsync(3000);
-		const early = serverLog(c).slice(seen);
-		closeLockFile(fd);
-		const status = starting.ok ? starting.value.wait(30000) : null;
-		c.check(
-			"a start waits for the server that holds the lock, " +
-				"and starts one only once it is gone",
-			early == "" && status !== null && status.ok &&
-				status.value.code == 0 && c.pidOf() != "",
-		);
-		const _stopped = c.server(["stop"]);
-		for (let waited = 0; waited < 50 && holderOf(c.socket) != ""; waited++) {
-			await sleepAsync(100);
-		}
+async function checkWaitingStarter(c: Check): Promise<void> {
+	const fd = openLockFile(coreLockPath(c.socket));
+	if (fd === null || !tryLock(fd).ok) {
+		c.check("the stopped server let go of its lock", false);
+		return;
 	}
+	const seen = serverLog(c).length;
+	const starting = spawn(c.bin, ["start", "--state-dir", c.state]);
+	await sleepAsync(3000);
+	const early = serverLog(c).slice(seen);
+	closeLockFile(fd);
+	const status = starting.ok ? starting.value.wait(30000) : null;
+	c.check(
+		"a start waits for the server that holds the lock, " +
+			"and starts one only once it is gone",
+		early == "" && status !== null && status.ok &&
+			status.value.code == 0 && c.pidOf() != "",
+	);
+	const _stopped = c.server(["stop"]);
+	const _gone = await becomes((): boolean => holders(c.socket) == "");
 }
 
 async function checkCrash(c: Check, stopped: string): Promise<void> {
@@ -511,18 +597,39 @@ async function checkCrash(c: Check, stopped: string): Promise<void> {
 	);
 	const logs = c.server(["logs", "--state-dir", c.state]).out;
 	c.check("logs prints the detached log", logs.includes("serving"));
-	const keeper = holderOf(c.socket);
+	const keeper = holders(c.socket);
 	const shells = keeper == "" ? "" : children(keeper);
-	const _killed9 = ran("kill", ["-9", second]);
-	await sleepAsync(300);
+	killed(second);
 	c.check(
 		"a server killed with -9 leaves its holder and shells running",
-		shells != "" && alive(keeper) && children(keeper) == shells,
+		!alive(second) && has(children(keeper), shells),
 	);
-	for (const shell of shells.split("\n")) {
-		const _k = ran("kill", ["-9", shell]);
+	const back = await becomes((): boolean => {
+		const now = c.pidOf();
+		return now != "" && now != second;
+	});
+	c.check(
+		"the holder starts a server again, which takes the shells back",
+		back && holders(c.socket) == keeper && has(children(keeper), shells),
+	);
+	const _stopped = c.server(["stop"]);
+	c.check(
+		"a stop then ends the shells a crash left",
+		await becomes((): boolean => holders(c.socket) == ""),
+	);
+}
+
+function endLeftovers(c: Check): void {
+	for (const holder of holders(c.socket).split("\n")) {
+		if (holder == "") { continue; }
+		const shells = children(holder);
+		killed(holder);
+		for (const shell of shells.split("\n")) {
+			if (shell != "") { killed(shell); }
+		}
 	}
-	if (keeper != "") { const _k = ran("kill", ["-9", keeper]); }
+	const left = c.pidOf();
+	if (left != "") { killed(left); }
 }
 
 function printLeftovers(c: Check): void {
@@ -534,10 +641,22 @@ function printLeftovers(c: Check): void {
 			: "(unreadable)";
 		console.log(`${path} ends:\n${tail}`);
 	}
-	const running = `lsof ${c.work}/xdg/haro/*.lock; ps -axo pid,ppid,command ` +
-		"| grep -e 'haro-server' -e hold | grep -v grep";
-	console.log(ran("/bin/sh", ["-c", running]).out);
+	when (windows) {
+		console.log(`still running: ${runningWith("hold --socket")}`);
+	} else {
+		const running = `lsof ${c.work}/xdg/haro/*.lock; ps -axo pid,ppid,command ` +
+			"| grep -e 'haro-server' -e hold | grep -v grep";
+		console.log(ran("/bin/sh", ["-c", running]).out);
+	}
 	console.log(`server check: kept ${c.work}`);
+}
+
+function checkRoot(): string {
+	when (windows) {
+		return tmpDir().replaceAll("\\", "/");
+	} else {
+		return "/tmp";
+	}
 }
 
 async function main(): Promise<int32> {
@@ -545,7 +664,7 @@ async function main(): Promise<int32> {
 		console.error("usage: serverCheck <haro-server>");
 		return 2;
 	}
-	const work = `/tmp/haro-check-${Date.now()}`;
+	const work = `${checkRoot()}/haro-check-${Date.now()}`;
 	if (!mkdirExclusive(work).ok) {
 		console.error(`cannot make ${work}`);
 		return 2;
@@ -553,12 +672,17 @@ async function main(): Promise<int32> {
 	const c = new Check(argv[1], work);
 	env.set("HARO_SOCKET", c.socket);
 	env.set("XDG_STATE_HOME", `${work}/xdg`);
+	when (windows) {
+		env.set("USERPROFILE", `${work}/home`);
+	} else {
+		env.set("SHELL", "/bin/sh");
+	}
 	when (macos) { const _local = env.delete("SSH_CONNECTION"); }
 
 	const first = checkStart(c);
 	when (macos) { checkLaunchd(c, first); }
 	await checkProxy(c, first);
-	const holder = holderOf(c.socket);
+	const holder = holders(c.socket);
 	const handed = holder == "" ? "" : children(holder);
 	c.check(
 		"the server's shell runs in its holder and outlives the proxy",
@@ -571,10 +695,11 @@ async function main(): Promise<int32> {
 	await checkResume(c);
 	when (macos) { await checkLosingStarter(c); }
 	await checkStop(c, next, holder);
-	when (!windows) { await checkWaitingStarter(c); }
+	await checkWaitingStarter(c);
 	await checkCrash(c, next);
 	if (c.fails > 0) {
 		printLeftovers(c);
+		endLeftovers(c);
 	} else {
 		const _gone = removeAll(work);
 	}

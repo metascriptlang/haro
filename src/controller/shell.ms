@@ -1,3 +1,4 @@
+import { ExitReason, stop } from "std/actor";
 import { isDir } from "std/fs";
 import { hostname } from "std/os";
 import { cwd } from "std/process";
@@ -336,6 +337,7 @@ export actor Shell {
 
 export async function closed(shell: Shell): Promise<void> {
 	await shell.shutdown();
+	stop(shell.pid, ExitReason.Normal);
 }
 
 export async function localCwd(shell: Shell): Promise<string | null> {

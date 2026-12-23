@@ -322,6 +322,7 @@ test "a dropped server's tabs stay listed offline while the other works, and its
 		(): boolean =>
 			b.state == LinkState.Connected && b.panes.running.length == 2,
 	);
+	const shown = b.panes.running.map((r) => r.model);
 	t.remote.latest?.close();
 	assert await until((): boolean => b.state == LinkState.Offline);
 	const down = v.sidebarHosts()[1];
@@ -333,6 +334,7 @@ test "a dropped server's tabs stay listed offline while the other works, and its
 
 	t.remote.paneOf(1 as PaneId)?.vt.writeText("while-away\r\n");
 	assert await until((): boolean => b.state == LinkState.Connected);
+	assert shown.length == 2 && shown.every((m): boolean => m.closed);
 	assert v.sidebarHosts()[1].live;
 	assert await showsAt(v, at(b, 1), "while-away");
 	assert b.panes.running.length == 2;

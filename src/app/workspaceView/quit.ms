@@ -1,10 +1,11 @@
-import { closed } from "../../controller/shell";
+import { close } from "../panes";
 import { LinkedHost, cancelRetry } from "./linkedHost";
 import { WorkspaceView } from "./view";
 
 export async function closeHostShells(h: LinkedHost): Promise<void> {
-	const running = [...h.panes.running];
-	for (const r of running) { await closed(r.shell); }
+	const running = h.panes.running;
+	h.panes.running = [];
+	for (const r of running) { await r.close(); }
 }
 
 export async function closeShells(this v: WorkspaceView): Promise<void> {

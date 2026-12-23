@@ -31,8 +31,22 @@ test "a shell actor opens its recording, fits, and hands out the recorded rows i
 	assert (await shell.openError()) === null;
 	assert seen;
 	assert lost == "";
-	await closed(shell);
+	assert await shell.shutdown();
 	assert (await shell.frame()) === null;
+	await closed(shell);
+}
+
+test "a closed shell leaves no actor behind to answer" {
+	const shell = new Shell({ command: "", cwd: null, recording: "x" });
+	assert (await shell.openError()) === null;
+	await closed(shell);
+	let gone = false;
+	try {
+		const _frame = await shell.frame();
+	} catch (e) {
+		gone = true;
+	}
+	assert gone;
 }
 
 test "a frame callback that throws reaches the failure sink instead of a lost promise" {

@@ -82,7 +82,6 @@ export async function dropPanes(
 ): Promise<void> {
 	h.inbox = [];
 	await closeHostShells(h);
-	h.panes.running = [];
 	v.forgetPanesOf(h.id);
 	h.contexts = [];
 	h.watches = [];

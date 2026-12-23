@@ -215,12 +215,16 @@ async function start(
 	return null;
 }
 
+export async function close(this pane: RunningPane): Promise<void> {
+	pane.model.closePane();
+	await closed(pane.shell);
+}
+
 async function stop(this p: Panes, id: PaneId): Promise<void> {
 	const pane = p.paneOf(id);
 	if (pane === null) { return; }
 	p.running = p.running.filter((r: RunningPane): boolean => !(r.id == id));
-	pane.model.closePane();
-	await closed(pane.shell);
+	await pane.close();
 }
 
 export async function apply(this p: Panes, e: WorkspaceEvent): Promise<TermError | null> {

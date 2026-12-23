@@ -26,8 +26,11 @@ const previewDir = option("previewDir", "the folder preview copies Haro-<commit>
 const macos = hostOs == "macos";
 const release = "0.1.3";
 const defines = [`haroBuild=${version}`, `haroRelease=${release}`];
-const std = path(`${dirname(dirname(mscExe()))}/std`);
-const compilerCHeaders = path(`${dirname(dirname(mscExe()))}/src/module/cparse/include`);
+// An installed msc sits in `bin/` with std one level up; a build host's sits beside it.
+const mscDir = dirname(mscExe());
+const mscHome = exists(`${mscDir}/std`) ? mscDir : dirname(mscDir);
+const std = path(`${mscHome}/std`);
+const compilerCHeaders = path(`${mscHome}/src/module/cparse/include`);
 const serverDir = `haro-server/${hostPlatform}`;
 
 export const vt = zigLibrary({
@@ -132,6 +135,23 @@ export const iconFont = iconFontNode();
 const versionText = writeFiles().add("version", `${version}\n`);
 const versionFile = installFile(versionText, `${serverDir}/version`);
 
+const serverResources: Placed[] = [
+	{ from: path("assets/shell"), to: "assets/shell" },
+	{ from: path("assets/agents"), to: "assets/agents" },
+	{ from: path("assets/haro"), to: "assets/haro" },
+	{ from: std, to: "metascript/std" },
+	{ from: compilerCHeaders, to: "metascript/src/module/cparse/include" },
+];
+
+const conpty: Placed[] = ["conpty.dll", "OpenConsole.exe"].map((name: string): Placed =>
+	({ from: path(`vendor/conpty/x64/${name}`), to: name }));
+
+// The server's own files on Linux and Windows; on macOS they are its app bundle.
+const serverFiles: Placed[] = [
+	{ from: getEmittedBin(server), to: hostOs == "windows" ? "haro-server.exe" : "haro-server" },
+	...(hostOs == "windows" ? conpty : []),
+];
+
 function serverBundle(): Bundled {
 	return macBundle({
 		name: "Haro Server",
@@ -141,13 +161,7 @@ function serverBundle(): Bundled {
 		binary: getEmittedBin(server),
 		installSubdir: `${serverDir}/Haro Server.app`,
 		icon: null,
-		resources: [
-			{ from: path("assets/shell"), to: "assets/shell" },
-			{ from: path("assets/agents"), to: "assets/agents" },
-			{ from: path("assets/haro"), to: "assets/haro" },
-			{ from: std, to: "metascript/std" },
-			{ from: compilerCHeaders, to: "metascript/src/module/cparse/include" },
-		],
+		resources: serverResources,
 		written: [],
 		identity: signIdentity,
 		views: null,
@@ -161,12 +175,10 @@ function serverInstallNode(): BuildNode {
 		return step({
 			description: "haro-server",
 			inputs: [
-				installFile(writeFiles().addCopyFile(getEmittedBin(server), "haro-server"), `${serverDir}/haro-server`),
-				installDirectory({ source: path("assets/shell"), installSubdir: `${serverDir}/assets/shell` }),
-				installDirectory({ source: path("assets/agents"), installSubdir: `${serverDir}/assets/agents` }),
-				installDirectory({ source: path("assets/haro"), installSubdir: `${serverDir}/assets/haro` }),
-				installDirectory({ source: std, installSubdir: `${serverDir}/metascript/std` }),
-				installDirectory({ source: compilerCHeaders, installSubdir: `${serverDir}/metascript/src/module/cparse/include` }),
+				...serverFiles.map((f: Placed): BuildNode =>
+					installFile(writeFiles().addCopyFile(f.from, f.to), `${serverDir}/${f.to}`)),
+				...serverResources.map((r: Placed): BuildNode =>
+					installDirectory({ source: r.from, installSubdir: `${serverDir}/${r.to}` })),
 				versionFile,
 			],
 		});
@@ -229,11 +241,16 @@ function appBundle(bundledServer: LazyPath): Bundled {
 
 const macApp = macServer !== null ? appBundle(macServer.app) : null;
 
+const carriedServer: Placed[] = [...serverFiles, ...serverResources, { from: versionText, to: "version" }];
+
 const windowsApp: WindowsBundled | null = hostOs != "windows" ? null : windowsBundle({
 	name: "Haro",
 	binary: getEmittedBin(window),
-	beside: [path("vendor/conpty/x64/conpty.dll"), path("vendor/conpty/x64/OpenConsole.exe")],
-	resources: appResources,
+	beside: conpty.map((f: Placed): LazyPath => f.from),
+	resources: [
+		...appResources,
+		...carriedServer.map((p: Placed): Placed => ({ from: p.from, to: `servers/${hostPlatform}/${p.to}` })),
+	],
 	written: appWritten,
 	views: appViews,
 });

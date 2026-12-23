@@ -628,6 +628,47 @@ test "a view lists the window commands, keys and settings, runs a command by nam
 	dispose();
 }
 
+test "a view reads the text on a pane's screen, and null for a pane that is gone" {
+	const s = sourcesIn("paneText");
+	const text = `import { HaroViews, NeonNode, NeonEvent, View, Text, Pressable, ViewProps, createSignal } from "haro/views";\n` +
+		`import { HostId, HostPane, PaneId } from "haro/surface";\n` +
+		"function Side(props: ViewProps): NeonNode {\n" +
+		"\tconst [said, setSaid] = createSignal<string>(\"idle\");\n" +
+		"\tconst paneNamed = (id: int32): HostPane => ({ host: 0 as HostId, pane: id as PaneId });\n" +
+		"\tconst ask = async (): Promise<void> => {\n" +
+		"\t\tconst shown = await props.haro.paneText(paneNamed(1));\n" +
+		"\t\tconst gone = await props.haro.paneText(paneNamed(2));\n" +
+		"\t\tsetSaid(`read ${shown ?? \"nothing\"} then ${gone ?? \"nothing\"}`);\n" +
+		"\t};\n" +
+		"\tconst press: (e: NeonEvent) => void = (e: NeonEvent): void => { const _asking = ask(); };\n" +
+		"\treturn <View><Pressable onPress={press}><Text>{said()}</Text></Pressable></View>;\n" +
+		"}\n" +
+		"export const views: HaroViews = { sidebar: Side };\n";
+	if (!writeFile(s.file, text).ok) { throw new Error(`cannot write ${s.file}`); }
+	const views = new UserViews(s);
+	const h = mockSurface();
+	h.paneText = async (at: HostPane): Promise<string | null> => (at.pane as int32) == 1 ? "$ make" : null;
+	const dispose = createRoot((d: Dispose): Dispose => {
+		views.watch(h);
+		return d;
+	});
+	const loaded = views.reload();
+	flush();
+	assert loaded.ok, loaded.ok ? "" : loaded.error;
+	const root = mockNode("root");
+	const _unmount = render(element(<Overridable views={views} name="sidebar"
+		fallback={(): NeonNode => <Text>compiled sidebar</Text>} />), mockHost(), root as unknown as HostNode);
+	flush();
+	tap(root);
+	for (let i = 0; i < 250 && !mockToString(root).includes("read "); i++) {
+		await sleepAsync(20);
+		flush();
+	}
+	assert mockToString(root).includes("read $ make then nothing"), mockToString(root);
+	views.close();
+	dispose();
+}
+
 when (macos) {
 	test "a view awaits the font families installed on the machine" {
 		const s = sourcesIn("fonts");

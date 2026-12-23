@@ -28,6 +28,7 @@ export {
 export { KeyEntry } from "../../src/input/bindings";
 
 extern function hostRead(name: string, arg: string): string from "haro.read";
+extern function hostPaneText(pane: string): Promise<string> from "haro.paneText";
 extern function hostRun(command: string): void from "haro.run";
 extern function hostStore(key: string, value: string): void from "haro.store";
 extern function hostOpenInbox(view: string): int32 from "haro.openInbox";
@@ -47,11 +48,13 @@ export function haroChanged(): void {
 	flush();
 }
 
-function decoded<T>(name: string, arg: string): T {
-	const read = JSON.parse<SurfaceValue<T>>(hostRead(name, arg));
+function valueIn<T>(name: string, text: string): T {
+	const read = JSON.parse<SurfaceValue<T>>(text);
 	if (!read.ok) { throw new Error(`haro surface: ${name} did not decode: ${read.error}`); }
 	return read.value.value;
 }
+
+function decoded<T>(name: string, arg: string): T { return valueIn<T>(name, hostRead(name, arg)); }
 
 function live<T>(name: string): Accessor<T> {
 	return createMemo((): T => {
@@ -98,6 +101,8 @@ export function haroSurface(): HaroSurface {
 			version();
 			return decoded<string>("paneBackground", JSON.stringify(pane));
 		},
+		paneText: async (pane: HostPane): Promise<string | null> =>
+			valueIn<string | null>("paneText", await hostPaneText(JSON.stringify(pane))),
 		run: (command: AppCommand): void => { hostRun(JSON.stringify(command)); },
 	};
 }

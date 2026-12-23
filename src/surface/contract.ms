@@ -89,5 +89,6 @@ export interface HaroSurface {
 	settings: Accessor<SettingsView>;
 	notice: (pane: HostPane) => NoticeView | null;
 	paneBackground: (pane: HostPane) => string;
+	paneText: (pane: HostPane) => Promise<string | null>;
 	run: (command: AppCommand) => void;
 }

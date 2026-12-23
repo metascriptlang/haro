@@ -5,6 +5,8 @@ import {
 	free,
 	scrollOffset,
 	allMarked,
+	screenText,
+	scrollLines,
 	selectedText,
 	selection,
 	selectionClear,
@@ -50,6 +52,19 @@ test "trailing spaces are trimmed on each copied line" {
 		assert vt.update().ok;
 		assert vt.selectionSet(marked(0, 0, 1, 9)).ok;
 		assert shown(vt.selectedText()) == "hi\nthere";
+	});
+}
+
+test "the screen's text is what is live, not the scrollback, the scrolled view or the selection" {
+	assert withVt(10, 3, (vt: Vt): void => {
+		assert vt.setScrollback(100).ok;
+		vt.writeText("gone\r\nabcdefghijklmnop\r\nlast  ");
+		assert vt.update().ok;
+		assert vt.selectionSet(marked(1, 0, 1, 2)).ok;
+		vt.scrollLines(-1);
+		const live = vt.screenText();
+		assert live.ok && live.value == "abcdefghijklmnop\nlast";
+		assert shown(vt.selectedText()) == "abc";
 	});
 }
 

@@ -337,6 +337,9 @@ test "a dropped server's tabs stay listed offline while the other works, and its
 	assert shown.length == 2 && shown.every((m): boolean => m.closed);
 	assert v.sidebarHosts()[1].live;
 	assert await showsAt(v, at(b, 1), "while-away");
+	const read = v.surface().paneText;
+	assert ((await read(at(b, 1))) ?? "").includes("while-away");
+	assert (await read(at(b, 99))) === null;
 	assert b.panes.running.length == 2;
 	await closeAll(t);
 }

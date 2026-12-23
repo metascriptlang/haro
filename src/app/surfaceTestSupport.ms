@@ -66,6 +66,7 @@ export function mockSurface(): HaroSurface {
 		})),
 		notice: (at: HostPane): NoticeView | null => null,
 		paneBackground: (at: HostPane): string => "#101010",
+		paneText: async (at: HostPane): Promise<string | null> => null,
 		run: (command: AppCommand): void => {
 			throw new Error(`unexpected command ${command.kind.toString()}`);
 		},

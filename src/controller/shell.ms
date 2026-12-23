@@ -19,7 +19,14 @@ import {
 import { SelectRequest } from "../select/select";
 import { fileUri, isLocalHost } from "../term/pwd";
 import { ProgramReport, restore, settle } from "../vt/programStatus";
-import { Vt, nativeSnapshot, pwd, snapshot, title } from "../vt/vt";
+import {
+	Vt,
+	nativeSnapshot,
+	pwd,
+	screenText,
+	snapshot,
+	title,
+} from "../vt/vt";
 import { Direction } from "../workspace/workspace";
 import { Hit } from "./controls";
 import { Drained, IoFrame, Settings, Where } from "./io";
@@ -246,6 +253,13 @@ export actor Shell {
 		const vt = vtIn(this.io);
 		if (vt === null) { return null; }
 		const got = vt.title();
+		return got.ok ? got.value : null;
+	}
+
+	screenText(): string | null {
+		const vt = vtIn(this.io);
+		if (vt === null) { return null; }
+		const got = vt.screenText();
 		return got.ok ? got.value : null;
 	}
 

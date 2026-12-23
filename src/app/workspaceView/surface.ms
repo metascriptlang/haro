@@ -90,6 +90,10 @@ export function surface(this v: WorkspaceView): HaroSurface {
 			v.paneAt(at)?.model.notice.noticeView() ?? null,
 		paneBackground: (at: HostPane): string =>
 			v.paneAt(at)?.model.background() ?? v.config().background.hexOf(),
+		paneText: async (at: HostPane): Promise<string | null> => {
+			const pane = v.paneAt(at);
+			return pane === null ? null : await pane.shell.screenText();
+		},
 		theme: v.theme,
 		run: (command: AppCommand): void => {
 			v.run(command);

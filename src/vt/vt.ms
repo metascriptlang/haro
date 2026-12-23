@@ -98,6 +98,7 @@ export {
 export {
 	allMarked,
 	cursorPoint,
+	screenText,
 	selectedText,
 	selection,
 	selectionClear,

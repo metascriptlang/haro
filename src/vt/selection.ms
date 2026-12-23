@@ -150,13 +150,50 @@ export function unitAt(this vt: Vt, unit: Unit, at: Point): Result<Range, VtErro
 	};
 }
 
-export function selectedText(this vt: Vt): Result<string | null, VtError> {
-	const options: GhosttyTerminalSelectionFormatOptions = {
+function plainText(): GhosttyTerminalSelectionFormatOptions {
+	return {
 		size: sizeof GhosttyTerminalSelectionFormatOptions as size_t,
 		emit: GhosttyFormatterFormat.GHOSTTY_FORMATTER_FORMAT_PLAIN,
 		unwrap: true,
 		trim: true,
 	};
+}
+
+export function selectedText(this vt: Vt): Result<string | null, VtError> {
+	return vt.textOf(plainText());
+}
+
+// The live screen as plain text, wherever the view is scrolled to and whatever
+// is selected, with a wrapped line in one piece.
+export function screenText(this vt: Vt): Result<string, VtError> {
+	const active = GhosttyPointTag.GHOSTTY_POINT_TAG_ACTIVE;
+	let cols: uint16 = 0;
+	let rows: uint16 = 0;
+	const width = GhosttyTerminalData.GHOSTTY_TERMINAL_DATA_COLS;
+	const height = GhosttyTerminalData.GHOSTTY_TERMINAL_DATA_ROWS;
+	try checked(terminalGet(vt.terminal, width, cols), VtError.ReadFailed);
+	try checked(terminalGet(vt.terminal, height, rows), VtError.ReadFailed);
+	let start: GhosttyGridRef;
+	let end: GhosttyGridRef;
+	const right = (cols as int32) - 1;
+	const bottom = (rows as int32) - 1;
+	try checked(vtGridRef(vt.terminal, active, 0, 0, start), VtError.ReadFailed);
+	try checked(vtGridRef(vt.terminal, active, right, bottom, end), VtError.ReadFailed);
+	let whole: GhosttySelection = {
+		size: sizeof GhosttySelection as size_t,
+		start: start,
+		end: end,
+		rectangle: false,
+	};
+	let options = plainText();
+	options.selection = whole as Ptr<GhosttySelection>;
+	return Result.ok((try vt.textOf(options)) ?? "");
+}
+
+function textOf(
+	this vt: Vt,
+	options: GhosttyTerminalSelectionFormatOptions,
+): Result<string | null, VtError> {
 	let buf: Vec<uint8> = new Array(4096);
 	let written: size_t = 0;
 	let r = selectionFormat(vt.terminal, options, buf, written);

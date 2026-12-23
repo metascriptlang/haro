@@ -1,5 +1,6 @@
 import {
 	HostCall,
+	HostPromise,
 	HostRoutine,
 	RaiserHostFn,
 	RaiserValue,
@@ -22,7 +23,7 @@ import {
 	HostPane,
 	SurfaceMetrics,
 } from "../../surface/surface";
-import { wrapped } from "./answers";
+import { resolveWith, wrapped } from "./answers";
 import { awaitCommand, closeInbox, openInbox } from "./inbox";
 import { overlayOwner, servedGeneration, servedSurface } from "./serving";
 import {
@@ -75,6 +76,17 @@ function read(h: HaroSurface, name: string, arg: string): string {
 			throw new Error(`haro surface: no value named ${name}`);
 		},
 	};
+}
+
+async function settlePaneText(
+	pane: HostPane,
+	promise: HostPromise,
+): Promise<void> {
+	try {
+		resolveWith(promise, await servedSurface().paneText(pane));
+	} catch (e) {
+		rejectHostPromise(promise, `haro paneText: ${e.message}`);
+	}
 }
 
 function run(text: string): void {
@@ -131,6 +143,18 @@ export function surfaceRoutines(): HostRoutine[] {
 					),
 				),
 			),
+	);
+	add(
+		"haro.paneText",
+		"(string) => Promise<string>",
+		(call: HostCall, a: RaiserValue[]): RaiserValue => {
+			const promise = hostPromise(call);
+			const _reading = settlePaneText(
+				paneOf(unboxString(call, a[0])),
+				promise,
+			);
+			return hostPromiseValue(promise);
+		},
 	);
 	add(
 		"haro.run",

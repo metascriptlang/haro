@@ -24,7 +24,7 @@ const lobehubIcons = option("lobehubIcons", "the icons directory of @lobehub/ico
 const previewDir = option("previewDir", "the folder preview copies Haro-<commit> into (macOS, Windows)");
 
 const macos = hostOs == "macos";
-const release = "0.1.3";
+const release = "0.1.4";
 const defines = [`haroBuild=${version}`, `haroRelease=${release}`];
 // An installed msc sits in `bin/` with std one level up; a build host's sits beside it.
 const mscDir = dirname(mscExe());

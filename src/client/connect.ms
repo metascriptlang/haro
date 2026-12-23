@@ -1,15 +1,32 @@
 import { exists } from "std/fs";
 import { Connection, connectToUnix } from "../server/transport";
-import { answeringBuild, askRestart, askStop, replaces } from "../server/control";
+import {
+	SERVER_START_MS,
+	answeringBuild,
+	askRestart,
+	askStop,
+	replaces,
+} from "../server/control";
 import { handsOver } from "../server/protocol";
 import { HARO_BUILD, HARO_RELEASE } from "../server/buildVersion";
 import { Dial, DialError, offline } from "./link";
 import { localServer } from "./localServer";
 
 when (windows) {
-	import { run } from "./serverProcess";
+	import { Ran, run } from "./serverProcess";
+
+	const START_COMMAND_MS: int32 = 2 * SERVER_START_MS + 10000;
+
+	function startCommand(server: string): Promise<Result<Ran, string>> {
+		return run([server, "start"], START_COMMAND_MS);
+	}
 } else {
 	import { run } from "./socketChild";
+	import { Ran } from "./serverProcess";
+
+	function startCommand(server: string): Promise<Result<Ran, string>> {
+		return run([server, "start"]);
+	}
 }
 
 const CONNECT_TIMEOUT_MS: int32 = 2000;
@@ -20,7 +37,7 @@ async function startServer(server: string): Promise<Result<void, string>> {
 			`no Haro server at ${server}: build one with 'msc build serverInstall' and name out/haro-server with HARO_SERVERS`,
 		);
 	}
-	const started = try await run([server, "start"]);
+	const started = try await startCommand(server);
 	if (started.code != 0) { return Result.err(`${server} start: ${started.out.trim()}`); }
 	return Result.ok(null);
 }

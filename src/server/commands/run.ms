@@ -64,18 +64,13 @@ function startFolder(config: Config): string | null {
 	return null;
 }
 
-struct Core {
-	holder: HolderStart;
-	adopted: HolderLink[];
-}
-
-function refused(why: string, code: int32): Result<Core, int32> {
+function refused(why: string, code: int32): Result<void, int32> {
 	logged(`haro server: ${why}`);
 	return Result.err(code);
 }
 
 // The error is the code this process exits with.
-async function claimCore(inv: Invocation): Promise<Result<Core, int32>> {
+async function claimCore(inv: Invocation): Promise<Result<void, int32>> {
 	const socket = socketPath();
 	const tooLong = holderSocketRefusal(socket);
 	if (tooLong !== null) { return refused(tooLong, 1); }
@@ -93,7 +88,7 @@ async function claimCore(inv: Invocation): Promise<Result<Core, int32>> {
 	if (lock == CoreLock.Held) {
 		return refused(
 			`${lockPath} is held by another server, ` +
-				"which serves or is handing over; this one exits",
+				"which starts, serves or is handing over; this one exits",
 			0,
 		);
 	}
@@ -104,12 +99,7 @@ async function claimCore(inv: Invocation): Promise<Result<Core, int32>> {
 			1,
 		);
 	}
-	const log = logIn(dir);
-	return Result.ok({
-		holder: (): Promise<Result<HolderLink, string>> =>
-			launchHolder(execPath, socket, log, logged),
-		adopted: await linkHolders(socket, logged),
-	});
+	return Result.ok(null);
 }
 
 export async function run(
@@ -120,19 +110,22 @@ export async function run(
 		if (await relaunched(inv, fromLaunchd)) { return 0; }
 	}
 	if (inv.detach) { leaveSession(); }
+	const claimed = await claimCore(inv);
+	if (!claimed.ok) { return claimed.error; }
 	const root = resourceRoot();
 	const assets = `${root}/assets`;
 	const bundled = `${root}/metascript`;
 	const metascript = isDir(bundled) ? bundled : `${homeDir()}/.metascript`;
 	const config = loadedConfig(assets, metascript);
-	const claimed = await claimCore(inv);
-	if (!claimed.ok) { return claimed.error; }
-	const core = claimed.value;
+	const socket = socketPath();
+	const log = logIn(stateDirOf(inv));
+	const holder: HolderStart = (): Promise<Result<HolderLink, string>> =>
+		launchHolder(execPath, socket, log, logged);
 	return await serveOn({
 		config: config,
 		shellScripts: config.shellIntegration ? `${assets}/shell` : null,
 		startIn: startFolder(config),
 		dividerCells: dividerCellsOf(config),
-		kept: keptWorkspacePath(socketPath()),
-	}, tailnetChoice(inv, config), logged, core.holder, core.adopted);
+		kept: keptWorkspacePath(socket),
+	}, tailnetChoice(inv, config), logged, holder, await linkHolders(socket, logged));
 }

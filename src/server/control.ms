@@ -19,6 +19,7 @@ import { PaneId } from "../workspace/tree";
 const CONNECT_MS: int32 = 1000;
 const ANSWER_MS: int32 = 5000;
 const STOP_MS: int32 = 15000;
+export const SERVER_START_MS: int32 = 120000;
 const POLL_MS: int32 = 5;
 
 export struct StatusReport {

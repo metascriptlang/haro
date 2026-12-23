@@ -2,7 +2,7 @@ import { ensureDir, readFile } from "std/fs";
 import { execPath } from "std/process";
 import { startDetached } from "../../process/detached";
 import { Invocation, runArgs } from "../cli";
-import { answeringPid } from "../control";
+import { SERVER_START_MS, answeringPid } from "../control";
 import { coreLockHeld } from "../core";
 import { coreLockPath } from "../statePaths";
 import { socketPath } from "../transport";
@@ -14,7 +14,7 @@ when (macos) {
 	import { throughLaunchd } from "./launchd";
 }
 
-const START_WAIT_MS: int32 = 15000;
+const LOCK_WAIT_MS: int32 = 15000;
 const START_POLL_MS: int32 = 50;
 const LOG_TAIL_LINES: int32 = 20;
 
@@ -31,14 +31,14 @@ async function answeredByLockOwner(
 	socket: string,
 ): Promise<Result<int32 | null, string>> {
 	const lock = coreLockPath(socket);
-	const deadline = Date.now() + START_WAIT_MS;
+	const deadline = Date.now() + SERVER_START_MS;
 	while (coreLockHeld(lock)) {
 		const pid = await answeringPid(socket);
 		if (pid !== null) { return Result.ok(pid); }
 		if (Date.now() >= deadline) {
 			return Result.err(
 				`the server that holds ${lock} did not answer or exit ` +
-					`within ${START_WAIT_MS / 1000} s`,
+					`within ${SERVER_START_MS / 1000} s`,
 			);
 		}
 		await sleepAsync(START_POLL_MS);
@@ -46,14 +46,25 @@ async function answeredByLockOwner(
 	return Result.ok(null);
 }
 
-async function answered(socket: string): Promise<int32 | null> {
-	const deadline = Date.now() + START_WAIT_MS;
-	while (Date.now() < deadline) {
+function stillStarting(waitedMs: float64, lockHeld: () => boolean): boolean {
+	return waitedMs < LOCK_WAIT_MS ||
+		(waitedMs < SERVER_START_MS && lockHeld());
+}
+
+async function answered(socket: string): Promise<Result<int32, string>> {
+	const lock = coreLockPath(socket);
+	const began = Date.now();
+	while (stillStarting(
+		Date.now() - began, (): boolean => coreLockHeld(lock),
+	)) {
 		const pid = await answeringPid(socket);
-		if (pid !== null) { return pid; }
+		if (pid !== null) { return Result.ok(pid); }
 		await sleepAsync(START_POLL_MS);
 	}
-	return null;
+	const waited = Math.round((Date.now() - began) / 1000);
+	return Result.err(
+		`the Haro server did not answer at ${socket} within ${waited} s`,
+	);
 }
 
 export async function start(
@@ -101,15 +112,21 @@ export async function start(
 		}
 	}
 	const pid = await answered(socket);
-	if (pid !== null) {
-		say(`haro server ${pid} serves ${socket}, logging to ${log}`);
+	if (pid.ok) {
+		say(`haro server ${pid.value} serves ${socket}, logging to ${log}`);
 		return 0;
 	}
 	const said = readFile(log);
-	say(
-		`the Haro server did not answer at ${socket} ` +
-			`within ${START_WAIT_MS / 1000} s; ${log} ends:`,
-	);
+	say(`${pid.error}; ${log} ends:`);
 	if (said.ok) { say(lastLines(said.value, LOG_TAIL_LINES)); }
 	return 1;
+}
+
+test "a starter waits on a server that holds its lock while it reads a slow config, and not on one that is gone" {
+	const held = (): boolean => true;
+	const gone = (): boolean => false;
+	assert stillStarting(0, gone);
+	assert stillStarting(LOCK_WAIT_MS, held);
+	assert !stillStarting(LOCK_WAIT_MS, gone);
+	assert !stillStarting(SERVER_START_MS, held);
 }

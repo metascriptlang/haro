@@ -14,6 +14,11 @@ import {
 	encode,
 	push,
 } from "./protocol";
+import { coreLockPath } from "./statePaths";
+
+when (!windows) {
+	import { closeLockFile, openLockFile, tryLock } from "../process/fileLock";
+}
 
 interface Ran {
 	code: int64;
@@ -438,6 +443,61 @@ async function checkStop(
 	const _lingering = lingering.kill();
 }
 
+function serverLog(c: Check): string {
+	const said = readFile(`${c.state}/server.log`);
+	return said.ok ? said.value : "";
+}
+
+const HELD = "is held by another server";
+
+when (macos) {
+	async function checkLosingStarter(c: Check): Promise<void> {
+		const logged = (): string => {
+			const said = readFile(`${c.work}/xdg/haro/server.log`);
+			return said.ok ? said.value : "";
+		};
+		const seen = logged().length;
+		const lost = c.server(["run", "--detach"]);
+		let log = logged().slice(seen);
+		for (let waited = 0; waited < 50 && !log.includes(HELD); waited++) {
+			await sleepAsync(100);
+			log = logged().slice(seen);
+		}
+		c.check(
+			"a server started beside a running one leaves " +
+				"without the direct fallback",
+			lost.code == 0 && log.includes(HELD) &&
+				!log.includes("launchd startup failed"),
+		);
+	}
+}
+
+when (!windows) {
+	async function checkWaitingStarter(c: Check): Promise<void> {
+		const fd = openLockFile(coreLockPath(c.socket));
+		if (fd === null || !tryLock(fd).ok) {
+			c.check("the stopped server let go of its lock", false);
+			return;
+		}
+		const seen = serverLog(c).length;
+		const starting = spawn(c.bin, ["start", "--state-dir", c.state]);
+		await sleepAsync(3000);
+		const early = serverLog(c).slice(seen);
+		closeLockFile(fd);
+		const status = starting.ok ? starting.value.wait(30000) : null;
+		c.check(
+			"a start waits for the server that holds the lock, " +
+				"and starts one only once it is gone",
+			early == "" && status !== null && status.ok &&
+				status.value.code == 0 && c.pidOf() != "",
+		);
+		const _stopped = c.server(["stop"]);
+		for (let waited = 0; waited < 50 && holderOf(c.socket) != ""; waited++) {
+			await sleepAsync(100);
+		}
+	}
+}
+
 async function checkCrash(c: Check, stopped: string): Promise<void> {
 	const starting = c.proxy();
 	const startingOut = starting.readBytes(ChildStream.Stdout, 10000);
@@ -509,7 +569,9 @@ async function main(): Promise<int32> {
 	}
 	const next = await checkRestart(c, first, holder, handed);
 	await checkResume(c);
+	when (macos) { await checkLosingStarter(c); }
 	await checkStop(c, next, holder);
+	when (!windows) { await checkWaitingStarter(c); }
 	await checkCrash(c, next);
 	if (c.fails > 0) {
 		printLeftovers(c);

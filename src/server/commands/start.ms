@@ -2,8 +2,13 @@ import { ensureDir, readFile } from "std/fs";
 import { ChildStream, execPath, spawn as spawnProcess } from "std/process";
 import { Invocation, runArgs } from "../cli";
 import { answeringPid } from "../control";
+import { coreLockPath } from "../statePaths";
 import { socketPath } from "../transport";
 import { lastLines, logIn, rotated, stateDirOf } from "./stateLog";
+
+when (!windows) {
+	import { coreLockHeld } from "../core";
+}
 
 when (macos) {
 	import { DIRECT_ENV } from "../launchd/inherited";
@@ -11,7 +16,7 @@ when (macos) {
 	import { throughLaunchd } from "./launchd";
 }
 
-const START_WAIT_MS: int32 = 10000;
+const START_WAIT_MS: int32 = 15000;
 const START_POLL_MS: int32 = 50;
 const LOG_TAIL_LINES: int32 = 20;
 const SHELL_WAIT_MS: int32 = 5000;
@@ -37,6 +42,27 @@ function startDirectly(inv: Invocation, log: string): Result<void, string> {
 	const _drained = shell.read(ChildStream.Stdout, SHELL_WAIT_MS);
 	const _waited = shell.wait(SHELL_WAIT_MS);
 	shell.close();
+	return Result.ok(null);
+}
+
+async function answeredByLockOwner(
+	socket: string,
+): Promise<Result<int32 | null, string>> {
+	when (!windows) {
+		const lock = coreLockPath(socket);
+		const deadline = Date.now() + START_WAIT_MS;
+		while (coreLockHeld(lock)) {
+			const pid = await answeringPid(socket);
+			if (pid !== null) { return Result.ok(pid); }
+			if (Date.now() >= deadline) {
+				return Result.err(
+					`the server that holds ${lock} did not answer or exit ` +
+						`within ${START_WAIT_MS / 1000} s`,
+				);
+			}
+			await sleepAsync(START_POLL_MS);
+		}
+	}
 	return Result.ok(null);
 }
 
@@ -73,6 +99,15 @@ export async function start(
 		return 1;
 	}
 	const log = logIn(dir);
+	const other = await answeredByLockOwner(socket);
+	if (!other.ok) {
+		say(other.error);
+		return 1;
+	}
+	if (other.value !== null) {
+		say(`haro server ${other.value} serves ${socket}, logging to ${log}`);
+		return 0;
+	}
 	rotated(log);
 	let launchd = false;
 	when (macos) {

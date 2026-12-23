@@ -261,8 +261,11 @@ when (macos) {
 			conn.close();
 			return args;
 		}
-		const _acked = conn.send([1]);
-		conn.whenIdle((): void => { conn.close(); });
+		let acked = false;
+		const _queued = conn.send([1]);
+		conn.whenIdle((): void => { acked = true; });
+		const _delivered = await until((): boolean => acked || shake.closed, 1);
+		conn.close();
 		return args;
 	}
 

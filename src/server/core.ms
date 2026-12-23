@@ -96,6 +96,14 @@ when (!windows) {
 		return CoreLock.Taken;
 	}
 
+	export function coreLockHeld(lockPath: string): boolean {
+		const fd = openLockFile(lockPath);
+		if (fd === null) { return false; }
+		const free = tryLock(fd).ok;
+		closeLockFile(fd);
+		return !free;
+	}
+
 	export function releaseCoreLock(): void {
 		const fd = held.fd;
 		if (fd === null) { return; }
@@ -134,11 +142,14 @@ when (!windows) {
 	import { readFile, removeAll } from "std/fs";
 	import { tmpDir } from "std/os";
 
-	test "the core lock names the whole of a socket path that is not ASCII" {
+	test "the core lock is held while its server lives, and names the whole of a socket path that is not ASCII" {
 		const lockPath = join(tmpDir(), `haro-core-${Date.now()}.lock`);
 		const socket = "/tmp/đường dẫn/haro.sock";
+		assert !coreLockHeld(lockPath);
 		assert takeCoreLock(lockPath, socket) == CoreLock.Taken;
+		assert coreLockHeld(lockPath);
 		releaseCoreLock();
+		assert !coreLockHeld(lockPath);
 		const named = readFile(lockPath);
 		const _removed = removeAll(lockPath);
 		assert named.ok && named.value == socket, named.ok ? named.value : "";

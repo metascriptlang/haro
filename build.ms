@@ -7,9 +7,10 @@ import { exists, readDir } from "std/fs";
 import { dirname } from "std/fs/path";
 import { headCommit, text } from "./tools/build/git";
 import { hostOs, hostPlatform } from "./tools/build/host";
-import { Bundled, Placed, macBundle } from "./tools/build/macBundle";
+import { BundleViews, Bundled, Placed, Written, macBundle } from "./tools/build/macBundle";
 import { ran } from "./tools/build/process";
 import { testSuite } from "./tools/build/testSuite";
+import { WindowsBundled, deliveredFolder, windowsBundle } from "./tools/build/windowsBundle";
 import { zigLibrary } from "./tools/build/zigLibrary";
 
 const optimize = standardOptimizeOption();
@@ -20,7 +21,7 @@ const objdump = option("objdump", "the llvm-objdump that checks the wasm libghos
 const chosenTests = option("tests", "only these test files, one -Dtests= each (the gate runs every one by default)", [] as string[]);
 const lucideFont = option("lucideFont", "lucide.ttf of lucide-static 1.76.0, for iconFont");
 const lobehubIcons = option("lobehubIcons", "the icons directory of @lobehub/icons-static-svg 1.104.0, for iconFont");
-const previewDir = option("previewDir", "the folder preview copies Haro-<commit>.app into (macOS)");
+const previewDir = option("previewDir", "the folder preview copies Haro-<commit> into (macOS, Windows)");
 
 const macos = hostOs == "macos";
 const release = "0.1.3";
@@ -196,6 +197,20 @@ const viewFiles = runArtifact(window, ["--view-files"], { description: "the file
 const viewRule = viewFiles.addDepFileOutputArg("views.d");
 const sibling = (name: string): string => path(`../${name}`).resolved();
 
+const appResources: Placed[] = [
+	{ from: path("assets"), to: "assets" },
+	{ from: std, to: "metascript/std" },
+	{ from: compilerCHeaders, to: "metascript/src/module/cparse/include" },
+];
+const appWritten: Written[] = [{ to: "assets/haro/build.ms", text: 'const config = { deps: { "neon": "file:../../neon" } };\nexport default config;\n' }];
+const appViews: BundleViews = {
+	files: viewRule,
+	roots: [
+		{ dir: path(".").resolved(), to: "haro" },
+		...["neon", "void", "yoga", "ion", "pulse"].map((name: string) => ({ dir: sibling(name), to: name })),
+	],
+};
+
 function appBundle(bundledServer: LazyPath): Bundled {
 	return macBundle({
 		name: "Haro",
@@ -205,35 +220,34 @@ function appBundle(bundledServer: LazyPath): Bundled {
 		binary: getEmittedBin(window),
 		installSubdir: "app/Haro.app",
 		icon: path("assets/icon.icns"),
-		resources: [
-			{ from: path("assets"), to: "assets" },
-			{ from: std, to: "metascript/std" },
-			{ from: compilerCHeaders, to: "metascript/src/module/cparse/include" },
-			...serversOfThisVersion(bundledServer),
-		],
-		written: [{ to: "assets/haro/build.ms", text: 'const config = { deps: { "neon": "file:../../neon" } };\nexport default config;\n' }],
+		resources: [...appResources, ...serversOfThisVersion(bundledServer)],
+		written: appWritten,
 		identity: signIdentity,
-		views: {
-			files: viewRule,
-			roots: [
-				{ dir: path(".").resolved(), to: "haro" },
-				...["neon", "void", "yoga", "ion", "pulse"].map((name: string) => ({ dir: sibling(name), to: name })),
-			],
-		},
+		views: appViews,
 	});
 }
 
 const macApp = macServer !== null ? appBundle(macServer.app) : null;
 
-export const app = macApp === null
-	? step({ description: "haro (no app bundle outside macOS yet)", inputs: [serverInstall] })
-	: macApp.installed;
+const windowsApp: WindowsBundled | null = hostOs != "windows" ? null : windowsBundle({
+	name: "Haro",
+	binary: getEmittedBin(window),
+	beside: [path("vendor/conpty/x64/conpty.dll"), path("vendor/conpty/x64/OpenConsole.exe")],
+	resources: appResources,
+	written: appWritten,
+	views: appViews,
+});
+
+export const app = macApp !== null ? macApp.installed : windowsApp !== null ? windowsApp.installed
+	: step({ description: "haro (no app bundle on Linux yet)", inputs: [serverInstall] });
 export default app;
 
 function previewNode(): BuildNode {
-	if (macApp === null) { return fail("preview builds a macOS app bundle, so it runs on a Mac"); }
 	if (previewDir === null) { return fail("preview needs -DpreviewDir=<folder>, for example -DpreviewDir=$HOME/Desktop"); }
-	const dest = `${path(previewDir).resolved()}/Haro-${version.slice(0, 7)}.app`;
+	const name = `${path(previewDir).resolved()}/Haro-${version.slice(0, 7)}`;
+	if (windowsApp !== null) { return deliveredFolder(windowsApp.folder, name); }
+	if (macApp === null) { return fail("preview builds the app for macOS or Windows, so it runs on one of them"); }
+	const dest = `${name}.app`;
 	const delivered = systemCommand(["/bin/sh", "-c",
 		'if [ -e "$2" ]; then echo "$2 exists; remove it or commit, so each preview names the commit it shows" >&2; exit 1; fi; ' +
 		'/usr/bin/ditto "$1" "$2" && /usr/bin/codesign --verify --deep --strict "$2" && echo "preview: $2"', "_"],

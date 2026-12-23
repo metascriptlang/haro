@@ -1,7 +1,7 @@
 import { Accessor } from "../../../../../neon/src/core/signal";
 import { NeonNode } from "../../../../../neon/src/render/node";
 import { TextSpan } from "../../../../../neon/src/render/hostTypes";
-import { Text } from "../../../../../neon/src/components/primitives";
+import { GridText } from "../../../../../neon/src/components/areaPrimitives";
 
 import { CellMetrics } from "../../../surface/contract";
 
@@ -12,7 +12,7 @@ export function CellText(props: {
 	spans: Accessor<TextSpan[]>;
 	widths: Accessor<uint8[]>;
 }): NeonNode {
-	return <Text
+	return <GridText
 		style={{
 			fontSize: props.metrics.fontSize(),
 			fontFamily: props.metrics.fontFamily(),

@@ -1,7 +1,8 @@
 import { Accessor, Setter, createSignal } from "../../../../../neon/src/core/signal";
 import { Show } from "../../../../../neon/src/macros/ui/flow";
 import { NeonNode } from "../../../../../neon/src/render/node";
-import { Text, View } from "../../../../../neon/src/components/primitives";
+import { GridText } from "../../../../../neon/src/components/areaPrimitives";
+import { View } from "../../../../../neon/src/components/primitives";
 import { CellMetrics } from "../ui/cellText";
 
 export interface PreeditModel {
@@ -33,7 +34,7 @@ export function Preedit(props: {
 				backgroundColor: props.background(),
 				pointerEvents: "none",
 			}}>
-			<Text
+			<GridText
 				style={{
 					fontSize: m.fontSize(),
 					fontFamily: m.fontFamily(),
@@ -44,7 +45,7 @@ export function Preedit(props: {
 				}}
 				cellWidth={m.cellWidth()}>
 				{p.text()}
-			</Text>
+			</GridText>
 		</View>
 	</Show>;
 }

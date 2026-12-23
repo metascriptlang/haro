@@ -3,6 +3,7 @@ import { onCleanup } from "../../../../../../neon/src/core/cleanup";
 import { ForList } from "../../../../../../neon/src/macros/ui/flow";
 import { NeonNode } from "../../../../../../neon/src/render/node";
 import { NeonEvent } from "../../../../../../neon/src/render/event";
+import { TextClient } from "../../../../../../neon/src/components/areaPrimitives";
 import { View, ViewHandle } from "../../../../../../neon/src/components/primitives";
 import { RowSlot } from "../../../frame";
 import { CellMetrics, CellText } from "../../ui/cellText";
@@ -51,7 +52,7 @@ export function TerminalPane(props: {
 	onCleanup((): void => {
 		if (m.grid === mine) { m.grid = null; }
 	});
-	return <View
+	return <TextClient
 		style={{
 			flexGrow: 1,
 			flexShrink: 1,
@@ -99,5 +100,5 @@ export function TerminalPane(props: {
 				foreground={m.foreground()}
 			/>
 		</View>
-	</View>;
+	</TextClient>;
 }

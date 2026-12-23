@@ -1,6 +1,7 @@
 import { element } from "../../../neon/src/macros/ui/element";
 import { render } from "../../../neon/src/render/host";
-import { View, Text } from "../../../neon/src/components/primitives";
+import { GridText } from "../../../neon/src/components/areaPrimitives";
+import { View } from "../../../neon/src/components/primitives";
 import { ForList } from "../../../neon/src/macros/ui/flow";
 import { createList, List } from "../../../neon/src/core/list";
 import { Accessor, createSignal } from "../../../neon/src/core/signal";
@@ -20,7 +21,7 @@ const [rowHeight, setRowHeight] = createSignal<number>(0);
 
 function row(item: Accessor<Slot>): NeonNode {
 	return element(
-		<Text style={{ fontSize: 14, height: rowHeight() }} cellWidth={8.4} spans={item().spans} />
+		<GridText style={{ fontSize: 14, height: rowHeight() }} cellWidth={8.4} spans={item().spans} />
 	);
 }
 

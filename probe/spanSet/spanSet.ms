@@ -1,6 +1,6 @@
 import { element } from "../../../neon/src/macros/ui/element";
 import { render } from "../../../neon/src/render/host";
-import { Text } from "../../../neon/src/components/primitives";
+import { GridText } from "../../../neon/src/components/areaPrimitives";
 import { createSignal } from "../../../neon/src/core/signal";
 import { TextSpan } from "../../../neon/src/render/hostTypes";
 import { Style } from "../../../neon/src/render/style";
@@ -32,7 +32,7 @@ test "spans update" {
 		{ text: "      ", style: plain },
 	]);
 	render(
-		element(<Text style={{ fontSize: 14, height: 18 }} cellWidth={8.4} spans={spans()} />),
+		element(<GridText style={{ fontSize: 14, height: 18 }} cellWidth={8.4} spans={spans()} />),
 		vh.host,
 		vh.root,
 	);

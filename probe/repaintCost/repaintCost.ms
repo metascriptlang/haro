@@ -1,6 +1,7 @@
 import { element } from "../../../neon/src/macros/ui/element";
 import { render } from "../../../neon/src/render/host";
-import { View, Text } from "../../../neon/src/components/primitives";
+import { GridText } from "../../../neon/src/components/areaPrimitives";
+import { View } from "../../../neon/src/components/primitives";
 import { ForList } from "../../../neon/src/macros/ui/flow";
 import { createList, List } from "../../../neon/src/core/list";
 import { Accessor } from "../../../neon/src/core/signal";
@@ -43,7 +44,7 @@ test "time a full-screen repaint through Neon and void2d" {
 	const items: List<Slot> = createList<Slot>([]);
 	for (let y = 0; y < ROWS; y++) { items.push(slot(0, y)); }
 	const row = (item: Accessor<Slot>): NeonNode => element(
-		<Text style={{ fontSize: 14, height: 18 }} cellWidth={8.4} spans={item().spans} />
+		<GridText style={{ fontSize: 14, height: 18 }} cellWidth={8.4} spans={item().spans} />
 	);
 	render(
 		element(

@@ -1,6 +1,7 @@
 import { Accessor, createSignal } from "../../../../../neon/src/core/signal";
 import { NeonNode } from "../../../../../neon/src/render/node";
-import { Pressable, Text } from "../../../../../neon/src/components/primitives";
+import { GridText } from "../../../../../neon/src/components/areaPrimitives";
+import { Pressable } from "../../../../../neon/src/components/primitives";
 import { ButtonLook } from "../../theme";
 import { CellMetrics } from "./cellText";
 
@@ -24,7 +25,7 @@ export function Button(props: {
 		onPressIn={(): void => { setHeld(true); }}
 		onPressOut={(): void => { setHeld(false); }}
 		onPress={(): void => { props.onPress(); }}>
-		<Text
+		<GridText
 			style={{
 				fontSize: m.fontSize(),
 				fontFamily: m.fontFamily(),

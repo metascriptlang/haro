@@ -1,7 +1,7 @@
 import { element } from "../../../../neon/src/macros/ui/element";
 import { NeonNode } from "../../../../neon/src/render/host";
 import { Accessor } from "../../../../neon/src/core/signal";
-import { Text } from "../../../../neon/src/components/primitives";
+import { GridText } from "../../../../neon/src/components/areaPrimitives";
 import { TextSpan } from "../../../../neon/src/render/hostTypes";
 
 export const FONT_PATH = "assets/JetBrainsMonoNL-Regular.ttf";
@@ -35,7 +35,7 @@ export function rows(): GridRow[] {
 
 export function lineRow(item: Accessor<GridRow>): NeonNode {
 	return element(
-		<Text
+		<GridText
 			style={{ fontSize: FONT_SIZE, color: FOREGROUND, height: 18 }}
 			cellWidth={8.4}
 			spans={item().spans}

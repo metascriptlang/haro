@@ -12,6 +12,7 @@ import {
 } from "../sidebar/sidebarEdge";
 import { SidebarSlot, StatusBarSlot, TopBarSlot } from "./guestSlots";
 import { PANE_MARGIN, paneGutter, paneHeaderHeight } from "./paneGeometry";
+import { WindowButtons } from "./windowButtons";
 
 function SidebarBeside(props: {
 	haro: HaroSurface;
@@ -56,6 +57,7 @@ export function DefaultLayout(props: {
 		<GridNavigation rowHeight={h.metrics.rowHeight} paneInset={inset}
 			reserved={paneHeaderHeight(h.frame(), h.metrics) + 2 * inset()}
 			bar={(): NeonNode => <TopBarSlot haro={h} views={props.views} />}
+			corner={(): NeonNode => <WindowButtons haro={h} />}
 			body={(): NeonNode => <SidebarBeside haro={h} views={props.views}
 				terminals={props.terminals} />} />
 		<StatusBarSlot haro={h} views={props.views} />

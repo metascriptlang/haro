@@ -60,6 +60,7 @@ export function TopBar(props: {
 	haro: HaroSurface;
 	brand?: (() => NeonNode) | null;
 	leftSidebar?: () => boolean;
+	buttonsInCorner?: boolean;
 }): NeonNode {
 	const h = props.haro;
 	const brand = props.brand ?? ((): NeonNode => <Brand />);
@@ -94,6 +95,8 @@ export function TopBar(props: {
 			<SidebarToggle haro={h} />
 		</View>
 		<TabBar haro={h} gridWidth={gridWidth} />
-		<WindowButtons haro={h} />
+		{props.buttonsInCorner === true
+			? <View style={{ width: windowButtonsWidth(h), flexShrink: 0 }} />
+			: <WindowButtons haro={h} />}
 	</View>;
 }

@@ -25,7 +25,8 @@ export function TopBarSlot(props: {
 	const brand = (): NeonNode => <BrandSlot views={props.views} />;
 	return <Overridable views={props.views} name="topBar" box={BAR_BOX}
 		fallback={(): NeonNode =>
-			<TopBar haro={h} leftSidebar={h.sidebarLeft} brand={brand} />} />;
+			<TopBar haro={h} leftSidebar={h.sidebarLeft} brand={brand}
+				buttonsInCorner={true} />} />;
 }
 
 export function SidebarSlot(props: {

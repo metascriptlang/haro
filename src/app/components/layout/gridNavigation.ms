@@ -7,6 +7,7 @@ import { NeonNode } from "../../../../../neon/src/render/node";
 export function GridNavigation(props: {
 	bar: () => NeonNode;
 	body: () => NeonNode;
+	corner?: () => NeonNode;
 	reserved: Accessor<float64>;
 	paneInset?: () => float64;
 	rowHeight: Accessor<float64>;
@@ -28,6 +29,10 @@ export function GridNavigation(props: {
 			<View style={{ flexShrink: 0 }}
 				onLayout={(e: NeonEvent): void => { setBar(e.height); }}>
 				{props.bar()}
+			</View>
+			<View style={{ position: "absolute", top: 0, right: 0,
+				bottom: -inset(), flexDirection: "row" }}>
+				{props.corner?.()}
 			</View>
 		</View>
 		{props.body()}

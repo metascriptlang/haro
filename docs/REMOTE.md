@@ -6,15 +6,15 @@ machine with no display.
 
 ## On this machine
 
-The window is always a client of `haro-server`, on this machine as on another one; only the
-Windows build still runs its shells inside the window. When nothing answers on the socket, the
-window starts the server of its own build from `~/.haro/server/<version>/haro-server`, the same
-place a remote keeps it (`src/client/localServer.ms` `localServer`). It fills that
-directory from the bundle it carries, `<servers>/<platform>/`, when the directory is missing or
-its server binary differs from the carried one (an edited build shares its commit's version);
-`<servers>` is the app's `Contents/Resources/servers` (or `servers/` beside the binary) and
-`<platform>` comes from `uname -sm`. `HARO_SERVERS` names a build directory and runs its server in
-place. A run from source builds the bundle first and names it:
+The window is always a client of `haro-server`, on this machine as on another one. When nothing
+answers on the socket, the window starts the installed server, `~/.haro/bin/haro-server`
+(`src/server/paths.ms` `localServerPath`), the same place a remote keeps it. It first installs the
+bundle it carries, `<servers>/<platform>/`, unless the installed server is of the same release or a
+newer one (`src/client/localServer.ms` `localServer`, `src/client/serverVersion.ms`
+`keepsInstalled`); `<servers>` is `Contents/Resources/servers` in the macOS app,
+`resources/servers` beside `Haro.exe`, or `servers/` beside any binary. `HARO_SERVERS` names
+another such directory and always installs from it. A run from source builds the bundle first and
+names it:
 
 ```sh
 msc build serverInstall
@@ -48,14 +48,15 @@ below does the same check before it bridges, so a remote window gets the same me
 
 `--smoke`, `--smoke-panes`, `--typing`, `--flood`, `--smoke-attach` and `--smoke-hosts` start a
 server of their own on a private `HARO_SOCKET` and stop it when they end. `--shell` exists only
-on Windows; elsewhere the server's `command` in `config.ms` picks the shell.
+on Windows, where it runs one shell inside the window, without a server; otherwise the server's
+`command` in `config.ms` picks the shell.
 
 ## Over ssh
 
 The window reaches a remote machine with
 
 ```sh
-ssh <host> ~/.haro/server/<version>/haro-server proxy
+ssh <host> ~/.haro/bin/haro-server proxy
 ```
 
 `proxy` bridges its stdin and stdout to the user's server on the machine's unix socket, byte for
@@ -64,19 +65,13 @@ byte after one message that marks the connection remote, and starts the server i
 outlives the proxy, the ssh session and its hangup; the end of the proxy's stdin closes only the
 proxy's own connection. Who gets in is decided by ssh (keys, or Tailscale SSH).
 
-`<version>` is the build both the window and the server were built from, the second word of
-`haro-server version`. A window first runs `version` there; when no server answers with its build
-and protocol, it streams a gzipped tar of its bundle for the machine's system (the server with the
-`assets/` and `metascript/` it reads) and unpacks it under a temporary name, renamed into place
-once complete, so a window never runs a half-unpacked server:
-
-```sh
-d="$HOME/.haro/server"; mkdir -p "$d"; t=$(mktemp -d "$d/.tmp-XXXXXX")
-tar -xzf - -C "$t" && { [ -e "$d/<version>" ] || mv "$t" "$d/<version>"; }
-```
-
-When two windows upload at once, the first rename wins and the other's copy is dropped. A server
-of the same build that answers with another protocol is replaced.
+A window first runs `version` there; when no server it can use answers, it streams a gzipped tar of
+its bundle for the machine's system (the server with the `assets/` and `metascript/` it reads),
+unpacks it under a temporary name and lets that server install itself
+(`src/client/sshCommand.ms` `unpackScript`, `src/server/commands/install.ms`). An install fills a
+folder of its own under `~/.haro/versions`, checks that its server runs, and only then points
+`~/.haro/bin` at it, under a lock, so a window never runs a half-unpacked server and two windows
+that install at once take turns.
 
 ## Slow links
 
@@ -108,8 +103,8 @@ is `"auto"` (the default), `"on"` at any round trip, or `"off"`.
 | `proxy` | bridges stdin and stdout to the server, starting it when none answers |
 | `version` | the binary's version, the protocol version and the libghostty-vt build |
 
-The state directory is `$XDG_STATE_HOME/haro` (else `~/.local/state/haro`) on Linux and
-`~/Library/Logs/haro` on macOS; `--state-dir` names another. `HARO_SOCKET` names the socket.
+The state directory is `$XDG_STATE_HOME/haro`, else `~/Library/Logs/haro` on macOS and
+`~/.local/state/haro` elsewhere; `--state-dir` names another. `HARO_SOCKET` names the socket.
 The server reads `~/.config/haro/config.ms` as the window does, with the `assets/` and
 `metascript/` directories beside the binary.
 
@@ -123,7 +118,7 @@ let in every identified user and tagged device.
 ## Building
 
 `build.ms` is the pipeline. `msc build serverInstall` builds the bundle `out/haro-server/<platform>/`
-(`linux-x64`, `linux-arm64`, `macos-arm64`, `macos-x64`) for the machine it runs on: on macOS
+(`linux-x64`, `linux-arm64`, `macos-arm64`, `macos-x64`, `windows-x64`) for the machine it runs on: on macOS
 `Haro Server.app` with its assets and std in `Contents/Resources`, elsewhere the plain directory.
 `msc build` (the `app` node) makes `out/app/Haro.app` with the window and server built ReleaseSafe unless `-Doptimize=` says otherwise, carrying every bundle under
 `out/haro-server/` whose `version` matches, in `Contents/Resources/servers/<platform>/`.

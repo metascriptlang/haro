@@ -320,10 +320,10 @@ That holds for a plain stream only. Workloads that scroll, move the cursor or se
 | vtebench scrolling_bottom_small_region | 27530 ms | 287 ms |
 | vtebench cursor_motion / medium_cells / unicode | 74 / 101 / 48 ms | 36 / 30 / 20 ms |
 
-So Haro ships 1.25: `project.ms` places `vendor/conpty/x64` beside `Haro.exe` through Ion's
-generator (`ion generate project.ms out/ion`, then MSBuild Release x64). That build, 2026-10-22,
-spawned the `OpenConsole.exe` beside it and ran termbench small in 4.5–4.7 s. `msc build` alone
-places nothing and runs on the inbox host.
+So Haro ships 1.25: `build.ms` places `vendor/conpty/x64` beside `Haro.exe` and beside
+`haro-server.exe`. A Release build with it, 2026-10-22, spawned the `OpenConsole.exe` beside it and
+ran termbench small in 4.5–4.7 s. A binary run from the build store, as a test or `msc build
+serverCheck` runs one, has nothing beside it and runs on the inbox host.
 
 What the new host does carry is the sequences an app writes. `probe/recordPty.ms` recorded
 `cmd /c type` of one file holding 13 tagged sequences through each host. OpenConsole 1.25

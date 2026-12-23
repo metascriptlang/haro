@@ -19,7 +19,7 @@ export function writeAtomically(path: string, content: string): Result<void, str
 	return Result.ok(null);
 }
 
-function writtenByHaro(text: string): boolean {
+export function writtenByHaro(text: string): boolean {
 	const head = `const config = { deps: { "haro": "file:`;
 	const tail = `" } };\nexport default config;\n`;
 	return text.startsWith(head) && text.endsWith(tail) &&

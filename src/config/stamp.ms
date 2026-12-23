@@ -6,9 +6,10 @@ import {
 	readFile,
 	writeFile,
 } from "std/fs";
-import { dirname } from "std/fs/path";
+import { basename, dirname } from "std/fs/path";
 import { hash } from "std/hash";
 import { cwd } from "std/process";
+import { packagesBeside, writtenByHaro } from "./packages";
 
 const MAX_STAMP_DEPTH = 4;
 
@@ -18,6 +19,16 @@ function stampOf(file: string): Result<string, string> {
 		return Result.err(`cannot read the state of ${file}`);
 	}
 	return Result.ok(stamp);
+}
+
+function stampBesideConfig(file: string): Result<string, string> {
+	if (basename(file) == "build.ms") {
+		const read = readFile(file);
+		if (read.ok && writtenByHaro(read.value)) {
+			return Result.ok("written by Haro");
+		}
+	}
+	return stampOf(file);
 }
 
 function contentStampOf(file: string): Result<string, string> {
@@ -56,7 +67,7 @@ export function configStamp(path: string, api: string): Result<string, string> {
 		return Result.ok("");
 	}
 	let stamps: Vec<string> = [try stampOf(path)];
-	try stampsUnder(dirname(path), 0, stampOf, stamps);
+	try stampsUnder(dirname(path), 0, stampBesideConfig, stamps);
 	try stampsUnder(api, 0, contentStampOf, stamps);
 	return Result.ok(stamps.join("|"));
 }
@@ -92,10 +103,16 @@ test "the window's and the server's copies of the haro package give one config s
 	assert writeFile(path, "export const config = {};\n").ok;
 	assert writeFile(`${windowApi}/index.ms`, "export const v = 1;\n").ok;
 	assert writeFile(`${serverApi}/index.ms`, "export const v = 1;\n").ok;
+	assert packagesBeside(path, windowApi).ok;
 	const window = configStamp(path, windowApi);
+	assert packagesBeside(path, serverApi).ok;
 	const server = configStamp(path, serverApi);
 	assert window.ok && server.ok && window.value == server.value;
 	assert writeFile(`${serverApi}/index.ms`, "export const v = 2;\n").ok;
 	const changed = configStamp(path, serverApi);
 	assert changed.ok && changed.value != window.value;
+	const mine = `const config = { deps: { "haro": "file:/mine", "x": "file:/x" } };\nexport default config;\n`;
+	assert writeFile(`${dir}/build.ms`, mine).ok;
+	const person = configStamp(path, serverApi);
+	assert person.ok && person.value != changed.value;
 }

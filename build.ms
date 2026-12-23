@@ -9,7 +9,7 @@ import { headCommit, text } from "./tools/build/git";
 import { hostOs, hostPlatform } from "./tools/build/host";
 import { BundleViews, Bundled, Placed, Written, macBundle } from "./tools/build/macBundle";
 import { ran } from "./tools/build/process";
-import { testSuite } from "./tools/build/testSuite";
+import { SharedBinary, testSuite } from "./tools/build/testSuite";
 import { WindowsBundled, deliveredFolder, windowsBundle } from "./tools/build/windowsBundle";
 import { zigLibrary } from "./tools/build/zigLibrary";
 
@@ -100,7 +100,9 @@ export const gate = testSuite({
 	only: chosenTests,
 	inputs: [path("assets"), path("fixtures")],
 	after: [vt],
-	maxRss: hostOs == "windows" ? 1.4e10 : 1.2e10,
+	shared: ["src/app/compilerTests.ms", "src/config/compilerTests.ms"]
+		.map((index: string): SharedBinary => ({ entry: path(index), maxRss: 1.4e10 })),
+	maxRss: 6e9,
 	optimize: shipped,
 });
 if (hostOs != "windows" && (chosenTests.length == 0 ||

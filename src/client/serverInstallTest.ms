@@ -411,3 +411,55 @@ when (!macos && !windows) {
 		const _gone = removeAll(root);
 	}
 }
+
+when (windows) {
+	import { copyFile } from "std/fs";
+	import { env, spawn } from "std/process";
+	import { localEntry } from "../server/paths";
+	import { installWindowsServer } from "./serverInstall";
+
+	// The command interpreter stands in for the server: it is a program every
+	// Windows has, and it stays running while its input is open.
+	function carriedServer(carried: string, version: string): void {
+		const shell = env.get("ComSpec");
+		const made = ensureDir(join(carried, "assets")).ok &&
+			copyFile(shell, join(carried, localEntry())).ok &&
+			writeFile(join(carried, "assets/version"), version).ok;
+		if (!made) { throw new Error(`cannot make a server at ${carried}`); }
+	}
+
+	function versionBeside(exe: string): string {
+		const said = readFile(join(dirname(exe), "assets/version"));
+		return said.ok ? said.value : said.error.message;
+	}
+
+	test "a Windows install turns to the new version while the old one still runs, and a refused one changes nothing" {
+		const root = join(tmpDir(), `haro-si-đường dẫn-${Date.now()}`);
+		const carried = join(root, "carried");
+		const haroDir = join(root, "haro");
+		const works = async (_exe: string): Promise<boolean> => true;
+		carriedServer(carried, "one");
+		const first = await installWindowsServer(carried, haroDir, works);
+		assert first.ok, first.ok ? "" : first.error;
+		assert first.value == join(join(haroDir, BIN_SUBDIR), localEntry());
+		assert versionBeside(first.value) == "one", versionBeside(first.value);
+		const running = spawn(first.value, ["/d", "/c", "set /p line="]);
+		assert running.ok, running.ok ? "" : running.error.message;
+		carriedServer(carried, "two");
+		const second = await installWindowsServer(carried, haroDir, works);
+		assert second.ok, second.ok ? "" : second.error;
+		assert second.value == first.value;
+		assert versionBeside(second.value) == "two", versionBeside(second.value);
+		assert !running.value.wait(0).ok, "the old one still runs";
+		running.value.closeStdin();
+		assert running.value.wait(10000).ok;
+		carriedServer(carried, "three");
+		const bad = async (_exe: string): Promise<boolean> => false;
+		const refused = await installWindowsServer(carried, haroDir, bad);
+		assert !refused.ok;
+		assert versionBeside(first.value) == "two", versionBeside(first.value);
+		assert readDir(join(haroDir, VERSIONS_SUBDIR)).length == 2;
+		const gone = removeAll(root);
+		assert gone.ok, gone.ok ? "" : gone.error.message;
+	}
+}

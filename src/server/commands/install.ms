@@ -9,6 +9,10 @@ when (macos) {
 	import {
 		installMacosBundle as installImage,
 	} from "../../client/serverInstall";
+} else when (windows) {
+	import {
+		installWindowsServer as installImage,
+	} from "../../client/serverInstall";
 } else {
 	import {
 		installPlainServer as installImage,
@@ -24,15 +28,10 @@ export async function install(inv: Invocation): Promise<int32> {
 	if (inv.carried === null || inv.haroDir === null) {
 		throw new Error("install invoked without carried and haroDir");
 	}
-	when (windows) {
-		say("haro-server install is not supported on Windows");
-		return 1;
-	} else {
-		const here = cwd();
-		const carried = resolve(inv.carried, here);
-		const haroDir = resolve(inv.haroDir, here);
-		const done = await installImage(carried, haroDir, answersItsVersion);
-		say(done.ok ? done.value : `haro-server install: ${done.error}`);
-		return done.ok ? 0 : 1;
-	}
+	const here = cwd();
+	const carried = resolve(inv.carried, here);
+	const haroDir = resolve(inv.haroDir, here);
+	const done = await installImage(carried, haroDir, answersItsVersion);
+	say(done.ok ? done.value : `haro-server install: ${done.error}`);
+	return done.ok ? 0 : 1;
 }

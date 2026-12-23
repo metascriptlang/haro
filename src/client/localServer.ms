@@ -4,18 +4,28 @@ import { homeDir } from "std/os";
 import { env, execPath } from "std/process";
 import { HARO_RELEASE } from "../server/buildVersion";
 import { BIN_ENTRY, BUNDLED_SERVER, localServerPath } from "../server/paths";
-import { installMacosBundle, installPlainServer } from "./serverInstall";
 import { run } from "./serverProcess";
 import { answersVersion, keepsInstalled, versionOf } from "./serverVersion";
+
+when (macos) {
+	import { installMacosBundle } from "./serverInstall";
+} else when (windows) {
+	import { installWindowsServer } from "./serverInstall";
+} else {
+	import { installPlainServer } from "./serverInstall";
+}
+
+when (windows) {
+	const BUNDLED_SERVERS = "resources/servers";
+} else {
+	const BUNDLED_SERVERS = "../Resources/servers";
+}
 
 export function serversDir(): string {
 	const chosen = env.get("HARO_SERVERS");
 	if (chosen != "") { return chosen; }
 	const beside = join(dirname(execPath), "servers");
-	const bundled = join(
-		join(join(dirname(execPath), ".."), "Resources"),
-		"servers",
-	);
+	const bundled = join(dirname(execPath), BUNDLED_SERVERS);
 	return exists(beside) || !exists(bundled) ? beside : bundled;
 }
 
@@ -53,19 +63,22 @@ export async function localServer(
 			return Result.ok(canonical);
 		}
 	}
-	const uname = try await run(["uname", "-sm"]);
-	const platform = uname.code == 0 ? platformOf(uname.out) : null;
-	if (platform === null) {
-		return Result.err(`no Haro server is built for ${uname.out.trim()}`);
-	}
-	const carried = join(serversDir(), platform);
 	const haroDir = join(homeDir(), ".haro");
-	when (macos) {
-		return await installMacosBundle(carried, haroDir, validate);
-	} else when (!windows) {
-		return await installPlainServer(carried, haroDir, validate);
+	when (windows) {
+		const carried = join(serversDir(), "windows-x64");
+		return await installWindowsServer(carried, haroDir, validate);
 	} else {
-		return Result.err("local server is not available on Windows");
+		const uname = try await run(["uname", "-sm"]);
+		const platform = uname.code == 0 ? platformOf(uname.out) : null;
+		if (platform === null) {
+			return Result.err(`no Haro server is built for ${uname.out.trim()}`);
+		}
+		const carried = join(serversDir(), platform);
+		when (macos) {
+			return await installMacosBundle(carried, haroDir, validate);
+		} else {
+			return await installPlainServer(carried, haroDir, validate);
+		}
 	}
 }
 

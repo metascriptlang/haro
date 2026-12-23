@@ -5,7 +5,12 @@ import { handsOver } from "../server/protocol";
 import { HARO_BUILD, HARO_RELEASE, newerRelease } from "../server/buildVersion";
 import { Dial, DialError, offline } from "./link";
 import { localServer } from "./localServer";
-import { run } from "./socketChild";
+
+when (windows) {
+	import { run } from "./serverProcess";
+} else {
+	import { run } from "./socketChild";
+}
 
 const CONNECT_TIMEOUT_MS: int32 = 2000;
 

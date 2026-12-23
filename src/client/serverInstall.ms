@@ -1,4 +1,4 @@
-import { ensureDir, exists, remove, removeAll, rename, symlink } from "std/fs";
+import { ensureDir, exists, removeAll } from "std/fs";
 import { join } from "std/fs/path";
 import {
 	BIN_ENTRY,
@@ -6,6 +6,11 @@ import {
 	BUNDLE_EXECUTABLE,
 	BUNDLE_SUBPATH,
 } from "../server/paths";
+import {
+	closeLockFile,
+	lockWhenFree,
+	openLockFile,
+} from "../process/fileLock";
 import { run } from "./serverProcess";
 
 export {
@@ -20,42 +25,38 @@ export const VERSIONS_SUBDIR = "versions";
 
 export type ServerCheck = (stagedExe: string) => Promise<boolean>;
 
+const LOCK_POLL_MS: int32 = 1;
+
+async function underInstallLock(
+	haroDir: string,
+	install: () => Promise<Result<string, string>>,
+): Promise<Result<string, string>> {
+	if (!ensureDir(haroDir).ok) {
+		return Result.err(`cannot create ${haroDir}`);
+	}
+	const lockPath = join(haroDir, "install.lock");
+	const fd = openLockFile(lockPath);
+	if (fd === null) { return Result.err(`cannot open ${lockPath}`); }
+	try {
+		const locked = await lockWhenFree(fd, LOCK_POLL_MS);
+		if (!locked.ok) {
+			return Result.err(
+				`cannot acquire install lock at ${lockPath}: errno ${locked.error}`,
+			);
+		}
+		return await install();
+	} finally {
+		closeLockFile(fd);
+	}
+}
+
+function directoriesMade(haroDir: string, names: string[]): boolean {
+	return names.every((name: string): boolean =>
+		ensureDir(join(haroDir, name)).ok);
+}
+
 when (!windows) {
-	import {
-		closeLockFile,
-		lockWhenFree,
-		openLockFile,
-	} from "../process/fileLock";
-
-	const LOCK_POLL_MS: int32 = 1;
-
-	async function underInstallLock(
-		haroDir: string,
-		install: () => Promise<Result<string, string>>,
-	): Promise<Result<string, string>> {
-		if (!ensureDir(haroDir).ok) {
-			return Result.err(`cannot create ${haroDir}`);
-		}
-		const lockPath = join(haroDir, "install.lock");
-		const fd = openLockFile(lockPath);
-		if (fd === null) { return Result.err(`cannot open ${lockPath}`); }
-		try {
-			const locked = await lockWhenFree(fd, LOCK_POLL_MS);
-			if (!locked.ok) {
-				return Result.err(
-					`cannot acquire install lock at ${lockPath}: errno ${locked.error}`,
-				);
-			}
-			return await install();
-		} finally {
-			closeLockFile(fd);
-		}
-	}
-
-	function directoriesMade(haroDir: string, names: string[]): boolean {
-		return names.every((name: string): boolean =>
-			ensureDir(join(haroDir, name)).ok);
-	}
+	import { remove, rename, symlink } from "std/fs";
 
 	async function newSlot(haroDir: string): Promise<Result<string, string>> {
 		const template = join(join(haroDir, VERSIONS_SUBDIR), "XXXXXXXXXX");
@@ -291,5 +292,79 @@ when (!windows && !macos) {
 		_validate: ServerCheck,
 	): Promise<Result<string, string>> {
 		return Result.err("plain server installer requires Linux");
+	}
+}
+
+when (windows) {
+	import { encodeHex } from "std/core/encoding";
+	import { randomOctets } from "std/crypto/pure/random";
+	import { mkdirExclusive } from "std/fs";
+	import { pointed } from "../process/junction";
+	import { localEntry } from "../server/paths";
+
+	const COPY_MS: int32 = 120000;
+	const ROBOCOPY_FAILED: int32 = 8;
+
+	async function stagedServer(
+		carried: string,
+		slot: string,
+		validate: ServerCheck,
+	): Promise<Result<void, string>> {
+		const native = (path: string): string => path.replaceAll("/", "\\");
+		const quiet = ["/E", "/NJH", "/NJS", "/NP", "/NFL", "/NDL"];
+		const copy = ["robocopy", native(carried), native(slot), ...quiet];
+		const ran = try await run(copy, COPY_MS);
+		if (ran.code >= ROBOCOPY_FAILED) {
+			return Result.err(`robocopy failed (${ran.code}): ${ran.out.trim()}`);
+		}
+		const exe = join(slot, localEntry());
+		if (!exists(exe)) {
+			return Result.err(`staged binary at ${exe} is missing after copy`);
+		}
+		if (!(await validate(exe))) {
+			return Result.err("staged server failed executable validation");
+		}
+		return Result.ok(null);
+	}
+
+	// A running program's file cannot be replaced, so each version has its own
+	// folder and `bin` is a junction that turns to the new one: a server still
+	// running keeps the files it started from.
+	async function installServer(
+		carried: string,
+		haroDir: string,
+		validate: ServerCheck,
+	): Promise<Result<string, string>> {
+		if (!directoriesMade(haroDir, [VERSIONS_SUBDIR, BIN_SUBDIR])) {
+			return Result.err(
+				`cannot set up install directories under ${haroDir}`,
+			);
+		}
+		const tag = randomOctets(8).encodeHex();
+		const slot = join(join(haroDir, VERSIONS_SUBDIR), tag);
+		if (!mkdirExclusive(slot).ok) {
+			return Result.err(`cannot create install slot ${slot}`);
+		}
+		const bin = join(haroDir, BIN_SUBDIR);
+		let ready = await stagedServer(carried, slot, validate);
+		if (ready.ok) { ready = pointed(bin, slot); }
+		if (!ready.ok) {
+			const _slot = removeAll(slot);
+			return Result.err(ready.error);
+		}
+		return Result.ok(join(bin, localEntry()));
+	}
+
+	export async function installWindowsServer(
+		carried: string,
+		haroDir: string,
+		validate: ServerCheck,
+	): Promise<Result<string, string>> {
+		if (!exists(join(carried, localEntry()))) {
+			return Result.err(`no ${localEntry()} at ${carried}`);
+		}
+		return await underInstallLock(haroDir,
+			(): Promise<Result<string, string>> =>
+				installServer(carried, haroDir, validate));
 	}
 }

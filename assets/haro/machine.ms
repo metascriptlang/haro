@@ -95,6 +95,16 @@ extern function hostPlaySound(sound: string): string from "haro.playSound";
 
 export function playSound(sound: string): void { refused(hostPlaySound(sound)); }
 
+export interface PickFolderOptions {
+	prompt?: string;
+}
+
+extern function hostPickFolder(prompt: string): Promise<string> from "haro.pickFolder";
+
+export async function pickFolder(options: PickFolderOptions = {}): Promise<string | null> {
+	return answered<string | null>(await hostPickFolder(options.prompt ?? "Open"), "pickFolder");
+}
+
 export interface KnownAgent {
 	agent: string;
 	run: string[];

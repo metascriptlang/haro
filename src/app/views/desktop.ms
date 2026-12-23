@@ -8,6 +8,7 @@ export interface ViewDesktop {
 	showBadge: (count: int32) => void;
 	restoreBadge: () => void;
 	playSound: (path: string) => Result<void, string>;
+	pickFolder: (prompt: string) => string | null;
 }
 
 let desktop: ViewDesktop | null = null;
@@ -80,6 +81,19 @@ export function playViewSound(sound: string): Result<void, string> {
 	return d.playSound(path);
 }
 
+// The system's chooser blocks the window until it closes, so it opens after the
+// view's own turn: what the view drew before asking is already on screen.
+export async function pickViewFolder(
+	prompt: string,
+): Promise<Result<string | null, string>> {
+	const d = desktop;
+	if (d === null) {
+		return Result.err("pickFolder: no window is open to ask in");
+	}
+	await sleepAsync(0);
+	return Result.ok(d.pickFolder(prompt));
+}
+
 test "a view holds the window title and the Dock badge until it gives them back, and a badge is a count" {
 	const shown: string[] = [];
 	assert !setViewTitle("x").ok;
@@ -100,6 +114,7 @@ test "a view holds the window title and the Dock badge until it gives them back,
 			shown.push(`sound ${path}`);
 			return Result.ok(null);
 		},
+		pickFolder: (prompt: string): string | null => null,
 	});
 	assert setViewTitle("agents 3").ok && viewHoldsTitle();
 	assert setViewTitle(null).ok && !viewHoldsTitle();

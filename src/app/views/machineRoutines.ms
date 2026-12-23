@@ -18,7 +18,12 @@ import { installedFamilies } from "../../config/fonts";
 import { configPath } from "../../config/paths";
 import { SurfaceValue } from "../../surface/contract";
 import { answerNow, settle, settled } from "./answers";
-import { playViewSound, setViewBadge, setViewTitle } from "./desktop";
+import {
+	pickViewFolder,
+	playViewSound,
+	setViewBadge,
+	setViewTitle,
+} from "./desktop";
 import { ExecRequest, execFor, knownAgentsFor } from "./exec";
 import { unwatchFolder, watchFolder } from "./folderWatch";
 import { WriteRequest, readTextFor, writeTextFor } from "./textFiles";
@@ -44,6 +49,13 @@ async function settleExec(
 
 async function settleKnownAgents(promise: HostPromise): Promise<void> {
 	settle(promise, await knownAgentsFor());
+}
+
+async function settlePickedFolder(
+	prompt: string,
+	promise: HostPromise,
+): Promise<void> {
+	settle(promise, await pickViewFolder(prompt));
 }
 
 function written(request: WriteRequest): Result<boolean, string> {
@@ -153,6 +165,15 @@ export function machineRoutines(): HostRoutine[] {
 		"(string) => string",
 		(call: HostCall, a: RaiserValue[]): RaiserValue =>
 			refusal(call, playViewSound(unboxString(call, a[0]))),
+	);
+	add(
+		"haro.pickFolder",
+		"(string) => Promise<string>",
+		(call: HostCall, a: RaiserValue[]): RaiserValue => {
+			const promise = hostPromise(call);
+			const _picking = settlePickedFolder(unboxString(call, a[0]), promise);
+			return hostPromiseValue(promise);
+		},
 	);
 	add(
 		"haro.knownAgents",

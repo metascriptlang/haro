@@ -1,5 +1,10 @@
 import { setWindowTitle } from "../../../../neon/src/platform/ion/window";
-import { loadSound, playSound, setBadgeCount } from "../../../../ion/src/index";
+import {
+	loadSound,
+	openFolder,
+	playSound,
+	setBadgeCount,
+} from "../../../../ion/src/index";
 import { useDesktop, viewHoldsBadge, viewHoldsTitle } from "../views/desktop";
 import { APP_TITLE } from "./report";
 
@@ -49,6 +54,7 @@ export class WindowMarks {
 				showBadge(this.badge);
 			},
 			playSound: (path: string): Result<void, string> => this.play(path),
+			pickFolder: openFolder,
 		});
 	}
 }

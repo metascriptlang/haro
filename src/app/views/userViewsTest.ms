@@ -508,6 +508,7 @@ test "a view titles the window and badges the Dock, and gives both back" {
 		showBadge: (count: int32): void => { seen.push(`badge ${count}`); },
 		restoreBadge: (): void => { seen.push("badge restored"); },
 		playSound: (path: string): Result<void, string> => { seen.push(`sound ${path}`); return Result.ok(null); },
+		pickFolder: (prompt: string): string | null => null,
 	});
 	const text = `import { HaroViews, NeonNode, NeonEvent, View, Text, Pressable, ViewProps, createSignal } from "haro/views";\n` +
 		`import { setWindowTitle, setBadge } from "haro/machine";\n` +
@@ -534,6 +535,50 @@ test "a view titles the window and badges the Dock, and gives both back" {
 	tap(root);
 	assert mockToString(root).includes("done refused yes"), mockToString(root);
 	assert seen.join("|") == "title three agents|badge 3|title restored|badge restored", seen.join("|");
+	views.close();
+	useDesktop(null);
+}
+
+test "a view asks for a folder and gets the one picked, or null when the person cancels" {
+	const s = sourcesIn("pickFolder");
+	const prompts: string[] = [];
+	useDesktop({
+		showTitle: (title: string): void => {},
+		restoreTitle: (): void => {},
+		showBadge: (count: int32): void => {},
+		restoreBadge: (): void => {},
+		playSound: (path: string): Result<void, string> => Result.ok(null),
+		pickFolder: (prompt: string): string | null => {
+			prompts.push(prompt);
+			return prompts.length == 1 ? "/work/haro" : null;
+		},
+	});
+	const text = `import { HaroViews, NeonNode, NeonEvent, View, Text, Pressable, ViewProps, createSignal } from "haro/views";\n` +
+		`import { pickFolder } from "haro/machine";\n` +
+		"function Brand(props: ViewProps): NeonNode {\n" +
+		"\tconst [said, setSaid] = createSignal<string>(\"idle\");\n" +
+		"\tconst ask = async (): Promise<void> => {\n" +
+		"\t\tconst picked = await pickFolder({ prompt: \"Use\" });\n" +
+		"\t\tconst cancelled = await pickFolder();\n" +
+		"\t\tsetSaid(`picked ${picked ?? \"nothing\"} then ${cancelled ?? \"nothing\"}`);\n" +
+		"\t};\n" +
+		"\tconst press: (e: NeonEvent) => void = (e: NeonEvent): void => { const _asking = ask(); };\n" +
+		"\treturn <View><Pressable onPress={press}><Text>{said()}</Text></Pressable></View>;\n" +
+		"}\n" +
+		"export const views: HaroViews = { brand: Brand };\n";
+	if (!writeFile(s.file, text).ok) { throw new Error(`cannot write ${s.file}`); }
+	const views = new UserViews(s);
+	const loaded = views.reload();
+	flush();
+	assert loaded.ok, loaded.ok ? "" : loaded.error;
+	const root = shown(views);
+	tap(root);
+	for (let i = 0; i < 250 && !mockToString(root).includes("picked"); i++) {
+		await sleepAsync(20);
+		flush();
+	}
+	assert mockToString(root).includes("picked /work/haro then nothing"), mockToString(root);
+	assert prompts.join(",") == "Use,Open", prompts.join(",");
 	views.close();
 	useDesktop(null);
 }

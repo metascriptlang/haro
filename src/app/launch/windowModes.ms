@@ -5,7 +5,11 @@ import { resourcePath } from "../../../../ion/src/index";
 import { connectLocal, dialLocal } from "../../client/connect";
 import { Failure, Linked } from "../../client/link";
 import { sshDial } from "../../client/ssh";
-import { otherVersion, otherVersionAdvice } from "../../server/control";
+import {
+	answeringPid,
+	otherVersion,
+	otherVersionAdvice,
+} from "../../server/control";
 import { Connection, socketPath } from "../../server/transport";
 import { shellScripts, startIn } from "../configWatch";
 import { RunningPane } from "../panes";
@@ -98,12 +102,11 @@ async function attachVisibly(
 export async function runClient(app: HaroApp): Promise<int32> {
 	const path = socketPath();
 	const bundled = resourcePath() != "";
-	const connected = await connectLocal(path, bundled);
-	if (!connected.ok) {
-		failVisibly(connected.error);
-	}
+	const answers = await answeringPid(path) !== null;
+	const connected = answers ? await connectLocal(path, bundled) : null;
 	return await openWindow(app, NO_SHELL, ignoreStart, {
-		linked: await attachVisibly(connected.value, path),
+		linked: connected !== null && connected.ok
+			? await attachVisibly(connected.value, path) : null,
 		dial: dialLocal(path, bundled),
 		label: "",
 		remotes: true,

@@ -5,6 +5,7 @@ import { flush } from "../../../../neon/src/core/runtime";
 import { Cleanup } from "../../../../neon/src/core/types";
 import { Config, dividerCellsOf } from "../../config/config";
 import { HostId, HostPane } from "../../workspace/hosted";
+import { TurnChime } from "../../workspace/turnChime";
 import { CommandKind } from "../../workspace/workspace";
 import { openable, refusalText } from "../../term/link";
 import { HaroLayout } from "../../surface/viewLayout";
@@ -138,6 +139,7 @@ export function open(
 		inset: createMemo<float64>((): float64 => config().padding),
 		area: PaneAreaModel.open(first.cols, first.rows),
 		hooks: [],
+		chime: new TurnChime(),
 		closing: null,
 		quitting: false,
 		started: o.started,

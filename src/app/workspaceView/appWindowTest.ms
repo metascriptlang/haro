@@ -161,7 +161,7 @@ test "window and guest notifications use the toast override without taking termi
 	const fake = fakeWithTwoPanes(path);
 	const host = chromeHost();
 	const stock: string[] = [];
-	host.notify = (title: string, body: string): void => {
+	host.notify = (title: string, body: string, silent: boolean): void => {
 		stock.push(`${title}: ${body}`);
 	};
 	const v = await dialledView(host, path);
@@ -193,7 +193,7 @@ export const views: HaroViews = { toast: Toast };
 			flush();
 			vh.layout(900.0, 600.0);
 		};
-		v.app.notify("Before", "stock");
+		v.app.notify("Before", "stock", false);
 		assert stock.join(",") === "Before: stock";
 		const loaded = views.reload();
 		assert loaded.ok, loaded.ok ? "" : loaded.error;
@@ -215,7 +215,7 @@ export const views: HaroViews = { toast: Toast };
 		typeZ();
 		assert await until((): boolean => seqOf(fake, 2) == before + 1),
 			"the pane takes keys before any toast";
-		v.app.notify("Window", "message");
+		v.app.notify("Window", "message", false);
 		draw();
 		assert stock.length == 1;
 		const item = viewText(vh.snapshot(), "Window: message");
@@ -239,7 +239,7 @@ export const views: HaroViews = {};
 		assert removed.ok, removed.ok ? "" : removed.error;
 		draw();
 		assert viewText(vh.snapshot(), "Guest: message") === null;
-		v.app.notify("After", "stock");
+		v.app.notify("After", "stock", false);
 		assert stock.join(",") === "Before: stock,After: stock";
 	} finally {
 		dispose();

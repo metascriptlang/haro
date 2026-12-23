@@ -199,8 +199,8 @@ export function windowHost(app: HaroApp, quit: () => void): WindowHost {
 		setTitle: (title: string, belled: boolean): void => {
 			marks.setTitle(title, belled);
 		},
-		notify: (title: string, body: string): void => {
-			notify(titleOr(title), body, NOTIFICATION_ID);
+		notify: (title: string, body: string, silent: boolean): void => {
+			notify(titleOr(title), body, NOTIFICATION_ID, silent);
 		},
 		openLink: (uri: string): void => {
 			openExternal(uri);
@@ -210,6 +210,9 @@ export function windowHost(app: HaroApp, quit: () => void): WindowHost {
 			if (win !== null) {
 				requestUserAttention(win, AttentionInformational);
 			}
+		},
+		ring: (file: string | null): void => {
+			marks.ring(file);
 		},
 		setBadge: (count: int32): void => {
 			marks.setBadge(count);

@@ -48,6 +48,7 @@ export interface Calls {
 	exits: string;
 	actions: string;
 	changes: int32;
+	stops: int32;
 }
 
 export function noCalls(): Calls {
@@ -66,6 +67,7 @@ export function noCalls(): Calls {
 		exits: "",
 		actions: "",
 		changes: 0,
+		stops: 0,
 	};
 }
 
@@ -98,6 +100,7 @@ export function desktopFor(calls: Calls): Desktop {
 			calls.actions += `view ${named} `;
 		},
 		looking: (on: boolean): void => {},
+		stoppingKey: (): void => { calls.stops += 1; },
 		stateChanged: (): void => { calls.changes += 1; },
 	};
 }

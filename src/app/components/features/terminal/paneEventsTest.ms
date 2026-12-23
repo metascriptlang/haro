@@ -4,7 +4,7 @@ import { holding } from "../../../../controller/controls";
 import { Io, open } from "../../../../controller/terminalIo";
 import { Term } from "../../../../controller/term";
 import { Sink, onPty, onTerm } from "../../../../controller/terminalRig";
-import { KeyEvent } from "../../../../keys/keys";
+import { KeyEvent, KeyMod, modSet } from "../../../../keys/keys";
 import { Replay } from "../../../../pty/replay";
 import { Pty, PtyError } from "../../../../pty/transport";
 import { CommandDone } from "../../../../vt/vt";
@@ -122,6 +122,29 @@ test "a key the config's onKey handles sends its text instead, and the keys it l
 		m.keyed(pressed("Enter"));
 		m.refresh();
 		assert w.sent.join("|") == "hooked|\r", w.sent.join("|");
+	}).ok;
+}
+
+test "Escape and Ctrl+C tell the window the person may be stopping the program, and still reach it" {
+	const w: Written = { sent: [] };
+	assert onPty(writtenBy(w), (): float64 => 0, 80, 24, (t: Term): void => {
+		const calls = noCalls();
+		const m = paneWith(Io.open(t), calls, timingAt(0), NO_HOOK);
+		m.refresh();
+		m.keyed(pressed("Enter"));
+		const c = pressed("KeyC");
+		c.unshifted = 99;
+		m.keyed(c);
+		assert calls.stops == 0;
+		m.keyed(pressed("Escape"));
+		assert calls.stops == 1;
+		const ctrlC = pressed("KeyC");
+		ctrlC.unshifted = 99;
+		ctrlC.mods = modSet(KeyMod.Ctrl) as uint16;
+		m.keyed(ctrlC);
+		m.refresh();
+		assert calls.stops == 2;
+		assert w.sent.join("|").endsWith("\x1b|\x03"), w.sent.join("|");
 	}).ok;
 }
 

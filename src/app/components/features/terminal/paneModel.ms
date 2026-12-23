@@ -38,6 +38,7 @@ export interface Desktop {
 	windowAction: (action: Action) => void;
 	viewCommand: (named: string) => void;
 	looking: (on: boolean) => void;
+	stoppingKey: () => void;
 	stateChanged: () => void;
 }
 

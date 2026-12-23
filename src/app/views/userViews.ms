@@ -53,9 +53,10 @@ export class UserViews {
 	readonly popups: Accessor<GuestPopupEntry[]>;
 	readonly toasts: Accessor<ToastProps[]>;
 	pointer: OverlayAt = { x: 0, y: 0 };
-	stockNotify: (title: string, body: string) => void = (
+	stockNotify: (title: string, body: string, silent: boolean) => void = (
 		title: string,
 		body: string,
+		silent: boolean,
 	): void => {};
 	onError: (message: string) => void = (message: string): void => {
 		console.error(message);
@@ -93,11 +94,16 @@ export function gives(this v: UserViews, view: string): boolean {
 	return untrack((): boolean => v.names().includes(view));
 }
 
-export function notify(this v: UserViews, title: string, body: string): void {
+export function notify(
+	this v: UserViews,
+	title: string,
+	body: string,
+	silent: boolean = false,
+): void {
 	if (v.runner !== null && v.gives("toast")) {
 		v.overlays.postToast(title, body);
 	} else {
-		v.stockNotify(title, body);
+		v.stockNotify(title, body, silent);
 	}
 }
 

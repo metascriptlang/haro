@@ -2,7 +2,13 @@ import { DOM_DELTA_PIXEL, NeonEvent } from "../../../../../../neon/src/render/ev
 import { PixelRatio } from "../../../../../../neon/src/api/pixelRatio";
 import { Spot, spotAt } from "../../../../input/pointer";
 import { notchesOf } from "../../../../input/wheel";
-import { KeyAction, KeyEvent, modifierKey, modsOf } from "../../../../keys/keys";
+import {
+	KeyAction,
+	KeyEvent,
+	KeyMod,
+	modifierKey,
+	modsOf,
+} from "../../../../keys/keys";
 import { focusCursor } from "../../content/cursor";
 import { buttonOf } from "../../../../controller/mouseButton";
 import { Hit } from "../../../../controller/controls";
@@ -39,6 +45,11 @@ export function focusChanged(this m: PaneModel, gained: boolean): void {
 	m.scheduleRefresh();
 }
 
+function stops(k: KeyEvent): boolean {
+	return k.key == "Escape" ||
+		(k.unshifted == ("c".code as uint32) && k.mods.has(KeyMod.Ctrl));
+}
+
 export function keyed(this m: PaneModel, e: NeonEvent): void {
 	const ended = m.ended;
 	if (ended !== null) {
@@ -56,6 +67,7 @@ export function keyed(this m: PaneModel, e: NeonEvent): void {
 		m.scheduleRefresh();
 		return;
 	}
+	if (stops(k)) { m.desktop.stoppingKey(); }
 	m.io.key(k, m.timing.clock());
 	m.scheduleRefresh();
 }

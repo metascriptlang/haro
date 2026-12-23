@@ -98,6 +98,8 @@ export class Notes {
 		buttons: TitleButtons.None,
 	};
 	viewCommands: string[] = [];
+	notified: string[] = [];
+	rung: string[] = [];
 	viewRefusal: string = "";
 }
 
@@ -125,9 +127,14 @@ export function testHost(notes: Notes): WindowHost {
 			notes.maximizeAt = `${x},${y} ${width}x${height}`;
 		},
 		setTitle: (title: string, belled: boolean): void => {},
-		notify: (title: string, body: string): void => {},
+		notify: (title: string, body: string, silent: boolean): void => {
+			notes.notified.push(`${title}|${body}|${silent}`);
+		},
 		openLink: (uri: string): void => {},
 		attention: (): void => {},
+		ring: (file: string | null): void => {
+			notes.rung.push(file ?? "Haro's own");
+		},
 		setBadge: (count: int32): void => {
 			notes.badges.push(count);
 		},

@@ -2,6 +2,7 @@ import { Accessor, Setter } from "../../../../neon/src/core/signal";
 import { flush } from "../../../../neon/src/core/runtime";
 import { Config, RemoteHost } from "../../config/config";
 import { HostId, HostPane } from "../../workspace/hosted";
+import { TurnChime } from "../../workspace/turnChime";
 import { WorkspaceCommand, focusedPane } from "../../workspace/workspace";
 import { Attached, Dial, ServerLink } from "../../client/link";
 import { HostBook } from "../../client/hostBook";
@@ -53,9 +54,10 @@ export interface WindowHost {
 		height: float64,
 	) => void;
 	setTitle: (title: string, belled: boolean) => void;
-	notify: (title: string, body: string) => void;
+	notify: (title: string, body: string, silent: boolean) => void;
 	openLink: (uri: string) => void;
 	attention: () => void;
+	ring: (file: string | null) => void;
 	setBadge: (count: int32) => void;
 	setHand: (on: boolean) => void;
 	openConfig: () => void;
@@ -83,7 +85,7 @@ export struct AppHooks {
 	popupOpen: () => boolean;
 	layoutRoot: () => HaroLayout | null;
 	sidebarTakesSpare: () => boolean;
-	notify: (title: string, body: string) => void;
+	notify: (title: string, body: string, silent: boolean) => void;
 	openLink: (uri: string, at: HostPane) => void;
 	shot: FrameShot;
 }
@@ -146,6 +148,7 @@ export interface WorkspaceView {
 	inset: Accessor<float64>;
 	area: PaneAreaModel;
 	hooks: PaneHooks[];
+	chime: TurnChime;
 	closing: HostCommand | null;
 	quitting: boolean;
 	started: PaneStarted | null;

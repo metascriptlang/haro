@@ -58,7 +58,8 @@ function guestHooks(v: WorkspaceView, views: UserViews): AppHooks {
 		layoutRoot: (): HaroLayout | null => views.layout(),
 		sidebarTakesSpare: (): boolean =>
 			views.layout() === null && !views.names().includes("sidebar"),
-		notify: (title: string, body: string): void => views.notify(title, body),
+		notify: (title: string, body: string, silent: boolean): void =>
+			views.notify(title, body, silent),
 		openLink: (uri: string, at: HostPane): void => {
 			views.openLink(linkClickOf(uri, at), (): void => {
 				stock.openLink(uri, at);

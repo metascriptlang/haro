@@ -41,6 +41,10 @@ export function alertAgents(
 	h: LinkedHost,
 	before: PaneContext[],
 ): void {
+	const c = v.config();
+	if (v.chime.rings(h.id, before, h.contexts, performance.now(), c.agentSound)) {
+		v.host.ring(c.agentSoundFile);
+	}
 	const at = v.lookingAt;
 	const lookingAt = at !== null && at.host == h.id ? at.pane : null;
 	for (const a of alertsOf(before, h.contexts, lookingAt)) {
@@ -51,11 +55,11 @@ export function alertAgents(
 		match (a.alert) {
 			Alert.None => {},
 			Alert.NeedsYou => {
-				v.app.notify(`${name} needs you`, body);
+				v.app.notify(`${name} needs you`, body, true);
 				v.host.attention();
 			},
 			Alert.Finished => {
-				v.app.notify(`${name} finished`, body);
+				v.app.notify(`${name} finished`, body, true);
 			},
 		};
 	}

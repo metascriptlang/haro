@@ -1,5 +1,5 @@
 import { ensureDir, readDir, removeAll, writeFile } from "std/fs";
-import { cwd } from "std/process";
+import { cwd, pid } from "std/process";
 import { homeDir, tmpDir } from "std/os";
 import { checkConfig } from "../../source";
 
@@ -10,7 +10,7 @@ const HEAD = 'import { HaroConfig } from "haro";\n\n' +
 
 function scratchEntries(): string {
 	return readDir(tmpDir()).filter(
-		(name) => name.startsWith("haro-config-check-"),
+		(name) => name.startsWith(`haro-config-check-${pid}-`),
 	).sort().join("|");
 }
 

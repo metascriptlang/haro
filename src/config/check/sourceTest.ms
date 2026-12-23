@@ -6,7 +6,7 @@ import {
 	removeAll,
 	writeFile,
 } from "std/fs";
-import { cwd } from "std/process";
+import { cwd, pid } from "std/process";
 import { homeDir, tmpDir } from "std/os";
 import { checkConfig } from "../source";
 
@@ -23,7 +23,7 @@ function fixture(name: string): string {
 
 function scratchEntries(): string {
 	return readDir(tmpDir()).filter(
-		(name) => name.startsWith("haro-config-check-"),
+		(name) => name.startsWith(`haro-config-check-${pid}-`),
 	).sort().join("|");
 }
 

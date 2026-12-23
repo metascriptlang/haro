@@ -1,4 +1,4 @@
-import { cwd } from "std/process";
+import { cwd, pid } from "std/process";
 import { tmpDir } from "std/os";
 import {
 	ensureDir,
@@ -64,7 +64,7 @@ export function checkConfig(
 	}
 	const dir =
 		`${tmpDir().replaceAll("\\", "/")}/haro-config-check-` +
-		`${Date.now()}-${performance.now()}`;
+		`${pid}-${performance.now()}`;
 	if (!mkdirExclusive(dir).ok) {
 		return Result.err(`cannot create ${dir}`);
 	}

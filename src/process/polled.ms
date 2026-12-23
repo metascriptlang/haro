@@ -1,4 +1,4 @@
-import { ChildProcess, ChildStream, ProcessErrorKind, SpawnOptions, spawn } from "std/process";
+import { ChildProcess, ChildStream, ProcessErrorKind, SpawnOptions, platform, spawn } from "std/process";
 
 const POLL_MS: int32 = 5;
 
@@ -72,21 +72,21 @@ export async function runPolled(
 }
 
 test "a polled run returns both streams and the exit code" {
-	const ran = await runPolled("/bin/sh", ["-c", "echo out; echo err 1>&2; exit 3"], {}, 5000, 4096);
+	const ran = await runPolled("sh", ["-c", "echo out; echo err 1>&2; exit 3"], {}, 5000, 4096);
 	assert ran.error == "" && ran.stdout == "out\n" && ran.stderr == "err\n" && ran.code == 3,
 		`${ran.error}|${ran.stdout}|${ran.stderr}|${ran.code}`;
 }
 
 test "a polled run ends a child that outlives its time or writes past its limit" {
-	const slow = await runPolled("/bin/sh", ["-c", "sleep 5"], {}, 100, 4096);
+	const slow = await runPolled("sh", ["-c", "sleep 5"], {}, 100, 4096);
 	assert slow.code == -1 && slow.error.includes("did not end within 100 ms"), slow.error;
-	const loud = await runPolled("/bin/sh", ["-c", "yes"], {}, 5000, 1000);
+	const loud = await runPolled("sh", ["-c", "yes"], {}, 5000, 1000);
 	assert loud.code == -1 && loud.error.includes("more than 1000 bytes"), loud.error;
 }
 
 test "a polled run reports a program that cannot start, and runs in the folder it is given" {
 	const missing = await runPolled("/no/such/haro/program", [], {}, 1000, 4096);
 	assert missing.code == -1 && missing.error != "", missing.error;
-	const here = await runPolled("/bin/pwd", [], { cwd: "/" }, 1000, 4096);
-	assert here.stdout == "/\n", here.stdout;
+	const here = await runPolled("pwd", [], { cwd: "/" }, 1000, 4096);
+	assert here.stdout == (platform == "windows" ? "/c\n" : "/\n"), here.stdout;
 }

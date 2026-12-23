@@ -1,5 +1,6 @@
-import { exists, readDir } from "std/fs";
-import { cwd, env } from "std/process";
+import { readDir } from "std/fs";
+import { cwd, env, envPairs, platform } from "std/process";
+import { findProgram } from "std/process/lookup";
 import { runPolled } from "../../process/polled";
 
 const EXEC_TIMEOUT_MS: int32 = 30000;
@@ -22,52 +23,69 @@ export struct ExecResult {
 	stderr: string;
 }
 
-let captured: Map<string, string> | null = null;
+when (windows) {
+	async function userEnvironment(): Promise<
+		Result<Map<string, string>, string>
+	> {
+		return Result.ok(envPairs());
+	}
 
-async function userEnvironment(): Promise<Result<Map<string, string>, string>> {
-	const known = captured;
-	if (known !== null) {
-		return Result.ok(known);
+	function searchPath(variables: Map<string, string>): string {
+		return env.get("PATH");
 	}
-	const shell = env.get("SHELL") != "" ? env.get("SHELL") : "/bin/sh";
-	const ran = await runPolled(
-		shell,
-		["-l", "-i", "-c", "env -0"],
-		{},
-		ENV_TIMEOUT_MS,
-		ENV_BYTES,
-	);
-	if (ran.error != "" || ran.code != 0) {
-		const why = ran.error != "" ? ran.error : ran.stderr.trim();
-		return Result.err(
-			`the login environment from ${shell} could not be read: ${why}`,
-		);
-	}
-	const variables = new Map<string, string>();
-	for (const pair of ran.stdout.split("\u{0}")) {
-		const at = pair.indexOf("=");
-		if (at > 0) {
-			variables.set(pair.slice(0, at), pair.slice(at + 1));
+} else {
+	let captured: Map<string, string> | null = null;
+
+	async function userEnvironment(): Promise<
+		Result<Map<string, string>, string>
+	> {
+		const known = captured;
+		if (known !== null) {
+			return Result.ok(known);
 		}
+		const shell = env.get("SHELL") != "" ? env.get("SHELL") : "/bin/sh";
+		const ran = await runPolled(
+			shell,
+			["-l", "-i", "-c", "env -0"],
+			{},
+			ENV_TIMEOUT_MS,
+			ENV_BYTES,
+		);
+		if (ran.error != "" || ran.code != 0) {
+			const why = ran.error != "" ? ran.error : ran.stderr.trim();
+			return Result.err(
+				`the login environment from ${shell} could not be read: ${why}`,
+			);
+		}
+		const variables = new Map<string, string>();
+		for (const pair of ran.stdout.split("\u{0}")) {
+			const at = pair.indexOf("=");
+			if (at > 0) {
+				variables.set(pair.slice(0, at), pair.slice(at + 1));
+			}
+		}
+		captured = variables;
+		return Result.ok(variables);
 	}
-	captured = variables;
-	return Result.ok(variables);
+
+	function searchPath(variables: Map<string, string>): string {
+		return variables.get("PATH") ?? "";
+	}
 }
 
 function located(
 	command: string,
 	variables: Map<string, string>,
 ): Result<string, string> {
-	if (command.includes("/")) {
+	const onWindows = platform == "windows";
+	if (command.includes("/") || (onWindows && command.includes("\\"))) {
 		return Result.ok(command);
 	}
-	const path = variables.get("PATH") ?? "";
-	for (const dir of path.split(":")) {
-		if (dir != "" && exists(`${dir}/${command}`)) {
-			return Result.ok(`${dir}/${command}`);
-		}
-	}
-	return Result.err(`${command} is not on the login PATH (${path})`);
+	const path = searchPath(variables);
+	const found = findProgram(command, onWindows, path);
+	return found != ""
+		? Result.ok(found)
+		: Result.err(`${command} is not on the login PATH (${path})`);
 }
 
 export async function execFor(
@@ -126,7 +144,7 @@ test "exec runs a program on the login PATH in a folder and returns its streams 
 		timeout: 0,
 	});
 	assert ran.ok &&
-		ran.value.stdout == "/\n" &&
+		ran.value.stdout == (platform == "windows" ? "/c\n" : "/\n") &&
 		ran.value.stderr == "err\n" &&
 		ran.value.code == 4, ran.ok
 		? `${ran.value.stdout}|${ran.value.stderr}|${ran.value.code}`

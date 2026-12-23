@@ -7,7 +7,7 @@ import { HostNode, MockNode, mockHost, mockNode, mockToString, render } from "..
 import {
 	AgentFinderView, AgentStatus, ResumeView, AppCommand, ClosePrompt, HaroSurface, HostAsk, HostDialogView,
 	FrameView, HostId, HostPane, NoticeView, PaneId, ProgramState, SidebarHost,
-	SettingsView, TabRenameView, TitleStrip, ViewStore, ViewTheme, WindowView, DEFAULT_FRAME_LOOK,
+	SettingsView, TabRenameView, TitleButtons, TitleStrip, ViewStore, ViewTheme, WindowView, DEFAULT_FRAME_LOOK,
 } from "../surface/surface";
 
 export function memoryStore(): ViewStore {
@@ -28,7 +28,9 @@ export function memoryStore(): ViewStore {
 export function mockSurface(): HaroSurface {
 	return {
 		store: memoryStore(),
-		titleBar: accessor((): TitleStrip => ({ height: 0, leading: 0 })),
+		titleBar: accessor((): TitleStrip => ({
+			height: 0, leading: 0, buttons: TitleButtons.None,
+		})),
 		hosts: accessor((): SidebarHost[] => []),
 		sidebarCols: accessor((): int32 => 20),
 		sidebarLeft: accessor((): boolean => true),

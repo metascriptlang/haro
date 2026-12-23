@@ -44,6 +44,8 @@ export interface WindowHost {
 	titleBar: () => TitleStrip;
 	startWindowDrag: () => void;
 	titleBarDoubleClick: () => void;
+	minimizeWindow: () => void;
+	toggleMaximizeWindow: () => void;
 	setTitle: (title: string, belled: boolean) => void;
 	notify: (title: string, body: string) => void;
 	openLink: (uri: string) => void;

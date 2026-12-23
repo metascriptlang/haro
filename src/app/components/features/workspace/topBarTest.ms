@@ -10,7 +10,8 @@ import {
 	HostNode, MockNode, fireEventWith, mockHost, mockNode, render,
 } from "../../../../../../neon/src/render/host";
 import {
-	AppCommand, AppCommandKind, HaroSurface, PaneId, SidebarHost, TitleStrip,
+	AppCommand, AppCommandKind, HaroSurface, PaneId, SidebarHost, TitleButtons,
+	TitleStrip,
 	CARD_RADIUS,
 } from "../../../../surface/surface";
 import { eventNodes, mockSurface } from "../../../surfaceTestSupport";
@@ -22,6 +23,7 @@ import { PANE_MARGIN, paneGutter, paneHeaderHeight } from "./paneGeometry";
 import { StatusBar } from "./statusBar";
 import { TAB_HEIGHT, TAB_RADIUS } from "./tab";
 import { EDGE, TopBar } from "./topBar";
+import { WINDOW_BUTTON_WIDTH } from "./windowButtons";
 
 test "without a native title strip the top bar leaves one margin on both sides of the tabs" {
 	const root = mockNode("root");
@@ -39,7 +41,9 @@ test "the top bar keeps the traffic lights clear and drags the window only from 
 	const commands: AppCommand[] = [];
 	const haro: HaroSurface = { ...base,
 		hosts: accessor((): SidebarHost[] => [machine(7, true)]),
-		titleBar: accessor((): TitleStrip => ({ height: 60, leading: 69 })),
+		titleBar: accessor((): TitleStrip => ({
+			height: 60, leading: 69, buttons: TitleButtons.None,
+		})),
 		run: (c: AppCommand): void => { commands.push(c); } };
 	const root = mockNode("root");
 	const dispose = render(element(<TopBar haro={haro} />),
@@ -66,6 +70,44 @@ test "the top bar keeps the traffic lights clear and drags the window only from 
 			c.kind == AppCommandKind.SelectTab);
 		assert commands.filter((c: AppCommand): boolean =>
 			c.kind == AppCommandKind.StartWindowDrag).length == 2;
+	} finally { dispose(); }
+}
+
+test "where the system draws no title bar buttons the row ends with minimize, maximize or restore, and close, and the tabs still start at the pane border" {
+	registerChromeFont();
+	const base = mockSurface();
+	const commands: AppCommand[] = [];
+	const [buttons, setButtons] =
+		createSignal<TitleButtons>(TitleButtons.None);
+	const h: HaroSurface = { ...base,
+		hosts: accessor((): SidebarHost[] => [machine(7, true)]),
+		titleBar: accessor((): TitleStrip => ({
+			height: 32, leading: 0, buttons: buttons(),
+		})),
+		frame: accessor(() => ({ ...base.frame(),
+			layout: { ...base.frame().layout, cols: 80, rows: 24 } })),
+		run: (c: AppCommand): void => { commands.push(c); } };
+	const root = mockNode("root");
+	const dispose = render(element(<TopBar haro={h} />),
+		mockHost(), root as unknown as HostNode);
+	const widths = (): MockNode[] => eventNodes(root, "onPointerEnter");
+	const basis = (): float64 => stylesIn(root)
+		.map((s: Style): float64 =>
+			typeof s.flexBasis == "number" ? s.flexBasis : 0)
+		.reduce((a: float64, b: float64): float64 => Math.max(a, b), 0);
+	try {
+		assert widths().length == 0;
+		const tabs = basis();
+		setButtons(TitleButtons.Maximize);
+		flush();
+		assert widths().length == 3, `${widths().length}`;
+		assert tabs - basis() == 3 * WINDOW_BUTTON_WIDTH, `${tabs} ${basis()}`;
+		for (const button of widths()) {
+			fireEventWith(button, "onPress", neonEvent("press"));
+		}
+		assert commands.map((c: AppCommand): string => c.kind.toString())
+			.join(",") == "MinimizeWindow,ToggleMaximizeWindow,CloseWindow",
+			commands.map((c: AppCommand): string => c.kind.toString()).join(",");
 	} finally { dispose(); }
 }
 
@@ -108,7 +150,9 @@ test "the first tab starts at the snapped pane border and sits halfway from wind
 	const [cell, setCell] = createSignal<float64>(8);
 	const base = mockSurface();
 	const h: HaroSurface = { ...base,
-		titleBar: accessor((): TitleStrip => ({ height: 32, leading: 69 })),
+		titleBar: accessor((): TitleStrip => ({
+			height: 32, leading: 69, buttons: TitleButtons.None,
+		})),
 		hosts: accessor((): SidebarHost[] => [machine(7, true)]),
 		metrics: { ...base.metrics, cellWidth: cell,
 			rowHeight: accessor((): float64 => 19.5) },

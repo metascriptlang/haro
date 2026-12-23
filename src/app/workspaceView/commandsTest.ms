@@ -6,6 +6,7 @@ import { HostNode, mockHost, mockNode } from "../../../../neon/src/render/host";
 import { dialUnix } from "../../client/connect";
 import { attachFrom } from "../../client/link";
 import { Cleanup } from "../../../../neon/src/core/types";
+import { TitleButtons } from "../../surface/surface";
 import { AppCommandKind } from "../../command/command";
 import { Config, defaults } from "../../config/config";
 import { parse } from "../../config/parse";
@@ -405,7 +406,9 @@ test "the Dock badge counts agents that need the person and clears when none do"
 
 test "the surface reads the title strip from the window and a drag reaches the host" {
 	const notes = new Notes();
-	notes.strip = { height: 32, leading: 69 };
+	notes.strip = {
+		height: 32, leading: 69, buttons: TitleButtons.None,
+	};
 	const v = openView(notes);
 	try {
 		const h = v.surface();
@@ -414,6 +417,9 @@ test "the surface reads the title strip from the window and a drag reaches the h
 		assert notes.drags == 1;
 		h.run({ kind: AppCommandKind.TitleBarDoubleClick });
 		assert notes.zooms == 1 && notes.drags == 1;
+		h.run({ kind: AppCommandKind.MinimizeWindow });
+		h.run({ kind: AppCommandKind.ToggleMaximizeWindow });
+		assert notes.minimized == 1 && notes.maximized == 1;
 	} finally {
 		await v.quit();
 	}

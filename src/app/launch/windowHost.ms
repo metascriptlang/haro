@@ -8,7 +8,10 @@ import {
 	CursorIbeam,
 	WindowEventCloseRequested,
 	getWindow,
+	isMaximized,
 	listen,
+	maximize,
+	minimize,
 	notify,
 	onExitRequested,
 	onWake,
@@ -19,6 +22,7 @@ import {
 	requestUserAttention,
 	setCursor,
 	titleBarDoubleClick,
+	unmaximize,
 } from "../../../../ion/src/index";
 import { ionWakeLoop } from "../../../../ion/src/platform/bridge.h";
 import { Dial } from "../../client/link";
@@ -34,7 +38,7 @@ import {
 	prompted,
 } from "../../config/hooks";
 import { KeyEvent } from "../../keys/keys";
-import { TitleStrip } from "../../surface/surface";
+import { TitleButtons, TitleStrip } from "../../surface/surface";
 import { CommandDone } from "../../vt/vt";
 import {
 	ConfigChange,
@@ -129,13 +133,29 @@ function hostEvents(app: HaroApp): HostEvents {
 	};
 }
 
+// macOS keeps its own buttons in the strip; elsewhere the strip is empty, and
+// it has no height where the desktop gives the window no title bar at all.
+function buttonsIn(height: float64): TitleButtons {
+	when (macos) {
+		return TitleButtons.None;
+	} else {
+		const win = getWindow("main");
+		if (win === null || height <= 0) { return TitleButtons.None; }
+		return isMaximized(win) ? TitleButtons.Restore : TitleButtons.Maximize;
+	}
+}
+
 export function windowHost(app: HaroApp, quit: () => void): WindowHost {
 	const marks = new WindowMarks();
 	marks.lendToViews();
 	return {
 		titleBar: (): TitleStrip => {
 			const strip = windowTitleBarInset();
-			return { height: strip.height, leading: strip.leading };
+			return {
+				height: strip.height,
+				leading: strip.leading,
+				buttons: buttonsIn(strip.height),
+			};
 		},
 		startWindowDrag: (): void => {
 			startWindowDrag();
@@ -144,6 +164,21 @@ export function windowHost(app: HaroApp, quit: () => void): WindowHost {
 			const win = getWindow("main");
 			if (win !== null) {
 				titleBarDoubleClick(win);
+			}
+		},
+		minimizeWindow: (): void => {
+			const win = getWindow("main");
+			if (win !== null) {
+				minimize(win);
+			}
+		},
+		toggleMaximizeWindow: (): void => {
+			const win = getWindow("main");
+			if (win === null) { return; }
+			if (isMaximized(win)) {
+				unmaximize(win);
+			} else {
+				maximize(win);
 			}
 		},
 		setTitle: (title: string, belled: boolean): void => {

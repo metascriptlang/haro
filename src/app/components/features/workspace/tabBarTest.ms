@@ -12,7 +12,7 @@ import { TextRegime, placeLabel } from "../../../../../../void/src/void2d/labelT
 import { textLayout } from "../../../../../../void/src/void2d/render";
 import {
 	AppCommandKind, HaroSurface, HostId, ProgramState, SidebarHost, TabId,
-	TitleStrip, CHROME_ALERT, CHROME_BUSY, CHROME_DONE, CHROME_HAIRLINE,
+	TitleButtons, TitleStrip, CHROME_ALERT, CHROME_BUSY, CHROME_DONE, CHROME_HAIRLINE,
 	CHROME_ICON_SIZE, CHROME_IDLE, CHROME_SELECTED, ICON_CLOSE,
 	ICON_PANEL_LEFT, ICON_PLUS, SPINNER_FRAMES,
 } from "../../../../surface/surface";
@@ -237,7 +237,7 @@ test "empty and refused machines expose no fake tabs or machine tab controls" {
 test "tab pills and their status marks stay centred as the bar resizes" {
 	registerChromeFont();
 	const [strip, setStrip] = createSignal<TitleStrip>(
-		{ height: 32, leading: 69 },
+		{ height: 32, leading: 69, buttons: TitleButtons.None },
 	);
 	const working = reportedTab(ProgramState.Working);
 	const haro: HaroSurface = { ...mockSurface(), titleBar: strip,
@@ -247,7 +247,9 @@ test "tab pills and their status marks stay centred as the bar resizes" {
 		vh.host, vh.root);
 	try {
 		for (const height of [32, 60, 39]) {
-			setStrip({ height: height, leading: 69 });
+			setStrip({
+				height: height, leading: 69, buttons: TitleButtons.None,
+			});
 			flush();
 			vh.layout(900.0, 100.0, 2.0);
 			const controls: VoidNode[] = [

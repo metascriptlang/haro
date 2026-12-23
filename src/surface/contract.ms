@@ -41,9 +41,18 @@ export struct SettingsView {
 	sidebarWidth: int64 | null;
 }
 
+// The buttons Haro draws itself where its row covers a title bar the system
+// leaves empty: none on macOS, which keeps its own.
+export enum TitleButtons {
+	None,
+	Maximize,
+	Restore,
+}
+
 export struct TitleStrip {
 	height: float64;
 	leading: float64;
+	buttons: TitleButtons;
 }
 
 export struct SurfaceValue<T> {

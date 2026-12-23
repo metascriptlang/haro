@@ -9,7 +9,7 @@ import { HookPane, KeyAnswer, UNHANDLED } from "../../config/hooks";
 import { KeyEvent } from "../../keys/keys";
 import { ScreenFormat } from "../../server/protocol";
 import { connectToUnix } from "../../server/transport";
-import { TitleStrip } from "../../surface/surface";
+import { TitleButtons, TitleStrip } from "../../surface/surface";
 import { vtBuild } from "../../vt/snapshot";
 import { CommandDone, writeText } from "../../vt/vt";
 import { HostPane } from "../../workspace/hosted";
@@ -89,7 +89,13 @@ export class Notes {
 	): void => {};
 	drags: int32 = 0;
 	zooms: int32 = 0;
-	strip: TitleStrip = { height: 0, leading: 0 };
+	minimized: int32 = 0;
+	maximized: int32 = 0;
+	strip: TitleStrip = {
+		height: 0,
+		leading: 0,
+		buttons: TitleButtons.None,
+	};
 	viewCommands: string[] = [];
 	viewRefusal: string = "";
 }
@@ -102,6 +108,12 @@ export function testHost(notes: Notes): WindowHost {
 		},
 		titleBarDoubleClick: (): void => {
 			notes.zooms += 1;
+		},
+		minimizeWindow: (): void => {
+			notes.minimized += 1;
+		},
+		toggleMaximizeWindow: (): void => {
+			notes.maximized += 1;
 		},
 		setTitle: (title: string, belled: boolean): void => {},
 		notify: (title: string, body: string): void => {},

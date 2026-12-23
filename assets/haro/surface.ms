@@ -23,7 +23,7 @@ export {
 	SidebarAgent, SidebarHost, SidebarPane, SidebarSession, SidebarTab, ViewTheme,
 } from "../../src/surface/sidebar";
 export {
-	CellMetrics, CursorLook, HaroSurface, SettingsView, TitleStrip, ViewStore, WindowView,
+	CellMetrics, CursorLook, HaroSurface, SettingsView, TitleButtons, TitleStrip, ViewStore, WindowView,
 } from "../../src/surface/contract";
 export { KeyEntry } from "../../src/input/bindings";
 

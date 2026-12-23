@@ -11,6 +11,7 @@ import { PANE_MARGIN, paneGutter } from "./paneGeometry";
 import { TAB_HEIGHT } from "./tab";
 import { TabBar } from "./tabBar";
 import { stripPress } from "./titleStrip";
+import { WindowButtons, windowButtonsWidth } from "./windowButtons";
 
 export const EDGE: float64 = 14;
 const ICON_COLUMN: float64 = 16;
@@ -64,7 +65,8 @@ export function TopBar(props: {
 	const brand = props.brand ?? ((): NeonNode => <Brand />);
 	const lead = (): float64 => h.titleBar().leading + EDGE;
 	const gridWidth = (): float64 =>
-		h.sidebarShown() && (props.leftSidebar?.() ?? true) ? gridPixels(h) : 0;
+		h.sidebarShown() && (props.leftSidebar?.() ?? true)
+			? Math.max(0, gridPixels(h) - windowButtonsWidth(h)) : 0;
 	const leadingWidth = (): float64 => {
 		const controls = lead() + TOGGLE_WIDTH + TOGGLE_GAP;
 		if (gridWidth() > 0) { return controls; }
@@ -92,5 +94,6 @@ export function TopBar(props: {
 			<SidebarToggle haro={h} />
 		</View>
 		<TabBar haro={h} gridWidth={gridWidth} />
+		<WindowButtons haro={h} />
 	</View>;
 }

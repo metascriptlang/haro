@@ -88,6 +88,8 @@ export function run(this v: WorkspaceView, c: AppCommand): void {
 		AppCommandKind.CloseWindow => v.closeWindow(),
 		AppCommandKind.StartWindowDrag => v.host.startWindowDrag(),
 		AppCommandKind.TitleBarDoubleClick => v.host.titleBarDoubleClick(),
+		AppCommandKind.MinimizeWindow => v.host.minimizeWindow(),
+		AppCommandKind.ToggleMaximizeWindow => v.host.toggleMaximizeWindow(),
 		AppCommandKind.OpenConfig => v.host.openConfig(),
 		AppCommandKind.ReloadConfig => v.host.reloadConfig(),
 		AppCommandKind.FontSize => v.stepFontSize(c.change),

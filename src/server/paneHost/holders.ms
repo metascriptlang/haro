@@ -11,10 +11,12 @@ import {
 	current,
 	drain,
 	endHeldTerm,
+	failSpawns,
 	goodbye,
 	open as openLink,
 	shutDownAt,
 	signal as signalHeld,
+	takeSpawns,
 } from "../holderLink";
 import { GoodbyeMode } from "../holderProtocol";
 import { connectToUnix } from "../transport";
@@ -131,10 +133,12 @@ async function relink(
 		lost.log(`haro server: ${why}; linked to holder ${instance} again`);
 		if (h.link === null && link.current()) { h.link = link; }
 		h.own(link);
+		link.takeSpawns(lost);
 		for (const pane of theirs) { await h.takeBack(link, pane); }
 		if (h.settled) { const _ended = link.endWaiting(); }
 		return;
 	}
+	lost.failSpawns();
 	if (got.error == "") {
 		lost.log(
 			`haro server: ${why}; holder ${instance} is gone, ` +

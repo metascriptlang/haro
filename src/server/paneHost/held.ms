@@ -56,7 +56,7 @@ export async function startHeld(
 	if (refused !== null) { return refused; }
 	shell.fit(rect.cols, rect.rows, 0, 0);
 	const pane = paneOn(id, shell, link);
-	const failed = await link.spawn(
+	const started = await link.spawn(
 		id as uint32,
 		{
 			commandLine: h.launch.command,
@@ -70,13 +70,17 @@ export async function startHeld(
 		},
 		h.heldTerm(pane),
 	);
-	if (failed !== null) {
+	if (!started.ok) {
 		await closed(shell);
-		h.sink.failed(id, `the holder did not start the program: ${failed}`);
+		h.sink.failed(
+			id,
+			`the holder did not start the program: ${started.error}`,
+		);
 		return TermError.PtyOpenFailed;
 	}
+	pane.link = started.value;
 	if (h.cancelled.includes(id)) {
-		link.endHeldTerm(id as uint32);
+		started.value.endHeldTerm(id as uint32);
 		await closed(shell);
 		return null;
 	}

@@ -39,6 +39,7 @@ import { HARO_BUILD } from "./buildVersion";
 export const WELCOME_MS: int32 = 10000;
 export const BYE_MS: int32 = 6000;
 export const HOLDER_DIAL_MS: int32 = 500;
+const HOLDER_GONE = "the holder is gone";
 export const SIGHUP_NUMBER: int32 = 1;
 export const SIGKILL_NUMBER: int32 = 9;
 export const SIGTERM_NUMBER: int32 = 15;
@@ -50,16 +51,19 @@ export interface HeldTerm {
 }
 
 function ignoreFailure(failure: string | null): void {}
+function ignoreStart(started: Result<HolderLink, string>): void {}
 function ignoreAnswer(answer: ForegroundIsPayload | null): void {}
 function ignoreEnd(ended: boolean): void {}
 
 class Spawning {
 	readonly pane: uint32;
+	readonly spec: SpawnPayload;
 	readonly term: HeldTerm;
-	resolve: (failure: string | null) => void = ignoreFailure;
+	resolve: (started: Result<HolderLink, string>) => void = ignoreStart;
 
-	constructor(pane: uint32, term: HeldTerm) {
+	constructor(pane: uint32, spec: SpawnPayload, term: HeldTerm) {
 		this.pane = pane;
+		this.spec = spec;
 		this.term = term;
 	}
 }
@@ -100,6 +104,7 @@ export class HolderLink {
 	asking: Asking[] = [];
 	leaving: boolean = false;
 	closed: boolean = false;
+	relinking: boolean = false;
 	welcomed: (failure: string | null) => void = ignoreFailure;
 	ended: (ended: boolean) => void = ignoreEnd;
 	relink: ((why: string) => void) | null = null;
@@ -287,7 +292,33 @@ function spawned(this link: HolderLink, pane: uint32, failure: string | null): v
 	const s = link.spawning[at];
 	link.spawning.splice(at, 1);
 	if (failure === null) { link.terms.set(pane, s.term); }
-	s.resolve(failure);
+	s.resolve(failure === null ? Result.ok(link) : Result.err(failure));
+}
+
+export function failSpawns(this link: HolderLink): void {
+	link.relinking = false;
+	const spawning = link.spawning;
+	link.spawning = [];
+	for (const s of spawning) { s.resolve(Result.err(HOLDER_GONE)); }
+}
+
+// The programs `lost` was starting: this link's holder runs one already when the request reached it,
+// and is asked for it otherwise.
+export function takeSpawns(this link: HolderLink, lost: HolderLink): void {
+	lost.relinking = false;
+	const spawning = lost.spawning;
+	lost.spawning = [];
+	for (const s of spawning) {
+		const running = link.adoptTerm(s.pane, s.term);
+		if (running === null) {
+			link.request(s);
+			continue;
+		}
+		s.resolve(Result.ok(link));
+		if (running.bytes.length > 0) { s.term.output(running.bytes); }
+		const exit = running.exit;
+		if (exit !== null) { s.term.exited(exit); }
+	}
 }
 
 // The holder closing its end, or refusing a write, means it is gone, and every program it ran with it. Only
@@ -297,9 +328,6 @@ function closedBy(this link: HolderLink, why: CloseReason): void {
 	if (link.closed) { return; }
 	link.closed = true;
 	link.answer(`the holder closed the link before its welcome: ${why.toString()}`);
-	const spawning = link.spawning;
-	link.spawning = [];
-	for (const s of spawning) { s.resolve("the holder is gone"); }
 	const asking = link.asking;
 	link.asking = [];
 	for (const a of asking) { a.resolve(null); }
@@ -309,7 +337,9 @@ function closedBy(this link: HolderLink, why: CloseReason): void {
 	const relink = link.relink;
 	link.relink = null;
 	const ours = why == CloseReason.Closed || why == CloseReason.Backlogged;
-	if (!leaving && link.welcome !== null && ours && relink !== null) {
+	link.relinking = !leaving && link.welcome !== null && ours && relink !== null;
+	if (!link.relinking) { link.failSpawns(); }
+	if (link.relinking && relink !== null) {
 		relink(`the link to the holder closed: ${why.toString()}`);
 	} else if (!leaving) {
 		if (terms.length > 0) {
@@ -322,18 +352,27 @@ function closedBy(this link: HolderLink, why: CloseReason): void {
 	ended(true);
 }
 
-export async function spawn(this link: HolderLink, pane: uint32, spec: SpawnPayload, term: HeldTerm): Promise<string | null> {
-	if (link.closed || link.leaving) { return "the holder is gone"; }
-	const s = new Spawning(pane, term);
-	const done = new Promise<string | null>((resolve: (failure: string | null) => void): void => {
-		s.resolve = resolve;
-	});
-	link.spawning.push(s);
-	if (!link.conn.send(encodeSpawn(pane, spec))) {
-		link.spawning = link.spawning.filter((other: Spawning): boolean => other !== s);
-		return "the holder is gone";
-	}
+// Ok names the link the program runs behind: another one when this one was lost and taken back meanwhile.
+export async function spawn(
+	this link: HolderLink,
+	pane: uint32,
+	spec: SpawnPayload,
+	term: HeldTerm,
+): Promise<Result<HolderLink, string>> {
+	if (link.leaving) { return Result.err(HOLDER_GONE); }
+	const s = new Spawning(pane, spec, term);
+	const done = new Promise<Result<HolderLink, string>>(
+		(resolve: (started: Result<HolderLink, string>) => void): void => { s.resolve = resolve; },
+	);
+	link.request(s);
 	return await done;
+}
+
+function request(this link: HolderLink, s: Spawning): void {
+	link.spawning.push(s);
+	if (link.conn.send(encodeSpawn(s.pane, s.spec)) || link.relinking) { return; }
+	link.spawning = link.spawning.filter((other: Spawning): boolean => other !== s);
+	s.resolve(Result.err(HOLDER_GONE));
 }
 
 export function input(this link: HolderLink, pane: uint32, bytes: Readonly<Span<uint8>>): boolean {

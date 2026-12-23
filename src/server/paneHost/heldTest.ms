@@ -1,7 +1,7 @@
 import { ensureDir, readFile, removeAll } from "std/fs";
 import { join } from "std/fs/path";
 import { tmpDir } from "std/os";
-import { PaneId } from "../../workspace/tree";
+import { PaneId, cellRect } from "../../workspace/tree";
 import { TermError } from "../../controller/term";
 import { CommandKind, Workspace, WorkspaceCommand, apply, create } from "../../workspace/workspace";
 import {
@@ -14,6 +14,7 @@ import { screenText } from "../screenRig";
 import {
 	GoodbyeMode,
 	HOLDER_VERSION,
+	HeldPane,
 	HolderDecoder,
 	KIND_FOREGROUND,
 	KIND_HELLO,
@@ -24,6 +25,7 @@ import {
 	encodeForegroundIs,
 	encodeOutput,
 	encodeSpawned,
+	encodeTail,
 	encodeWelcome,
 	push,
 } from "../holderProtocol";
@@ -202,9 +204,13 @@ when (!windows) {
 	}
 }
 
-// Answers every spawn as a busy moment would: in one write, that the program
-// runs and what it did first.
-function answerAtOnce(conn: Connection): void {
+// A holder that runs `panes`, each having printed "first words", and answers a
+// spawn with what `spawned` returns, which may be nothing.
+function fakeHolder(
+	conn: Connection,
+	panes: HeldPane[],
+	spawned: (pane: uint32) => uint8[],
+): void {
 	const frames = HolderDecoder.decoder();
 	conn.start((chunk: uint8[]): void => {
 		const got = frames.push(chunk);
@@ -213,13 +219,11 @@ function answerAtOnce(conn: Connection): void {
 			if (f.kind == KIND_HELLO) {
 				const _welcomed = conn.send(encodeWelcome({
 					version: HOLDER_VERSION, instance: "fake", pid: 1, build: "fake",
-					draining: false, previous: PreviousMode.None, panes: [],
+					draining: false, previous: PreviousMode.None, panes: panes,
 				}));
+				for (const p of panes) { const _t = conn.send(encodeTail(p.id, firstWords())); }
 			} else if (f.kind == KIND_SPAWN) {
-				const did = f.pane == (1 as uint32)
-					? encodeOutput(f.pane, [..."first words\r\n".asBytes()])
-					: encodeExited(f.pane, { exit: { code: 3, signal: null } });
-				const _ran = conn.send([...encodeSpawned(f.pane, { pid: 9 }), ...did]);
+				const _ran = conn.send(spawned(f.pane));
 			} else if (f.kind == KIND_FOREGROUND) {
 				const _told = conn.send(encodeForegroundIs(f.pane, {
 					pgid: 0, busy: false, foreground: "", unseen: false,
@@ -229,10 +233,21 @@ function answerAtOnce(conn: Connection): void {
 	}, (why: CloseReason): void => {});
 }
 
+function firstWords(): uint8[] { return [..."first words\r\n".asBytes()]; }
+
+// A busy moment: in one write, that the program runs and what it did first.
+// Pane 1 prints, any other exits.
+function didAtOnce(pane: uint32): uint8[] {
+	const did = pane == (1 as uint32)
+		? encodeOutput(pane, firstWords())
+		: encodeExited(pane, { exit: { code: 3, signal: null } });
+	return [...encodeSpawned(pane, { pid: 9 }), ...did];
+}
+
 test "what a held program prints, or that it exits, in the same moment it starts reaches its pane" {
 	const socket = socketIn();
 	const listening = listenUnix(socket, {
-		accepted: (c: Connection): void => { answerAtOnce(c); },
+		accepted: (c: Connection): void => { fakeHolder(c, [], didAtOnce); },
 		failed: (): void => {},
 	});
 	assert listening.ok;
@@ -621,6 +636,57 @@ test "a pane opened while a lost holder is linked again starts in a new holder o
 		for (const spare of spares) { spare.stop(); }
 		cleanUp(r.socket);
 		for (const socket of spareSockets) { cleanUp(socket); }
+	}
+}
+
+test "a program whose start the lost link never confirmed still opens its pane: the holder ran it already, or is asked again" {
+	const socket = socketIn();
+	const unanswered: uint32[] = [];
+	let links = 0;
+	const listening = listenUnix(socket, {
+		accepted: (c: Connection): void => {
+			links += 1;
+			if (links == 1) {
+				fakeHolder(c, [], (pane: uint32): uint8[] => {
+					unanswered.push(pane);
+					return [];
+				});
+			} else {
+				fakeHolder(c, [{ id: 1, pid: 9, cols: COLS, rows: ROWS, exit: null }], didAtOnce);
+			}
+		},
+		failed: (): void => {},
+	});
+	assert listening.ok;
+	const conn = await connectToUnix(socket, 2000);
+	assert conn.ok;
+	const link = await HolderLink.openLink(conn.value, (line: string): void => {}, socket);
+	assert link.ok;
+	const seen = new Seen();
+	const host = PaneHost.open(
+		{ command: "quiet", shellScripts: null, startIn: tmpDir(), originCwd: false },
+		sinkOf(seen), async (): Promise<Result<HolderLink, string>> => link);
+	const _none = host.dropUnclaimed();
+	const rect = cellRect(0, 0, COLS, ROWS);
+	try {
+		const starts = [1, 2].map((id: int32): Promise<TermError | null> =>
+			host.reopen(id as PaneId, rect, ""));
+		assert await until((): boolean => unanswered.length == 2), seen.fatal;
+		conn.value.close();
+		for (const start of starts) { assert (await start) === null, seen.fatal; }
+		assert await until((): boolean => (seen.printed.get(1) ?? "").includes("first words")),
+			`the running program's pane shows nothing: ${seen.fatal}`;
+		assert await until((): boolean => seen.exits == "2:3 "), `exits ${seen.exits}`;
+		const taken = host.paneOf(1 as PaneId)?.link ?? null;
+		assert taken !== null && taken !== link.value && !taken.closed;
+	} finally {
+		for (const l of host.links) {
+			l.relink = null;
+			l.conn.close();
+		}
+		await host.closeAll();
+		listening.value.close();
+		cleanUp(socket);
 	}
 }
 

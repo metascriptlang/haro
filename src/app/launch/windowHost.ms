@@ -28,11 +28,9 @@ import { ionWakeLoop } from "../../../../ion/src/platform/bridge.h";
 import { Dial } from "../../client/link";
 import { keptHostsPath } from "../../client/hostBook";
 import { sshDial } from "../../client/ssh";
+import { HookPane, KeyAnswer, UNHANDLED } from "../../config/hookPane";
 import {
-	HookPane,
 	Hooks,
-	KeyAnswer,
-	UNHANDLED,
 	answerKey,
 	commandDone,
 	prompted,

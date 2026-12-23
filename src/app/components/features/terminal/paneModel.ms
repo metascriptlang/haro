@@ -5,7 +5,7 @@ import {
 } from "../../../../../../neon/src/core/signal";
 import { ViewHandle } from "../../../../../../neon/src/components/primitives";
 import { Config } from "../../../../config/config";
-import { HookPane, KeyAnswer } from "../../../../config/hooks";
+import { HookPane, KeyAnswer } from "../../../../config/hookPane";
 import { Exit, IoPort, settingsOf } from "../../../../controller/io";
 import { FrameRows } from "../../../../controller/rows";
 import { CellInk } from "../../../../grid/lines";

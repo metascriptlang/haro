@@ -5,7 +5,7 @@ import { flush } from "../../../../../../neon/src/core/runtime";
 import { accessor } from "../../../../../../neon/src/core/signal";
 import { NeonEvent, neonEvent } from "../../../../../../neon/src/render/event";
 import { Config, defaults } from "../../../../config/config";
-import { HookPane, KeyAnswer, UNHANDLED } from "../../../../config/hooks";
+import { HookPane, KeyAnswer, UNHANDLED } from "../../../../config/hookPane";
 import { Io, open, port } from "../../../../controller/terminalIo";
 import { Term, TermError } from "../../../../controller/term";
 import { exiting, onPty } from "../../../../controller/terminalRig";

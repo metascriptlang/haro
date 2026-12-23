@@ -8,7 +8,8 @@ import { KeyAction, KeyMod, NO_MODS, keyEvent, modSet } from "../keys/keys";
 import { CommandDone, Rgb } from "../vt/vt";
 import { DividerStyle, PaneCwd, SidebarSide } from "./config";
 import { evaluate } from "./evaluate";
-import { HookPane, Hooks, answerKey, commandDone, prompted } from "./hooks";
+import { HookPane } from "./hookPane";
+import { Hooks, answerKey, commandDone, prompted } from "./hooks";
 import { parse } from "./parse";
 
 const INSTALLED = `${homeDir().replaceAll("\\", "/")}/.metascript`;

@@ -1,6 +1,7 @@
 import { KeyEvent, KeyAction, KeyMod } from "../keys/keys";
 import { CommandDone, Rgb } from "../vt/vt";
 import { RowNote, RowTint } from "../grid/lines";
+import { HookPane, KeyAnswer } from "./hookPane";
 import { rgbOf } from "./readers";
 import { HostCall,
 	Interpreter,
@@ -27,15 +28,6 @@ export interface Hooks {
 	onKey: Routine;
 	onPrompt: Routine;
 	onCommandDone: Routine;
-}
-
-export interface HookPane {
-	send: (text: string) => void;
-	notify: (title: string, body: string) => void;
-	decorate: (from: int32, to: int32, tint: RowTint) => int32;
-	undecorate: (id: int32) => void;
-	annotate: (at: int32, note: RowNote) => int32;
-	unannotate: (id: int32) => void;
 }
 
 interface Running {
@@ -199,13 +191,6 @@ function runFor(
 	running.pane = outer;
 	return got;
 }
-
-export struct KeyAnswer {
-	handled: boolean;
-	send: string;
-}
-
-export const UNHANDLED: KeyAnswer = { handled: false, send: "" };
 
 const PRESS_FIELDS = ["code", "text", "shift", "ctrl", "alt", "super", "repeat"];
 

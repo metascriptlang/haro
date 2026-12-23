@@ -3,7 +3,7 @@ import { cwd } from "std/process";
 import { defaults } from "../config/config";
 import { ABNORMAL_EXIT_MS } from "../controller/term";
 import { CommandDone } from "../vt/vt";
-import { HookPane, KeyAnswer, UNHANDLED } from "../config/hooks";
+import { HookPane, KeyAnswer, UNHANDLED } from "../config/hookPane";
 import { KeyEvent } from "../keys/keys";
 import { Stats, empty } from "./stats";
 import { Axis, PaneId, TabId } from "../workspace/tree";

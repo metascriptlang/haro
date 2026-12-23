@@ -1,6 +1,6 @@
 import { Clipboard } from "../../../../../../neon/src/api/clipboard";
 import { commandOf } from "../../../../command/command";
-import { HookPane } from "../../../../config/hooks";
+import { HookPane } from "../../../../config/hookPane";
 import { Asks } from "../../../../controller/controls";
 import { Exit, IoFrame, Where } from "../../../../controller/io";
 import { FrameRows } from "../../../../controller/rows";

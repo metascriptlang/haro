@@ -1,5 +1,5 @@
 import { neonEvent } from "../../../../../../neon/src/render/event";
-import { HookPane, KeyAnswer, UNHANDLED } from "../../../../config/hooks";
+import { HookPane, KeyAnswer, UNHANDLED } from "../../../../config/hookPane";
 import { holding } from "../../../../controller/controls";
 import { Io, open } from "../../../../controller/terminalIo";
 import { Term } from "../../../../controller/term";

@@ -5,7 +5,7 @@ import { dialUnix } from "../../client/connect";
 import { FakeServer, startFake } from "../../client/fakeServer";
 import { Dial, ServerLink, attach } from "../../client/link";
 import { Config, defaults } from "../../config/config";
-import { HookPane, KeyAnswer, UNHANDLED } from "../../config/hooks";
+import { HookPane, KeyAnswer, UNHANDLED } from "../../config/hookPane";
 import { KeyEvent } from "../../keys/keys";
 import { ScreenFormat } from "../../server/protocol";
 import { connectToUnix } from "../../server/transport";

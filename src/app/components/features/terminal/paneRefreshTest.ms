@@ -3,7 +3,7 @@ import {
 } from "../../../../../../neon/src/api/clipboardServices";
 import { commandOf } from "../../../../command/command";
 import { defaults } from "../../../../config/config";
-import { HookPane } from "../../../../config/hooks";
+import { HookPane } from "../../../../config/hookPane";
 import { Io, open, port } from "../../../../controller/terminalIo";
 import { MouseButton } from "../../../../controller/mouseButton";
 import { Term } from "../../../../controller/term";

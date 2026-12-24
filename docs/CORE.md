@@ -226,8 +226,11 @@ no frame for a layout-only change until neon `2104058`.
 - `views.ms` reload, msc `181110e5e`, rtx, ReleaseSafe test build, one small component, tree
   `5797bf4a42b777953cf47896ed4d2a3f4267ee00`: first load 5.8 s, warm save 1.2-1.5 s, RSS up 28-54 MB per
   save. In a split run, `saveGuest` (the kept compiler session) took about 88% of a save and most of the
-  growth; the candidate guest that checks a new registry before the running views are touched took
-  170-220 ms. The candidate is what keeps a broken edit from replacing the last good view.
+  growth. A second guest runs each save before the running views are touched, since an in-place reload runs
+  no initializer again: only a program that starts over shows a new `layout` or an edit that throws while
+  loading. It stays open between saves. Measured 2026-12-24 on a busy rtx, msc `0920fd960aea`, medians of
+  six saves, a small view and one that lays out the whole window: saving took 605 and 1127 ms, checking in
+  a new guest 331 and 577 ms, in the kept one 126 and 286 ms, refreshing the running views 9 and 19 ms.
 - A full `msc build gate` took 40 min on rtx (2026-12-11) after a change to the protocol and
   transport modules (`src/server/protocol`, `src/server/transport`), because nearly every test node
   rebuilds and each test binary embeds the compiler.

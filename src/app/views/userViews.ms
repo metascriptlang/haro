@@ -40,6 +40,7 @@ export class UserViews {
 	readonly sources: ViewSources;
 	compiler: GuestProgram | null = null;
 	runner: GuestProgram | null = null;
+	checker: GuestProgram | null = null;
 	loaded: boolean = false;
 	loadingViews: boolean = false;
 	surface: HaroSurface | null = null;

@@ -1,4 +1,5 @@
 import { exists } from "std/fs";
+import { dropPendingWork } from "msc/embed/index";
 import { onSettled } from "../../../../neon/src/core/effect";
 import { Cleanup } from "../../../../neon/src/core/types";
 import {
@@ -17,13 +18,14 @@ import { UserViews } from "./userViews";
 export function close(this v: UserViews): void {
 	v.showNone();
 	closeInboxes();
-	for (const p of [v.compiler, v.runner]) {
+	for (const p of [v.compiler, v.runner, v.checker]) {
 		if (p !== null) {
 			closeGuest(p);
 		}
 	}
 	v.compiler = null;
 	v.runner = null;
+	v.checker = null;
 	v.loaded = false;
 	unserve(v);
 }
@@ -52,8 +54,29 @@ function runnerOf(v: UserViews): Result<GuestProgram, string> {
 	return Result.ok(runner);
 }
 
+// The guest that runs a save before the running views are touched. It stays open
+// from one save to the next, and what it cannot reload loads in a new one.
+function checked(v: UserViews, saved: Uint8Array): Result<GuestProgram, string> {
+	const open = v.checker;
+	if (open !== null) {
+		if (reloadSavedGuest(open, saved).ok) {
+			return Result.ok(open);
+		}
+		v.checker = null;
+		closeGuest(open);
+	}
+	const fresh = try openViews(v.sources);
+	const loaded = loadViews(fresh, saved);
+	if (!loaded.ok) {
+		closeGuest(fresh);
+		return Result.err(loaded.error);
+	}
+	v.checker = fresh;
+	return Result.ok(fresh);
+}
+
 // An edit the in-place refresh refuses (a changed class layout) reloads fresh,
-// and one that drops a view moves to the candidate program.
+// and one that drops a view moves to the program that checked it.
 function replaceRunning(
 	v: UserViews,
 	runner: GuestProgram,
@@ -67,6 +90,7 @@ function replaceRunning(
 	if (v.names().some((name) => !names.includes(name))) {
 		candidate.onError = runner.onError;
 		v.runner = candidate;
+		v.checker = null;
 		closeGuest(runner);
 		return Result.ok(null);
 	}
@@ -96,10 +120,14 @@ export function reload(this v: UserViews): Result<string[], string> {
 	const compiler = try compilerOf(v);
 	const runner = try runnerOf(v);
 	const saved = try saveViews(compiler, entry);
-	const candidate = v.loaded ? try openViews(s) : runner;
 	v.loadingViews = true;
 	try {
-		try loadViews(candidate, saved);
+		let candidate = runner;
+		if (v.loaded) {
+			candidate = try checked(v, saved);
+		} else {
+			try loadViews(runner, saved);
+		}
 		const registry = try registryOf(candidate);
 		if (v.loaded) {
 			try replaceRunning(v, runner, candidate, saved, registry.names);
@@ -110,8 +138,9 @@ export function reload(this v: UserViews): Result<string[], string> {
 		return Result.ok(registry.names);
 	} finally {
 		v.loadingViews = false;
-		if (candidate !== v.runner) {
-			closeGuest(candidate);
+		const checker = v.checker;
+		if (checker !== null) {
+			dropPendingWork(checker.interp);
 		}
 	}
 }

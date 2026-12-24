@@ -103,6 +103,12 @@ test "adding and removing For in views.ms keeps the mounted view state" {
 	assert mockToString(root).includes("compiled brand") && !mockToString(root).includes("mine v3"),
 		`dropping the last view brings the compiled one back: ${mockToString(root)}`;
 	assert errors.length == 0, errors.join("\n");
+
+	writeBrand(s, "mine v5");
+	const again = views.reload();
+	flush();
+	assert again.ok, again.ok ? "" : again.error;
+	assert mockToString(root).includes("mine v5"), `a view given again shows: ${mockToString(root)}`;
 	views.close();
 }
 

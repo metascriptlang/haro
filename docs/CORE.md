@@ -7,7 +7,7 @@ were rejected.
 
 ## libghostty-vt
 
-- Pinned as the submodule `vendor/ghostty` (`git submodule status`; a fresh checkout runs `git submodule update --init vendor/ghostty` first, and `vt` refuses a source that is not a git checkout), built by
+- Pinned as the submodule `vendor/ghostty` (`git submodule status`; a fresh checkout runs `git submodule update --init vendor/ghostty` first, and `vt` refuses an empty one), built by
   the `vt` node of `build.ms` with Zig 0.16 into `ghostty-vt-static.lib`, linked with `GHOSTTY_STATIC`.
   Moving the pin is its own commit, with the build and the gate re-run: upstream marks the C API
   unstable. The web build takes the same pin through the `vtWasm` node, which applies
@@ -231,9 +231,10 @@ no frame for a layout-only change until neon `2104058`.
   loading. It stays open between saves. Measured 2026-12-24 on a busy rtx, msc `0920fd960aea`, medians of
   six saves, a small view and one that lays out the whole window: saving took 605 and 1127 ms, checking in
   a new guest 331 and 577 ms, in the kept one 126 and 286 ms, refreshing the running views 9 and 19 ms.
-- A full `msc build gate` took 40 min on rtx (2026-12-11) after a change to the protocol and
-  transport modules (`src/server/protocol`, `src/server/transport`), because nearly every test node
-  rebuilds and each test binary embeds the compiler.
+- A full `msc build gate` took 40 min on rtx (2026-12-11), when each test file linked its own binary, and
+  15 min (2026-12-24, 8 cores, the same host busy) with five shared ones: 12 min of it is the binary of
+  `src/app` that embeds msc, the others took 1 to 3. Three UI test files alone took 92 s, 25 s after an
+  edit of one, and 1 s from another ssh session with nothing changed.
 
 ## Measured
 

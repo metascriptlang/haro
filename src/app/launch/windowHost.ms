@@ -21,6 +21,7 @@ import {
 	preventExit,
 	requestUserAttention,
 	setCursor,
+	setMaximizeButtonRect,
 	titleBarDoubleClick,
 	unmaximize,
 } from "../../../../ion/src/index";
@@ -178,6 +179,22 @@ export function windowHost(app: HaroApp, quit: () => void): WindowHost {
 			} else {
 				maximize(win);
 			}
+		},
+		placeMaximizeButton: (
+			x: float64,
+			y: float64,
+			width: float64,
+			height: float64,
+		): void => {
+			const win = getWindow("main");
+			if (win === null) { return; }
+			const left = Math.round(x) as int32;
+			const top = Math.round(y) as int32;
+			setMaximizeButtonRect(
+				win, left, top,
+				Math.round(x + width) as int32 - left,
+				Math.round(y + height) as int32 - top,
+			);
 		},
 		setTitle: (title: string, belled: boolean): void => {
 			marks.setTitle(title, belled);

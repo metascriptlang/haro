@@ -90,6 +90,8 @@ export function run(this v: WorkspaceView, c: AppCommand): void {
 		AppCommandKind.TitleBarDoubleClick => v.host.titleBarDoubleClick(),
 		AppCommandKind.MinimizeWindow => v.host.minimizeWindow(),
 		AppCommandKind.ToggleMaximizeWindow => v.host.toggleMaximizeWindow(),
+		AppCommandKind.PlaceMaximizeButton =>
+			v.host.placeMaximizeButton(c.x, c.y, c.width, c.height),
 		AppCommandKind.OpenConfig => v.host.openConfig(),
 		AppCommandKind.ReloadConfig => v.host.reloadConfig(),
 		AppCommandKind.FontSize => v.stepFontSize(c.change),

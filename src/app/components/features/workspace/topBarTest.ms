@@ -111,6 +111,37 @@ test "where the system draws no title bar buttons the row ends with minimize, ma
 	} finally { dispose(); }
 }
 
+test "the window learns where the maximize button is, again when the row's width moves it, and that it is gone with the buttons" {
+	registerChromeFont();
+	const base = mockSurface();
+	const placed: string[] = [];
+	const [buttons, setButtons] =
+		createSignal<TitleButtons>(TitleButtons.Maximize);
+	const h: HaroSurface = { ...base,
+		hosts: accessor((): SidebarHost[] => [machine(7, true)]),
+		titleBar: accessor((): TitleStrip => ({
+			height: 60, leading: 0, buttons: buttons(),
+		})),
+		run: (c: AppCommand): void => {
+			if (c.kind == AppCommandKind.PlaceMaximizeButton) {
+				placed.push(`${c.x},${c.y} ${c.width}x${c.height}`);
+			}
+		} };
+	const vh = voidHost();
+	const dispose = render(element(<TopBar haro={h} />), vh.host, vh.root);
+	const at = (width: float64): string =>
+		`${width - 2 * WINDOW_BUTTON_WIDTH},0 ${WINDOW_BUTTON_WIDTH}x60`;
+	try {
+		vh.layout(900.0, 600.0);
+		assert placed.length > 0 && placed.at(-1) == at(900), placed.join(" | ");
+		vh.layout(1200.0, 600.0);
+		assert placed.at(-1) == at(1200), placed.join(" | ");
+		setButtons(TitleButtons.None);
+		flush();
+		assert placed.at(-1) == "0,0 0x0", placed.join(" | ");
+	} finally { dispose(); }
+}
+
 test "a double-click on the bare strip asks the window for its title bar action on the release" {
 	const r = rig();
 	try {

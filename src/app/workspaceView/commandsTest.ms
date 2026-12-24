@@ -420,6 +420,11 @@ test "the surface reads the title strip from the window and a drag reaches the h
 		h.run({ kind: AppCommandKind.MinimizeWindow });
 		h.run({ kind: AppCommandKind.ToggleMaximizeWindow });
 		assert notes.minimized == 1 && notes.maximized == 1;
+		h.run({
+			kind: AppCommandKind.PlaceMaximizeButton,
+			x: 808, y: 0, width: 46, height: 32,
+		});
+		assert notes.maximizeAt == "808,0 46x32", notes.maximizeAt;
 	} finally {
 		await v.quit();
 	}

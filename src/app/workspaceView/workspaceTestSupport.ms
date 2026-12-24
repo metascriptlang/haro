@@ -91,6 +91,7 @@ export class Notes {
 	zooms: int32 = 0;
 	minimized: int32 = 0;
 	maximized: int32 = 0;
+	maximizeAt: string = "";
 	strip: TitleStrip = {
 		height: 0,
 		leading: 0,
@@ -114,6 +115,14 @@ export function testHost(notes: Notes): WindowHost {
 		},
 		toggleMaximizeWindow: (): void => {
 			notes.maximized += 1;
+		},
+		placeMaximizeButton: (
+			x: float64,
+			y: float64,
+			width: float64,
+			height: float64,
+		): void => {
+			notes.maximizeAt = `${x},${y} ${width}x${height}`;
 		},
 		setTitle: (title: string, belled: boolean): void => {},
 		notify: (title: string, body: string): void => {},

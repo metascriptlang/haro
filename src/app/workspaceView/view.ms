@@ -46,6 +46,12 @@ export interface WindowHost {
 	titleBarDoubleClick: () => void;
 	minimizeWindow: () => void;
 	toggleMaximizeWindow: () => void;
+	placeMaximizeButton: (
+		x: float64,
+		y: float64,
+		width: float64,
+		height: float64,
+	) => void;
 	setTitle: (title: string, belled: boolean) => void;
 	notify: (title: string, body: string) => void;
 	openLink: (uri: string) => void;

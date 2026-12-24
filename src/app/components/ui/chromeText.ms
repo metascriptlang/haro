@@ -16,6 +16,16 @@ when (c) {
 		FontStyle, registerFace,
 	} from "../../../../../void/src/void2d/font";
 }
+when (windows) {
+	import { exists } from "std/fs";
+	import { env } from "std/process";
+
+	function windowIconFont(): string {
+		const fonts = `${env.get("WINDIR")}/Fonts`;
+		const windows11 = `${fonts}/SegoeIcons.ttf`;
+		return exists(windows11) ? windows11 : `${fonts}/segmdl2.ttf`;
+	}
+}
 
 export function registerChromeFont(assets: string = "assets"): void {
 	when (c) {
@@ -28,6 +38,10 @@ export function registerChromeFont(assets: string = "assets"): void {
 		}
 		registerFace(`${assets}/LucideIcons.ttf`, ICON_FONT_FAMILY, 400,
 			FontStyle.Normal);
+		when (windows) {
+			registerFace(windowIconFont(), WINDOW_ICON_FONT_FAMILY, 400,
+				FontStyle.Normal);
+		}
 	}
 }
 

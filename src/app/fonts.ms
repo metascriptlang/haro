@@ -2,7 +2,6 @@ import { resourcePath } from "../../../ion/src/index";
 import { FontStyle, registerFace } from "../../../void/src/void2d/font";
 import { Faces } from "../config/fonts";
 import { registerChromeFont } from "./components/ui/chromeText";
-import { WINDOW_ICON_FONT_FAMILY } from "./theme";
 
 const ASSETS = resourcePath() == "" ? "assets" : `${resourcePath().replaceAll("\\", "/")}/assets`;
 const FONT_REGULAR = `${ASSETS}/JetBrainsMonoNL-Regular.ttf`;
@@ -22,22 +21,10 @@ struct SystemFace {
 }
 
 when (windows) {
-	import { exists } from "std/fs";
 	import { env } from "std/process";
 
-	function systemFonts(): string {
-		return `${env.get("WINDIR")}/Fonts`;
-	}
-
-	function registerWindowIcons(): void {
-		const windows11 = `${systemFonts()}/SegoeIcons.ttf`;
-		const windows10 = `${systemFonts()}/segmdl2.ttf`;
-		registerFace(exists(windows11) ? windows11 : windows10,
-			WINDOW_ICON_FONT_FAMILY, 400, FontStyle.Normal);
-	}
-
 	function fallbackFaces(): SystemFace[] {
-		const fonts = systemFonts();
+		const fonts = `${env.get("WINDIR")}/Fonts`;
 		return [
 			{ path: `${fonts}/seguiemj.ttf`, family: "Segoe UI Emoji" },
 			{ path: `${fonts}/seguisym.ttf`, family: "Segoe UI Symbol" },
@@ -45,8 +32,6 @@ when (windows) {
 		];
 	}
 } else {
-	function registerWindowIcons(): void {}
-
 	function fallbackFaces(): SystemFace[] {
 		return [];
 	}
@@ -71,7 +56,6 @@ function registerFamily(this faces: Faces): string {
 
 export function registerFallbacks(): void {
 	registerChromeFont(ASSETS);
-	registerWindowIcons();
 	fallbackFamilies.push(BUILT_IN.registerFamily());
 	for (const face of fallbackFaces()) {
 		registerFace(face.path, face.family, 400, FontStyle.Normal);

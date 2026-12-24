@@ -4,6 +4,7 @@ import { publishScale } from "../../../../../../neon/src/api/dimensions";
 import { PixelRatio } from "../../../../../../neon/src/api/pixelRatio";
 import { element } from "../../../../../../neon/src/macros/ui/element";
 import { View } from "../../../../../../neon/src/components/primitives";
+import { NeonNode } from "../../../../../../neon/src/render/node";
 import { Style } from "../../../../../../neon/src/render/style";
 import { neonEvent } from "../../../../../../neon/src/render/event";
 import {
@@ -23,7 +24,9 @@ import { PANE_MARGIN, paneGutter, paneHeaderHeight } from "./paneGeometry";
 import { StatusBar } from "./statusBar";
 import { TAB_HEIGHT, TAB_RADIUS } from "./tab";
 import { EDGE, TopBar } from "./topBar";
-import { WINDOW_BUTTON_HEIGHT, WINDOW_BUTTON_WIDTH } from "./windowButtons";
+import {
+	WINDOW_BUTTON_HEIGHT, WINDOW_BUTTON_WIDTH, WindowButtons,
+} from "./windowButtons";
 
 test "without a native title strip the top bar leaves one margin on both sides of the tabs" {
 	const root = mockNode("root");
@@ -111,7 +114,7 @@ test "where the system draws no title bar buttons the row ends with minimize, ma
 	} finally { dispose(); }
 }
 
-test "the window learns where the maximize button is, again when the row's width moves it, and that it is gone with the buttons" {
+test "the window learns where the maximize button is once it has a size, again when its width moves the button, and that it is gone with the buttons" {
 	registerChromeFont();
 	const base = mockSurface();
 	const placed: string[] = [];
@@ -127,19 +130,31 @@ test "the window learns where the maximize button is, again when the row's width
 				placed.push(`${c.x},${c.y} ${c.width}x${c.height}`);
 			}
 		} };
-	const vh = voidHost();
-	const dispose = render(element(<TopBar haro={h} />), vh.host, vh.root);
 	const at = (width: float64): string =>
 		`${width - 2 * WINDOW_BUTTON_WIDTH},0 ${WINDOW_BUTTON_WIDTH}x${WINDOW_BUTTON_HEIGHT}`;
-	try {
-		vh.layout(900.0, 600.0);
-		assert placed.length > 0 && placed.at(-1) == at(900), placed.join(" | ");
-		vh.layout(1200.0, 600.0);
-		assert placed.at(-1) == at(1200), placed.join(" | ");
-		setButtons(TitleButtons.None);
+	const inTheTabRow = (): NeonNode => <TopBar haro={h} />;
+	const inTheCorner = (): NeonNode => <GridNavigation reserved={0}
+		rowHeight={h.metrics.rowHeight}
+		bar={() => <TopBar haro={h} buttonsInCorner={true} />}
+		corner={() => <WindowButtons haro={h} />}
+		body={() => <View style={{ flexGrow: 1 }} />} />;
+	for (const mounted of [inTheTabRow, inTheCorner]) {
+		setButtons(TitleButtons.Maximize);
 		flush();
-		assert placed.at(-1) == "0,0 0x0", placed.join(" | ");
-	} finally { dispose(); }
+		placed.length = 0;
+		const vh = voidHost();
+		const dispose = render(element(<>{mounted()}</>), vh.host, vh.root);
+		try {
+			vh.layout(0.0, 0.0);
+			for (const width of [900, 1200]) {
+				vh.layout(width as float32, 600.0);
+				assert placed.at(-1) == at(width), placed.join(" | ");
+			}
+			setButtons(TitleButtons.None);
+			flush();
+			assert placed.at(-1) == "0,0 0x0", placed.join(" | ");
+		} finally { dispose(); }
+	}
 }
 
 test "a double-click on the bare strip asks the window for its title bar action on the release" {

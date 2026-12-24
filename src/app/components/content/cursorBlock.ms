@@ -5,7 +5,7 @@ import { CursorBlock } from "../../../grid/lines";
 import { hexOf } from "../../colorText";
 import { CellMetrics } from "../ui/cellText";
 
-export const CURSOR_RADIUS: float64 = 1.5;
+export const CURSOR_RADIUS: float64 = 1;
 
 // Behind the row's text, so the text and the block under it change in one
 // frame.

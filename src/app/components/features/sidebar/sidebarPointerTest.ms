@@ -96,7 +96,7 @@ test "larger sidebar labels still truncate and fit at the rail threshold" {
 			assert node.style?.fontSize == size;
 			if (text != session && text != agent) { continue; }
 			const para = node.para;
-			assert para !== null && node.singleLine && node.ellipsize == Truncate.End;
+			assert para !== null && node.maxLines == 1 && node.ellipsize == Truncate.End;
 			if (para === null) { continue; }
 			const style = para.textStyle();
 			const natural = calcTextWidth(text, style);

@@ -27,6 +27,6 @@ export function lineOf(text: string, runs: Vec<LineRun>): GridLine {
 		runs: runs,
 		widths: [],
 		cursorCell: null,
-		cursorInk: null,
+		block: null,
 	};
 }

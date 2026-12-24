@@ -20,7 +20,7 @@ export interface RowSlot {
 
 export function blank(this typeof RowSlot): RowSlot {
 	return {
-		line: { text: "", runs: [], widths: [], cursorCell: null, cursorInk: null },
+		line: { text: "", runs: [], widths: [], cursorCell: null, block: null },
 		spans: [],
 	};
 }

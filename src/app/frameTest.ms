@@ -69,14 +69,15 @@ test "a lit cursor colours its cell and moves with it, rebuilding only the rows 
 		assert applyFrame(grid, styles, shown, vt, lit).ok;
 		assert grid.at(1).spans.length == 2;
 		assert grid.at(1).spans[1].text == " ";
-		assert backgroundOf(grid.at(1), 1) == "#ff0000";
+		assert grid.at(1).line.block?.cell === 2;
+		assert backgroundOf(grid.at(1), 1) == "none";
 		assert grid.at(0).spans.length == 1;
 		const untouched = grid.at(2);
 		vt.writeText("\x1b[1;2H");
 		assert applyFrame(grid, styles, shown, vt, lit).ok;
 		assert grid.at(0).spans[1].text == "b";
-		assert backgroundOf(grid.at(0), 1) == "#ff0000";
-		assert grid.at(1).spans.length == 1;
+		assert grid.at(0).line.block?.cell === 1;
+		assert grid.at(1).spans.length == 1 && grid.at(1).line.block === null;
 		assert grid.at(2) === untouched;
 		vt.free();
 	}

@@ -45,12 +45,21 @@ export struct RowNote {
 	bg: Rgb | null;
 }
 
+// The lit block cursor, drawn behind its cell's text over the cell's own
+// background, null where that is the terminal's.
+export struct CursorBlock {
+	cell: int32;
+	cells: int32;
+	fill: Rgb;
+	under: Rgb | null;
+}
+
 export struct GridLine {
 	text: string;
 	runs: Vec<LineRun>;
 	widths: Vec<uint8>;
 	cursorCell: int32 | null;
-	cursorInk: CellInk | null;
+	block: CursorBlock | null;
 }
 
 function sameStyle(this a: LineRun, b: LineRun): boolean {
@@ -232,6 +241,7 @@ export function line(
 	let text = "";
 	let runs: Vec<LineRun> = [];
 	let widths: Vec<uint8> = [];
+	let block: CursorBlock | null = null;
 	let extraAt = 0;
 	const cursorAt = row.leadCell(cursorCell);
 	const selected = row.selected;
@@ -248,10 +258,17 @@ export function line(
 		const last = cell.flags.has(CellFlag.Wide) ? i + 1 : i;
 		let run = cell.lineRun();
 		if (tint !== null) { run = run.tinted(tint); }
-		if (cursorAt !== null && i == cursorAt && cursorInk !== null) {
-			run = run.inked(cursorInk);
-		} else if (selected.covers(i, last)) {
-			run = run.inked(selection);
+		const lit = cursorAt !== null && i == cursorAt && cursorInk !== null
+			? run.inked(cursorInk) : null;
+		if (selected.covers(i, last)) { run = run.inked(selection); }
+		if (lit !== null) {
+			block = {
+				cell: i,
+				cells: last - i + 1,
+				fill: lit.bg,
+				under: run.bg == background ? null : run.bg,
+			};
+			run = { ...lit, bg: background };
 		}
 		const split = row.breaksShapingBefore(i, cursorAt);
 		if (cell.cp == 0) {
@@ -286,7 +303,7 @@ export function line(
 		runs: runs,
 		widths: widths,
 		cursorCell: cursorCell,
-		cursorInk: cursorInk,
+		block: block,
 	};
 	if (noteAt !== null && note !== null) {
 		built.appendNote(row, noteAt, note, tint, selection);
@@ -533,16 +550,20 @@ test "fi, fl and st never share a run, so they stay unligated" {
 	assert unitsWithCursor("ft", null) == "2";
 }
 
-test "a lit block cursor draws its cell in the cursor colour, its text in the cell's background" {
+function blockAt(cell: int32, cells: int32, under: Rgb | null = null): CursorBlock {
+	return { cell, cells, fill: RED, under };
+}
+
+test "a lit block cursor is a block in the cursor colour behind its cell, whose text takes the cell's background" {
 	const line = inkedLine("abc", 10, 1, { fg: null, bg: RED }, null);
 	assert line !== null;
 	if (line !== null) {
 		assert line.runs.length == 3;
 		assert line.runs[1].units == 1;
-		assert line.runs[1].bg == RED;
+		assert line.runs[1].bg == line.runs[0].bg;
 		assert line.runs[1].fg == line.runs[0].bg;
 		assert line.runs[2].bg == line.runs[0].bg;
-		assert line.cursorInk !== null;
+		assert line.block == blockAt(1, 1);
 	}
 }
 
@@ -551,12 +572,12 @@ test "a lit cursor past the end of the text still draws its cell, and an unlit o
 	assert lit !== null;
 	if (lit !== null) {
 		assert lit.text == "ab   ";
-		assert lit.runs[lit.runs.length - 1].bg == RED;
+		assert lit.block == blockAt(4, 1);
 		assert lit.runs[lit.runs.length - 1].units == 1;
 	}
 	const unlit = firstLine("ab", 10, 4);
 	assert unlit !== null;
-	if (unlit !== null) { assert unlit.text == "ab"; }
+	if (unlit !== null) { assert unlit.text == "ab" && unlit.block === null; }
 }
 
 test "a lit cursor on either cell of a wide character inks the whole character" {
@@ -565,8 +586,7 @@ test "a lit cursor on either cell of a wide character inks the whole character" 
 		assert line !== null;
 		if (line !== null) {
 			assert line.runs[0].units == 1;
-			assert line.runs[0].bg == RED;
-			assert line.runs[1].bg != RED;
+			assert line.block == blockAt(0, 2);
 			assert line.widths.join("") == "2001";
 		}
 	}
@@ -608,12 +628,12 @@ test "selected blanks past the text are drawn, up to the last column" {
 	}
 }
 
-test "the cursor's ink wins over the selection on its cell" {
+test "the cursor's block lies over the selection on its cell" {
 	const line = inkedLine("abc", 10, 1, { fg: null, bg: RED }, columns(0, 2));
 	assert line !== null;
 	if (line !== null) {
 		assert line.runs.length == 3;
-		assert line.runs[1].bg == RED;
+		assert line.block == blockAt(1, 1, line.runs[0].bg);
 		assert line.runs[0].bg == line.runs[2].bg && line.runs[0].bg != RED;
 	}
 }
@@ -646,7 +666,7 @@ test "a row tint colours every cell to the full width, beneath the cursor and th
 		assert line.text == "abcd    ";
 		assert line.runs.map((r: LineRun): string => `${r.units}`).join(",") == "1,1,1,5";
 		assert line.runs[0].bg == TINT && line.runs[3].bg == TINT;
-		assert line.runs[1].bg == RED;
+		assert line.block == blockAt(1, 1, TINT);
 		assert line.runs[1].fg == TINT;
 		assert line.runs[2].fg == TINT;
 		assert line.runs[2].bg == line.runs[0].fg;

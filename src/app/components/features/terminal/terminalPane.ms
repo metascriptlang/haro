@@ -1,12 +1,13 @@
 import { Accessor } from "../../../../../../neon/src/core/signal";
 import { onCleanup } from "../../../../../../neon/src/core/cleanup";
-import { ForList } from "../../../../../../neon/src/macros/ui/flow";
+import { ForList, Show } from "../../../../../../neon/src/macros/ui/flow";
 import { NeonNode } from "../../../../../../neon/src/render/node";
 import { NeonEvent } from "../../../../../../neon/src/render/event";
 import { TextClient } from "../../../../../../neon/src/components/areaPrimitives";
 import { View, ViewHandle } from "../../../../../../neon/src/components/primitives";
 import { RowSlot } from "../../../frame";
 import { CellMetrics, CellText } from "../../ui/cellText";
+import { BlockCursor } from "../../content/cursorBlock";
 import { Preedit } from "../../content/preedit";
 import {
 	committed,
@@ -32,6 +33,10 @@ function TerminalRow(props: {
 			height: props.metrics.rowHeight(),
 			overflow: "hidden",
 		}}>
+		<Show when={props.slot().line.block !== null}>
+			<BlockCursor metrics={props.metrics}
+				block={props.slot().line.block!} />
+		</Show>
 		<View style={{ position: "absolute", left: 0, top: 0 }}>
 			<CellText
 				metrics={props.metrics}

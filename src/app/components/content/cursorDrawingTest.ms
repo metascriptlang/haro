@@ -1,6 +1,7 @@
+import { Vec2, vec2 } from "../../../../../void/src/void2d/types";
 import { CursorShape } from "../../../vt/vt";
 import { animate, moveTo } from "../../../term/trail";
-import { dustCells, operations } from "./cursorDrawing";
+import { dustCells, operations, roundedCorners } from "./cursorDrawing";
 import { blockInk } from "./cursorModel";
 import { cursorFor } from "./cursorRig";
 
@@ -48,6 +49,17 @@ test "an unfocused cursor is an outline an eighth of an em wide, and a hidden on
 	}
 	c.look = { visible: false, shape: CursorShape.Bar, blinking: false };
 	assert c.operations().length == 0;
+}
+
+test "an outline's corners are cut to the radius and its sides stay on the cell's edges" {
+	const cell = [vec2(0, 0), vec2(10, 0), vec2(10, 20), vec2(0, 20)];
+	const points = roundedCorners(cell, 2);
+	assert cell.every((corner: Vec2): boolean => !points.includes(corner));
+	for (const onEdge of [vec2(2, 0), vec2(8, 0), vec2(10, 2), vec2(0, 18)]) {
+		assert points.includes(onEdge), `${onEdge.x},${onEdge.y}`;
+	}
+	assert points.every((p: Vec2): boolean =>
+		p.x >= 0 && p.x <= 10 && p.y >= 0 && p.y <= 20);
 }
 
 test "each particle is a square a fifth of a cell wide that fades with its lifetime" {

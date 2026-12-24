@@ -13,6 +13,7 @@ import { alpha } from "../../../term/dust";
 import { resting, shownCorners } from "../../../term/trail";
 import { CursorShape, Rgb } from "../../../vt/vt";
 import { GLITCH_CYAN, GLITCH_RED } from "../../theme";
+import { CURSOR_RADIUS } from "./cursorBlock";
 import { CursorModel, cursorWidth, litShape } from "./cursorModel";
 
 const PARTICLE_SIDE = 0.2;
@@ -85,10 +86,42 @@ function shownQuad(this c: CursorModel): Vec2[] {
 	return points;
 }
 
+const ARC_STEPS: int32 = 4;
+
+function toward(from: Vec2, to: Vec2, distance: float32): Vec2 {
+	const dx = to.x - from.x;
+	const dy = to.y - from.y;
+	const length = Math.hypot(dx, dy) as float32;
+	if (length == 0) { return from; }
+	const part = Math.min(distance / length, 0.5) as float32;
+	return vec2(from.x + dx * part, from.y + dy * part);
+}
+
+export function roundedCorners(quad: Vec2[], radius: float32): Vec2[] {
+	let points: Vec2[] = [];
+	const count = quad.length;
+	for (let i = 0; i < count; i++) {
+		const corner = quad[i];
+		const start = toward(corner, quad[(i + count - 1) % count], radius);
+		const end = toward(corner, quad[(i + 1) % count], radius);
+		for (let k: int32 = 0; k <= ARC_STEPS; k++) {
+			const t = (k as float32) / (ARC_STEPS as float32);
+			const a = (1 - t) * (1 - t);
+			const b = 2 * t * (1 - t);
+			const c = t * t;
+			points.push(vec2(
+				a * start.x + b * corner.x + c * end.x,
+				a * start.y + b * corner.y + c * end.y,
+			));
+		}
+	}
+	return points;
+}
+
 function outlineOp(this c: CursorModel): GraphicsOp {
 	return {
 		kind: "strokePoly",
-		points: c.shownQuad(),
+		points: roundedCorners(c.shownQuad(), CURSOR_RADIUS as float32),
 		width: (c.metrics.fontSize() * OUTLINE_PER_EM) as float32,
 		closed: true,
 		color: colorOf(c.tint, 1),

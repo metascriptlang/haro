@@ -1,94 +1,79 @@
 import {
-	BuildNode,
-	Command,
-	Executable,
-	LazyPath,
-	Optimize,
-	addFileInput,
-	describe,
-	expectStdOutMatch,
-	runArtifact,
-	step,
-	test,
-	testExecutable,
+	Arg, BuildNode, Command, Executable, LazyPath, Optimize, addBytesToSource, addFileInput, describe, expectStdOutMatch, resolved,
+	runArtifact, setEnvironmentVariable, step, testExecutable, updateSourceFiles,
 } from "std/build";
+import { sha256 } from "std/crypto/sha256";
+import { exists } from "std/fs";
 import { dirname, join } from "std/fs/path";
-import { text } from "./git";
-
-// Files that `entry` imports share the binary linked from it and run one
-// process each; every other test file links its own.
-export interface SharedBinary {
-	entry: LazyPath;
-	maxRss: number;
-}
+import { repoPath } from "./repo";
 
 export interface TestSuite {
 	description: string;
 	files: LazyPath[];
-	only: string[];
+	embedsMsc: (file: string) => boolean;
+	env: Record<string, Arg>;
 	inputs: LazyPath[];
 	after: BuildNode[];
-	shared: SharedBinary[];
-	maxRss: number;
 	optimize: Optimize;
 }
 
-function holdsTests(file: string): boolean {
-	return text(file).split("\n").some((line: string): boolean => line.trimStart().startsWith('test "'));
+interface Group {
+	packageDir: string;
+	embedsMsc: boolean;
+	files: LazyPath[];
 }
 
-function chosen(s: TestSuite, entry: LazyPath): boolean {
-	return !entry.sub.includes("/out/") && holdsTests(entry.resolved()) &&
-		(s.only.length == 0 || s.only.some((t: string): boolean => entry.sub.endsWith(t)));
+const MAX_RSS = 6e9;
+const MSC_MAX_RSS = 1.4e10;
+
+function packageOf(dir: string): string {
+	return dir == "." || exists(repoPath(`${dir}/build.ms`).resolved()) ? dir : packageOf(dirname(dir));
 }
 
-function importedBy(entry: LazyPath): string[] {
-	const dir = dirname(entry.resolved());
-	return text(entry.resolved()).split("\n")
-		.filter((line: string): boolean => line.startsWith('import ".'))
-		.map((line: string): string => `${join(dir, line.split('"')[1])}.ms`);
+function grouped(s: TestSuite): Group[] {
+	const groups: Group[] = [];
+	for (const file of s.files) {
+		const packageDir = packageOf(dirname(file.sub));
+		const embedsMsc = s.embedsMsc(file.resolved());
+		const known = groups.find((g: Group): boolean => g.packageDir == packageDir && g.embedsMsc == embedsMsc) ?? null;
+		if (known === null) { groups.push({ packageDir, embedsMsc, files: [file] }); } else { known.files.push(file); }
+	}
+	return groups;
 }
 
-function sharedBinary(s: TestSuite, one: SharedBinary): Executable {
+// msc keeps only the tests of the package that the entry lies in, so the module
+// that imports a group's files is written into its package and not into the
+// build store.
+function linked(s: TestSuite, g: Group): Executable {
+	const above = g.packageDir == "." ? 0 : g.packageDir.length + 1;
+	const imports = g.files.map((f: LazyPath): string => `import "../../${f.sub.slice(above, f.sub.length - 3)}";\n`).join("");
+	const name = `${g.embedsMsc ? "msc" : "plain"}-${sha256(imports.asBytes()).toHex().slice(0, 12)}`;
+	const entry = repoPath(join(g.packageDir, `out/tests/${name}.ms`));
+	const written = updateSourceFiles();
+	written.addBytesToSource(imports, entry);
 	const binary = testExecutable({
-		entry: one.entry,
+		entry,
 		optimize: s.optimize,
-		maxRss: one.maxRss,
+		maxRss: g.embedsMsc ? MSC_MAX_RSS : MAX_RSS,
 		args: ["--tests-isolated", "--lto=off"],
 	});
-	for (const node of s.after) { binary.deps.push(node); }
+	for (const node of [written, ...s.after]) { binary.deps.push(node); }
 	return binary;
 }
 
 // The binary passes when it knows no file by that name, so its line for the
 // file is what says that the tests ran.
-function oneFile(binary: Executable, file: string): Command {
-	const run = runArtifact(binary, [`--module=${file}`], { expectExitCode: 0 });
+function ran(s: TestSuite, binary: Executable, entry: LazyPath): Command {
+	const file = entry.resolved();
+	const run = runArtifact(binary, [`--module=${file}`], { env: s.env, inputs: s.inputs, expectExitCode: 0, description: `test ${entry.sub}` });
 	run.expectStdOutMatch(file);
 	return run;
 }
 
 export function testSuite(s: TestSuite): BuildNode {
-	const binaries = new Map<string, Executable>();
-	for (const one of s.shared) {
-		const binary = sharedBinary(s, one);
-		for (const file of importedBy(one.entry)) { binaries.set(file, binary); }
-	}
-	const tests = s.files.filter((entry: LazyPath): boolean => chosen(s, entry)).map((entry: LazyPath): BuildNode => {
-		const file = entry.resolved();
-		const binary = binaries.get(file);
-		const t = binary !== null ? oneFile(binary, file)
-			: test({
-				entry,
-				testsInDir: true,
-				maxRss: s.maxRss,
-				optimize: s.optimize,
-				args: ["--lto=off"],
-			});
-		t.describe(`test ${entry.sub}`);
-		for (const input of s.inputs) { t.addFileInput(input); }
-		for (const node of s.after) { t.deps.push(node); }
-		return t;
+	const inputs = grouped(s).flatMap((g: Group): BuildNode[] => {
+		const binary = linked(s, g);
+		return g.files.map((f: LazyPath): BuildNode => ran(s, binary, f));
 	});
-	return step({ description: s.description, inputs: tests });
+	return step({ description: s.description, inputs });
 }

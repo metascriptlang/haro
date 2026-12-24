@@ -42,14 +42,18 @@ because Haro has no land gate:
   the change reaches: a module most tests import, a libghostty-vt update or a toolchain sync.
 
 Run a test file through `msc build gate -Dtests=<file>` rather than a bare `msc test`, because the
-gate node builds libghostty-vt first: `tools/build/zigLibrary.ms` is a build-store command keyed by
-the content of `vendor/ghostty` and the patches, so any copy of the tree on any host builds it
-once and every later worktree reuses it, while a bare `msc test` links whatever `out/ghostty`
-happens to hold.
+gate builds libghostty-vt first, and a host builds it once for every tree and job while
+`vendor/ghostty`, the patches and zig are unchanged (`tools/build/zigLibrary.ms`); a bare `msc test`
+links whatever `out/ghostty` happens to hold. Name all the files of a change in one call, one
+`-Dtests=` each, because the files of a call share a binary and building it is nearly all the time a
+test takes.
 
-`msc build gate` runs `msc test --tests-in-dir` on each file under `src` and `bench` that holds a
-test, one node per file that the build store reuses while the file's build inputs are unchanged
-(`tools/build/testSuite.ms`; `-Dtests=<path>` picks files). It finds those files itself, because a
-hand-kept list left out `src/conform` and let a crash in libghostty-vt reach `main`. `--tests-in-dir` keeps the count to Haro's own tests: `src/config`
-embeds the compiler, whose own tests fail when run inside Haro's test binary and leave its state
-broken for the tests after them.
+`msc build gate` finds the files under `src` and `bench` that hold a test by itself
+(`tools/build/testFiles.ms`), because a hand-kept list left out `src/conform` and let a crash in
+libghostty-vt reach `main`. In each package (the root, and `src/app` with its own `build.ms`) it links
+those that embed msc into one binary and the others into another, and runs each file in a process of
+its own (`tools/build/testSuite.ms`). Only Haro's own tests are in them: the compiler's fail inside
+Haro's binary and leave its state broken for the tests after them.
+
+`build.ms` names the nodes and holds nothing else; what a node does is in the module of
+`tools/build` it comes from.

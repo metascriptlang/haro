@@ -5,7 +5,7 @@ export const HARO_BUILD: string = @comptime {
 	return given == "" ? "dev" : given;
 };
 
-// The release build.ms declares, raised by hand for each release: a window replaces only a server of an
+// The release tools/build/release.ms declares, raised by hand for each release: a window replaces only a server of an
 // older release, so a development build, which carries its last release, replaces none.
 export const HARO_RELEASE: string = @comptime { return define("haroRelease"); };
 

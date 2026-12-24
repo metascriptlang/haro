@@ -1,11 +1,12 @@
 import { Vec2, vec2 } from "../../../../../void/src/void2d/types";
 import { CursorShape } from "../../../vt/vt";
-import { animate, moveTo } from "../../../term/trail";
+import { animate, moveTo, shownCorners } from "../../../term/trail";
+import { Point } from "../../../term/vector";
 import { dustCells, operations, roundedCorners } from "./cursorDrawing";
 import { blockInk } from "./cursorModel";
 import { cursorFor } from "./cursorRig";
 
-test "a moving block lights its new cell at once and draws a fainter trail that leaves the lit cell uncovered" {
+test "a moving block lights its new cell at once and draws a fainter trail with cut corners that leaves the lit cell uncovered" {
 	const c = cursorFor({
 		visible: true,
 		shape: CursorShape.Block,
@@ -19,11 +20,13 @@ test "a moving block lights its new cell at once and draws a fainter trail that 
 	assert c.trail.animate(1.0 / 60, CursorShape.Block, 10, 20);
 	assert c.blockInk() !== null;
 	assert c.operations().length > 0;
+	const corners = c.trail.shownCorners();
 	for (const op of c.operations()) {
 		if (op.kind == "fillConvex") {
 			assert op.color.a < 1;
 			for (const p of op.points) {
 				assert p.x <= 154 || p.x >= 164 || p.y <= 44 || p.y >= 64;
+				assert !corners.some((q: Point): boolean => q.x == p.x && q.y == p.y);
 			}
 		} else {
 			assert false;

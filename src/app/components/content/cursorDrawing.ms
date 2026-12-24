@@ -118,10 +118,14 @@ export function roundedCorners(quad: Vec2[], radius: float32): Vec2[] {
 	return points;
 }
 
+function roundedQuad(this c: CursorModel): Vec2[] {
+	return roundedCorners(c.shownQuad(), CURSOR_RADIUS as float32);
+}
+
 function outlineOp(this c: CursorModel): GraphicsOp {
 	return {
 		kind: "strokePoly",
-		points: roundedCorners(c.shownQuad(), CURSOR_RADIUS as float32),
+		points: c.roundedQuad(),
 		width: (c.metrics.fontSize() * OUTLINE_PER_EM) as float32,
 		closed: true,
 		color: colorOf(c.tint, 1),
@@ -132,7 +136,7 @@ function smearOps(this c: CursorModel): GraphicsOp[] {
 	let ops: GraphicsOp[] = [];
 	if (c.trail.resting()) { return ops; }
 	const color = colorOf(c.tint, TRAIL_ALPHA);
-	for (const piece of c.shownQuad().outside(c.litCell())) {
+	for (const piece of c.roundedQuad().outside(c.litCell())) {
 		ops.push(filled(piece, color));
 	}
 	return ops;

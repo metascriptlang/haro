@@ -8,6 +8,7 @@ export const GLITCH_CYAN: Rgb = { r: 0, g: 230, b: 255 };
 
 export const CHROME_FONT_FAMILY = "Haro UI";
 export const ICON_FONT_FAMILY = "Haro Icons";
+export const WINDOW_ICON_FONT_FAMILY = "Haro Window Icons";
 export const CHROME_BACKGROUND = "#101114";
 export const CHROME_PANEL = "#17191d";
 export const CHROME_BORDER = "#2b3036";

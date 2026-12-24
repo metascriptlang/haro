@@ -96,7 +96,9 @@ export function TopBar(props: {
 		</View>
 		<TabBar haro={h} gridWidth={gridWidth} />
 		{props.buttonsInCorner === true
-			? <View style={{ width: windowButtonsWidth(h), flexShrink: 0 }} />
+			? <View style={{ width: windowButtonsWidth(h), flexShrink: 0,
+				alignSelf: "stretch" }}
+				onPointerDown={strip.down} onPointerUp={strip.up} />
 			: <WindowButtons haro={h} />}
 	</View>;
 }

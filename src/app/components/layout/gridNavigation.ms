@@ -31,7 +31,7 @@ export function GridNavigation(props: {
 				{props.bar()}
 			</View>
 			<View style={{ position: "absolute", top: 0, right: 0,
-				bottom: -inset(), flexDirection: "row" }}>
+				flexDirection: "row" }}>
 				{props.corner?.()}
 			</View>
 		</View>

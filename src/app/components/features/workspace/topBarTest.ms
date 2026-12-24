@@ -23,7 +23,7 @@ import { PANE_MARGIN, paneGutter, paneHeaderHeight } from "./paneGeometry";
 import { StatusBar } from "./statusBar";
 import { TAB_HEIGHT, TAB_RADIUS } from "./tab";
 import { EDGE, TopBar } from "./topBar";
-import { WINDOW_BUTTON_WIDTH } from "./windowButtons";
+import { WINDOW_BUTTON_HEIGHT, WINDOW_BUTTON_WIDTH } from "./windowButtons";
 
 test "without a native title strip the top bar leaves one margin on both sides of the tabs" {
 	const root = mockNode("root");
@@ -130,7 +130,7 @@ test "the window learns where the maximize button is, again when the row's width
 	const vh = voidHost();
 	const dispose = render(element(<TopBar haro={h} />), vh.host, vh.root);
 	const at = (width: float64): string =>
-		`${width - 2 * WINDOW_BUTTON_WIDTH},0 ${WINDOW_BUTTON_WIDTH}x60`;
+		`${width - 2 * WINDOW_BUTTON_WIDTH},0 ${WINDOW_BUTTON_WIDTH}x${WINDOW_BUTTON_HEIGHT}`;
 	try {
 		vh.layout(900.0, 600.0);
 		assert placed.length > 0 && placed.at(-1) == at(900), placed.join(" | ");

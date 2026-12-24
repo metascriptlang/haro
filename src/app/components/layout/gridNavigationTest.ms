@@ -52,14 +52,14 @@ test "window resize gives spare pixels to both sides of navigation and whole row
 	} finally { dispose(); }
 }
 
-test "what stands in the window's corner touches its top and right edges, level with the bar" {
+test "what stands in the window's corner touches its top and right edges and covers no more of the bar than its own height" {
 	const vh = voidHost();
 	const [inset, setInset] = createSignal<float64>(0);
 	const row = (): float64 => 20;
 	const dispose = render(element(<GridNavigation rowHeight={row()}
 		reserved={14 + 2 * inset()} paneInset={() => inset()}
 		bar={() => <View style={{ width: 33, height: 32 }} />}
-		corner={() => <View style={{ width: 41, alignSelf: "stretch" }} />}
+		corner={() => <View style={{ width: 41, height: 12 }} />}
 		body={() => <View style={{ flexGrow: 1 }} />} />),
 		vh.host, vh.root);
 	try {
@@ -68,12 +68,10 @@ test "what stands in the window's corner touches its top and right edges, level 
 			flush();
 			for (const height of [246, 253, 265]) {
 				vh.layout(300.0, height as float32, 1.0);
-				const bar = boxOf(vh, 33);
 				const corner = boxOf(vh, 41);
 				assert corner.y == 0 && corner.x + corner.w == 300,
 					`corner at ${corner.x}, ${corner.y}`;
-				assert corner.h == 2 * bar.y + bar.h,
-					`corner ${corner.h} tall, bar ${bar.y} + ${bar.h}`;
+				assert corner.h == 12, `corner ${corner.h} tall`;
 			}
 		}
 	} finally { dispose(); }

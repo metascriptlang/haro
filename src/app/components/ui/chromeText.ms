@@ -7,7 +7,9 @@ import { Style } from "../../../../../neon/src/render/style";
 import {
 	Text, ViewHandle,
 } from "../../../../../neon/src/components/primitives";
-import { CHROME_FONT_FAMILY, ICON_FONT_FAMILY } from "../../theme";
+import {
+	CHROME_FONT_FAMILY, ICON_FONT_FAMILY, WINDOW_ICON_FONT_FAMILY,
+} from "../../theme";
 import { inkCentre } from "./inkCentre";
 when (c) {
 	import {
@@ -124,9 +126,10 @@ function iconGlyph(
 	color: Accessor<string>,
 	fontSize: float64,
 	box: float64,
+	family: string = ICON_FONT_FAMILY,
 ): NeonNode {
 	return <Text numberOfLines={1} style={{
-		fontFamily: ICON_FONT_FAMILY,
+		fontFamily: family,
 		fontSize: fontSize,
 		width: box,
 		height: box,
@@ -150,6 +153,16 @@ export function ChromeSmallIcon(props: {
 	color: Accessor<string>;
 }): NeonNode {
 	return iconGlyph(props.icon, props.color, 12, CHROME_SMALL_ICON_SIZE);
+}
+
+export const WINDOW_ICON_SIZE: float64 = 10;
+
+export function ChromeWindowIcon(props: {
+	icon: Accessor<string>;
+	color: Accessor<string>;
+}): NeonNode {
+	return iconGlyph(props.icon, props.color, WINDOW_ICON_SIZE,
+		WINDOW_ICON_SIZE, WINDOW_ICON_FONT_FAMILY);
 }
 
 const STATUS_ICON_SIZE: float64 = 14;

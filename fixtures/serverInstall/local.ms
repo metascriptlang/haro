@@ -2,7 +2,8 @@ import { dirname, join } from "std/fs/path";
 import { argv, env } from "std/process";
 import { homeDir } from "std/os";
 import { connectLocal } from "../../src/client/connect";
-import { localServer, sshDial } from "../../src/client/ssh";
+import { localServer } from "../../src/client/localServer";
+import { sshDial } from "../../src/client/ssh";
 import { localServerPath } from "../../src/server/paths";
 
 when (!testBuild) {

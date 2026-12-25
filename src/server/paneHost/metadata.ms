@@ -25,6 +25,7 @@ export async function contextChanged(
 		const changed = await refresh(pane.shell, pane.context);
 		if (changed && h.paneOf(pane.id) === pane) { h.sink.changed(); }
 	} catch (error) {
+		if (h.paneOf(pane.id) !== pane) { return; }
 		h.sink.failed(pane.id, `metadata: ${error}`);
 	}
 }

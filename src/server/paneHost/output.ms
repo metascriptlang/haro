@@ -62,6 +62,7 @@ export function drain(this h: PaneHost, pane: HostedPane): void {
 		})
 		.catch((e: Error): void => {
 			pane.draining = false;
+			if (h.paneOf(pane.id) !== pane) { return; }
 			h.sink.failed(pane.id, `output: ${e}`);
 		});
 }

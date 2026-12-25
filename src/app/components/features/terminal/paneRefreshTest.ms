@@ -92,11 +92,10 @@ test "a program's title reaches the window" {
 	}).ok;
 }
 
-test "a bell while the window is unfocused asks for attention once per frame and marks the title until focus returns" {
+test "a bell in a pane that never had the focus asks for attention once per frame and marks the title until the focus comes to it" {
 	assert onFresh("\x07\x07\x1b]2;vim\x07", (t: Term, sink: Sink): void => {
 		const calls = noCalls();
 		const m = paneOf(t, calls);
-		m.cursor.focused = false;
 		m.refresh();
 		assert calls.attentions == 1, `${calls.attentions}`;
 		assert calls.title == "vim";
@@ -115,6 +114,7 @@ test "a bell while the window is focused neither asks for attention nor marks th
 	assert onFresh("\x07", (t: Term, sink: Sink): void => {
 		const calls = noCalls();
 		const m = paneOf(t, calls);
+		m.cursor.focused = true;
 		m.refresh();
 		assert calls.attentions == 0;
 		assert !calls.titleBelled;
@@ -126,6 +126,7 @@ test "a program's notification reaches the host only while the window is unfocus
 	assert onFresh("\x1b]9;saved\x07", (t: Term, sink: Sink): void => {
 		const calls = noCalls();
 		const m = paneOf(t, calls);
+		m.cursor.focused = true;
 		m.refresh();
 		assert calls.notified == "";
 		const s = t.session;
@@ -440,16 +441,17 @@ test "a frame planned for a larger grid than the view now has is dropped, and th
 		m.refresh();
 		assert calls.noted == "";
 		assert calls.fatal == "";
-		m.view.fitRows(rows);
-		m.refresh();
+		m.fitGrid(t.cols, 2, 8, 16);
 		assert calls.noted == "";
 		assert m.view.text(0) == "abc";
+		m.closePane();
 	}).ok;
 }
 
 test "a closed pane clears its timers and arms none again, and its cursor stops blinking" {
 	assert onFresh("abc\x1b[?2026h", (t: Term, sink: Sink): void => {
 		const m = paneOf(t, noCalls());
+		m.cursor.focused = true;
 		m.refresh();
 		assert m.holdTimer !== null;
 		m.cursor.showCursor({ x: 0, y: 0, wide: false }, {

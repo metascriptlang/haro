@@ -25,5 +25,6 @@ export function cursorFor(look: CursorLook): CursorModel {
 	);
 	c.at = { x: 3, y: 2, wide: false };
 	c.look = look;
+	c.focused = true;
 	return c;
 }

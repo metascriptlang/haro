@@ -79,7 +79,7 @@ export function open(
 		at: null,
 		hasVisiblePosition: false,
 		look: { visible: false, shape: CursorShape.Block, blinking: false },
-		focused: true,
+		focused: false,
 		blinkOn: true,
 		blinkTimer: null,
 		lastReset: 0.0,

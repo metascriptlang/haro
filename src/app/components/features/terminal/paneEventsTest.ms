@@ -1,14 +1,29 @@
+import { flush } from "../../../../../../neon/src/core/runtime";
+import { accessor } from "../../../../../../neon/src/core/signal";
+import { element } from "../../../../../../neon/src/macros/ui/element";
+import { View } from "../../../../../../neon/src/components/primitives";
+import { createVoidHostWith } from "../../../../../../neon/src/platform/void/host";
 import { neonEvent } from "../../../../../../neon/src/render/event";
+import { render } from "../../../../../../neon/src/render/host";
+import {
+	DEFAULT_FONT,
+	FontStyle,
+	registerFace,
+} from "../../../../../../void/src/void2d/font";
+import { Scene2D } from "../../../../../../void/src/void2d/node";
+import { create } from "../../../../../../void/src/void2d/scene";
+import { rgba } from "../../../../../../void/src/void2d/types";
 import { HookPane, KeyAnswer, UNHANDLED } from "../../../../config/hookPane";
 import { holding } from "../../../../controller/controls";
 import { Io, open } from "../../../../controller/terminalIo";
 import { Term } from "../../../../controller/term";
-import { Sink, onPty, onTerm } from "../../../../controller/terminalRig";
+import { Sink, onFresh, onPty, onTerm } from "../../../../controller/terminalRig";
 import { KeyEvent, KeyMod, modSet } from "../../../../keys/keys";
 import { Replay } from "../../../../pty/replay";
 import { Pty, PtyError } from "../../../../pty/transport";
 import { CommandDone } from "../../../../vt/vt";
 import { text } from "../../../frame";
+import { litShape } from "../../content/cursorModel";
 import {
 	committed,
 	droppedFiles,
@@ -16,11 +31,12 @@ import {
 	keyReleased,
 	keyed,
 } from "./paneEvents";
-import { KeyHook, PaneModel, ShellHook } from "./paneModel";
+import { KeyHook, PaneModel, ShellHook, closePane } from "./paneModel";
 import { refresh } from "./paneRefresh";
 import {
 	Calls,
 	NO_HOOK,
+	TEST_METRICS,
 	Written,
 	afterExit,
 	lifted,
@@ -31,6 +47,45 @@ import {
 	timingAt,
 	writtenBy,
 } from "./paneRig";
+import { TerminalPane } from "./terminalPane";
+
+const FAMILY = "Pane Events Test Mono";
+
+function shapes(this panes: PaneModel[]): string {
+	return panes.map((m: PaneModel): string =>
+		m.cursor.litShape()?.toString() ?? "none").join(" ");
+}
+
+test "of the panes a window opens only the focused one fills its cursor, and the others are outlines before they ever had the focus" {
+	assert onFresh("one", (a: Term, first: Sink): void => {
+		assert onFresh("two", (b: Term, second: Sink): void => {
+			const panes = [paneOf(a, noCalls()), paneOf(b, noCalls())];
+			registerFace("assets/JetBrainsMonoNL-Regular.ttf", FAMILY, 400,
+				FontStyle.Normal);
+			for (const m of panes) {
+				m.metrics = {
+					...TEST_METRICS,
+					fontFamily: accessor((): string => FAMILY),
+				};
+			}
+			const vh = createVoidHostWith(
+				Scene2D.create(rgba(0, 0, 0, 1)),
+				DEFAULT_FONT,
+			);
+			const dispose = render(element(<View>
+				<TerminalPane model={panes[0]} focused={false} />
+				<TerminalPane model={panes[1]} focused={true} />
+			</View>), vh.host, vh.root);
+			flush();
+			for (const m of panes) { m.refresh(); }
+			assert panes.shapes() == "BlockHollow Block", panes.shapes();
+			panes[0].grid?.focus();
+			assert panes.shapes() == "Block BlockHollow", panes.shapes();
+			dispose();
+			for (const m of panes) { m.closePane(); }
+		}).ok;
+	}).ok;
+}
 
 test "a key event with a modifier bit outside KeyMod is dropped and reported once, and the shell keeps running" {
 	assert onTerm("ready", (t: Term, sink: Sink): void => {

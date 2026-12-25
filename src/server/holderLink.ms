@@ -40,7 +40,9 @@ import { anotherLogin, loginSession } from "./loginSession";
 export const WELCOME_MS: int32 = 10000;
 export const BYE_MS: int32 = 6000;
 export const HOLDER_DIAL_MS: int32 = 500;
+const ANSWER_MS: int32 = 3000;
 const HOLDER_GONE = "the holder is gone";
+export const HOLDER_SILENT = "the holder does not answer";
 export const SIGHUP_NUMBER: int32 = 1;
 export const SIGKILL_NUMBER: int32 = 9;
 export const SIGTERM_NUMBER: int32 = 15;
@@ -103,6 +105,9 @@ export class HolderLink {
 	waiting: Map<uint32, Waiting> = new Map();
 	spawning: Spawning[] = [];
 	asking: Asking[] = [];
+	abandoned: Set<uint32> = new Set();
+	answerMs: int32 = ANSWER_MS;
+	silent: boolean = false;
 	leaving: boolean = false;
 	closed: boolean = false;
 	relinking: boolean = false;
@@ -149,6 +154,18 @@ export async function open(
 	return Result.ok(link);
 }
 
+// A holder can stop without closing its link, such as one another process
+// suspended: what waits on it is let go, and nothing asks it again until it
+// sends something.
+function fallSilent(this link: HolderLink): void {
+	if (link.silent) { return; }
+	link.silent = true;
+	link.log(
+		`haro server: the holder at ${link.path} (pid ${link.welcome?.pid ?? 0}) ` +
+			`did not answer within ${link.answerMs} ms; its panes wait until it does`,
+	);
+}
+
 function answer(this link: HolderLink, failure: string | null): void {
 	const welcomed = link.welcomed;
 	link.welcomed = ignoreFailure;
@@ -162,6 +179,10 @@ function received(this link: HolderLink, chunk: uint8[]): void {
 		link.log(`haro server: the holder sent a broken frame: ${frames.error.toString()}`);
 		link.conn.close();
 		return;
+	}
+	if (link.silent && frames.value.length > 0) {
+		link.silent = false;
+		link.log(`haro server: the holder at ${link.path} answers again`);
 	}
 	for (const frame of frames.value) {
 		if (link.closed) { return; }
@@ -290,6 +311,10 @@ export function adoptTerm(this link: HolderLink, pane: uint32, term: HeldTerm): 
 // Output for a pane id belongs to the program the last SPAWNED named: bytes still in flight from one
 // released before it are dropped.
 function spawned(this link: HolderLink, pane: uint32, failure: string | null): void {
+	if (link.abandoned.delete(pane)) {
+		if (failure === null) { link.endHeldTerm(pane); }
+		return;
+	}
 	const at = link.spawning.findIndex((s: Spawning): boolean => s.pane == pane);
 	if (at < 0) { return; }
 	const s = link.spawning[at];
@@ -377,10 +402,23 @@ export async function spawn(
 }
 
 function request(this link: HolderLink, s: Spawning): void {
+	link.abandoned.delete(s.pane);
 	link.spawning.push(s);
-	if (link.conn.send(encodeSpawn(s.pane, s.spec)) || link.relinking) { return; }
+	if (link.conn.send(encodeSpawn(s.pane, s.spec))) {
+		setTimeout((): void => { link.abandon(s); }, link.answerMs);
+		return;
+	}
+	if (link.relinking) { return; }
 	link.spawning = link.spawning.filter((other: Spawning): boolean => other !== s);
 	s.resolve(Result.err(HOLDER_GONE));
+}
+
+function abandon(this link: HolderLink, s: Spawning): void {
+	if (link.closed || !link.spawning.includes(s)) { return; }
+	link.spawning = link.spawning.filter((other: Spawning): boolean => other !== s);
+	link.abandoned.add(s.pane);
+	link.fallSilent();
+	s.resolve(Result.err(HOLDER_SILENT));
 }
 
 export function input(this link: HolderLink, pane: uint32, bytes: Readonly<Span<uint8>>): boolean {
@@ -406,7 +444,7 @@ export function endHeldTerm(this link: HolderLink, pane: uint32): void {
 }
 
 export async function askForeground(this link: HolderLink, pane: uint32): Promise<ForegroundIsPayload | null> {
-	if (link.closed) { return null; }
+	if (link.closed || link.silent) { return null; }
 	const a = new Asking(pane);
 	const answered = new Promise<ForegroundIsPayload | null>((resolve: (answer: ForegroundIsPayload | null) => void): void => {
 		a.resolve = resolve;
@@ -416,7 +454,14 @@ export async function askForeground(this link: HolderLink, pane: uint32): Promis
 		link.asking = link.asking.filter((other: Asking): boolean => other !== a);
 		return null;
 	}
-	return await answered;
+	const timer = setTimeout((): void => {
+		link.asking = link.asking.filter((other: Asking): boolean => other !== a);
+		link.fallSilent();
+		a.resolve(null);
+	}, link.answerMs);
+	const answer = await answered;
+	clearTimeout(timer);
+	return answer;
 }
 
 // Shutdown: the holder ends every program and exits. Returns once it let go of the link, or after BYE_MS.

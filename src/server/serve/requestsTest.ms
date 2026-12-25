@@ -7,8 +7,20 @@ import { PaneContext } from "../../workspace/paneContext";
 import { Axis, PaneId } from "../../workspace/tree";
 import { CommandKind, Direction, EventKind } from "../../workspace/workspace";
 import { askFocus } from "../control";
+import { HolderLink, open as openLink } from "../holderLink";
+import {
+	HOLDER_VERSION,
+	HolderDecoder,
+	KIND_HELLO,
+	KIND_SPAWN,
+	PreviousMode,
+	create as holderDecoder,
+	encodeSpawned,
+	encodeWelcome,
+	push,
+} from "../holderProtocol";
 import { Message, MessageKind } from "../protocol";
-import { connectToUnix } from "../transport";
+import { CloseReason, Connection, connectToUnix, listenUnix } from "../transport";
 import {
 	FIRST,
 	Logged,
@@ -31,7 +43,8 @@ import {
 	typed,
 	until,
 } from "./rig";
-import { enqueue } from "./server";
+import { Server, enqueue } from "./server";
+import { start } from "./start";
 
 when (!windows) {
 	function answers(p: Peer): string[] {
@@ -154,6 +167,65 @@ when (!windows) {
 		return c === null
 			? "no context"
 			: `cwd=${c.cwd} root=${c.root} branch=${c.branch} upstream=${c.upstream} ahead=${c.ahead} behind=${c.behind} error=${c.error}`;
+	}
+
+	// Runs what it is asked to and answers nothing after, as a holder another
+	// process suspended.
+	function startsThenFallsSilent(c: Connection): void {
+		const frames = HolderDecoder.holderDecoder();
+		c.start((chunk: uint8[]): void => {
+			const got = frames.push(chunk);
+			if (!got.ok) { return; }
+			for (const f of got.value) {
+				if (f.kind == KIND_HELLO) {
+					const _welcomed = c.send(encodeWelcome({
+						version: HOLDER_VERSION, instance: "silent", pid: 1, build: "silent",
+						draining: false, previous: PreviousMode.None, panes: [], login: null,
+					}));
+				} else if (f.kind == KIND_SPAWN) {
+					const _ran = c.send(encodeSpawned(f.pane, { pid: 9 }));
+				}
+			}
+		}, (why: CloseReason): void => {});
+	}
+
+	test "a window attaches while the holder of a pane does not answer" {
+		const socket = socketIn();
+		const holderSocket = socketIn();
+		const logged = new Logged();
+		const holders: Connection[] = [];
+		const listening = listenUnix(holderSocket, {
+			accepted: (c: Connection): void => {
+				holders.push(c);
+				startsThenFallsSilent(c);
+			},
+			failed: (): void => {},
+		});
+		assert listening.ok;
+		const started = await Server.start(
+			setupAt(socket, logged),
+			async (): Promise<Result<HolderLink, string>> => {
+				const conn = await connectToUnix(holderSocket, 2000);
+				if (!conn.ok) { return Result.err("no connection"); }
+				const link = await HolderLink.openLink(conn.value, setupAt(socket, logged).log, holderSocket);
+				if (link.ok) { link.value.answerMs = 50; }
+				return link;
+			},
+		);
+		assert started.ok;
+		const s = started.value;
+		const ended = ending(s);
+		const a = await attached(socket, vtBuild());
+		say(a, { kind: MessageKind.AskBusy, pane: FIRST });
+		const b = await attached(socket, vtBuild());
+		assert answers(a).join(",") == "1 false", answers(a).join(",");
+		assert logged.text.includes("did not answer within 50 ms"), logged.text;
+		b.conn.close();
+		listening.value.close();
+		for (const h of holders) { h.close(); }
+		await stopped(s, ended);
+		cleanUp(socket);
+		cleanUp(holderSocket);
 	}
 
 	test "a window's sync of a pane's branch pushes its commits, shows the sync while it runs and the counts after" {

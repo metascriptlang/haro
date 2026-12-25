@@ -5,7 +5,8 @@ import { TermError } from "../../controller/term";
 import { PaneContext } from "../../workspace/paneContext";
 import { CellRect, PaneId } from "../../workspace/tree";
 import { EventKind, WorkspaceEvent } from "../../workspace/workspace";
-import { adoptHeld, startHeld } from "./held";
+import { Greeting } from "../holderLink";
+import { adoptHeld, standIn, startHeld } from "./held";
 import { claimable, holder } from "./holders";
 import { contextChanged } from "./metadata";
 import { deliver } from "./output";
@@ -86,10 +87,17 @@ async function start(
 	rect: CellRect,
 	kept: string = "",
 	context: PaneContext | null = null,
+	holder: string = "",
 ): Promise<TermError | null> {
-	const claimed = h.claimable(id);
+	const claimed = h.claimable(id, holder);
 	if (claimed !== null) {
 		return await h.adoptHeld(claimed, id, rect, context);
+	}
+	const expected = h.expected.find(
+		(g: Greeting): boolean => g.link.path == holder,
+	) ?? null;
+	if (expected !== null) {
+		return await h.standIn(expected.link, id, rect, context);
 	}
 	const start = h.startHolder;
 	if (start !== null) {
@@ -102,15 +110,17 @@ async function start(
 	return await h.startLocal(id, origin, rect, kept);
 }
 
+// `holder` is the socket of the one that ran the pane's program last.
 export async function reopen(
 	this h: PaneHost,
 	id: PaneId,
 	rect: CellRect,
 	kept: string,
 	context: PaneContext | null = null,
+	holder: string = "",
 ): Promise<TermError | null> {
 	await h.stop(id);
-	const refused = await h.start(id, null, rect, kept, context);
+	const refused = await h.start(id, null, rect, kept, context, holder);
 	if (context !== null) { h.paneOf(id)?.context.recall(context); }
 	return refused;
 }

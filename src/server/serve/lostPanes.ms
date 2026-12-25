@@ -5,6 +5,7 @@ import { CommandKind } from "../../workspace/workspace";
 import { ResumeRecord } from "../resume";
 import { contexts, reopen } from "../paneHost";
 import { MessageKind } from "../protocol";
+import { keepSoon } from "./keep";
 import { resumeSoon } from "./resumes";
 import { run } from "./commands";
 import { broadcast, screenReplaced } from "./delivery";
@@ -70,6 +71,7 @@ export async function reopenPane(
 	pane: PaneId,
 	cwd: string,
 	kept: PaneContext | null = null,
+	holder: string = "",
 ): Promise<TermError | null> {
 	const rect = s.rectOf(pane);
 	if (rect === null) {
@@ -77,7 +79,7 @@ export async function reopenPane(
 			`internal: pane ${pane as int32} reopens outside every tab`,
 		);
 	}
-	const refused = await s.hostOf().reopen(pane, rect, cwd, kept);
+	const refused = await s.hostOf().reopen(pane, rect, cwd, kept, holder);
 	s.screenReplaced(pane);
 	return refused;
 }
@@ -103,5 +105,6 @@ async function restartLost(this s: Server, pane: PaneId): Promise<void> {
 	}
 	const where = cwd == "" ? "its start folder" : cwd;
 	s.log(`pane ${pane as int32} restarted in ${where}`);
+	s.keepSoon();
 	s.resumeSoon(s.resumes.filter((r: ResumeRecord): boolean => r.pane == pane));
 }

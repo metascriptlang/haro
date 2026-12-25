@@ -123,15 +123,21 @@ export class HolderLink {
 	}
 }
 
-export async function open(
+// A holder that was sent the hello. `met` is null once its welcome and every
+// tail are in, or says why it was not met.
+export interface Greeting {
+	link: HolderLink;
+	met: Promise<string | null>;
+}
+
+export function greet(
 	this typeof HolderLink,
 	conn: Connection,
 	log: (line: string) => void,
 	path: string,
-	welcomeMs: int32 = WELCOME_MS,
-): Promise<Result<HolderLink, string>> {
+): Greeting {
 	const link = new HolderLink(conn, log, path);
-	const answered = new Promise<string | null>((resolve: (failure: string | null) => void): void => {
+	const met = new Promise<string | null>((resolve: (failure: string | null) => void): void => {
 		link.welcomed = resolve;
 	});
 	conn.start(
@@ -139,13 +145,34 @@ export async function open(
 		(why: CloseReason): void => { link.closedBy(why); },
 	);
 	if (!conn.send(encodeHello({ version: HOLDER_VERSION }))) {
-		conn.close();
-		return Result.err("the hello to the holder was not sent");
+		link.answer("the hello to the holder was not sent");
 	}
+	return { link: link, met: met };
+}
+
+export async function answersWithin(this g: Greeting, ms: int32): Promise<boolean> {
+	return await new Promise<boolean>((resolve: (answered: boolean) => void): void => {
+		const timer = setTimeout((): void => { resolve(false); }, ms);
+		g.met.then((failed: string | null): void => {
+			clearTimeout(timer);
+			resolve(true);
+		});
+	});
+}
+
+export async function open(
+	this typeof HolderLink,
+	conn: Connection,
+	log: (line: string) => void,
+	path: string,
+	welcomeMs: int32 = WELCOME_MS,
+): Promise<Result<HolderLink, string>> {
+	const greeting = HolderLink.greet(conn, log, path);
+	const link = greeting.link;
 	const timer = setTimeout((): void => {
 		link.answer(`the holder sent no welcome within ${welcomeMs} ms`);
 	}, welcomeMs);
-	const failed = await answered;
+	const failed = await greeting.met;
 	clearTimeout(timer);
 	if (failed !== null) {
 		conn.close();

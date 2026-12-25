@@ -3,7 +3,7 @@ import { ContextWatch, create } from "../../controller/context";
 import { NativePty } from "../../pty/pty";
 import { Seed } from "../../pty/remote";
 import { CellRect, PaneId } from "../../workspace/tree";
-import { HolderLink, endHeldTerm, resizeHeld } from "../holderLink";
+import { Greeting, HolderLink, endHeldTerm, resizeHeld } from "../holderLink";
 
 export interface HostLaunch {
 	command: string;
@@ -49,6 +49,7 @@ export interface PaneHost {
 	startHolder: HolderStart | null;
 	link: HolderLink | null;
 	links: HolderLink[];
+	expected: Greeting[];
 	linking: Promise<Result<HolderLink, string>> | null;
 	starting: PaneId[];
 	cancelled: PaneId[];
@@ -78,6 +79,7 @@ export function open(
 		startHolder: startHolder,
 		link: null,
 		links: [],
+		expected: [],
 		linking: null,
 		starting: [],
 		cancelled: [],
@@ -129,6 +131,12 @@ export function paneOn(
 		ended: false,
 		link: link,
 	};
+}
+
+// Its program runs in a holder that has not answered this server yet.
+export function standsIn(this pane: HostedPane): boolean {
+	const link = pane.link;
+	return link !== null && link.welcome === null;
 }
 
 export function paneOf(this h: PaneHost, id: PaneId): HostedPane | null {

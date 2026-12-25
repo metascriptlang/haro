@@ -95,6 +95,37 @@ export async function startHeld(
 	return null;
 }
 
+const STANDS_IN = "The process that runs this pane's program does not answer.\r\n" +
+	"The program comes back here when it does; closing the pane ends it.\r\n";
+
+function recallPrograms(pane: HostedPane, kept: PaneContext): void {
+	pane.context.value.programs = [...kept.programs];
+	pane.context.value.turns = kept.turns;
+	pane.context.value.seen = kept.seen < kept.turns ? kept.seen : kept.turns;
+}
+
+export async function standIn(
+	this h: PaneHost,
+	link: HolderLink,
+	id: PaneId,
+	rect: CellRect,
+	kept: PaneContext | null,
+): Promise<TermError | null> {
+	const shell = h.shellFor(id, null, true, {
+		native: false,
+		cols: rect.cols,
+		rows: rect.rows,
+		bytes: [...STANDS_IN.asBytes()],
+	});
+	const refused = await opened(shell);
+	if (refused !== null) { return refused; }
+	shell.fit(rect.cols, rect.rows, 0, 0);
+	const pane = paneOn(id, shell, link);
+	if (kept !== null) { recallPrograms(pane, kept); }
+	h.panes.push(pane);
+	return null;
+}
+
 // A terminal the holder kept across the last server: its screen comes back from
 // the snapshot the last server saved on a handover (exact), or else from the
 // holder's tail; full-screen programs repaint after a tail. The pane also gets
@@ -124,9 +155,7 @@ export async function adoptHeld(
 		const programs: ProgramReport[] = [...kept.programs];
 		const replaying = !handover && waiting.bytes.length > 0;
 		shell.restorePrograms(move programs, kept.turns, replaying);
-		pane.context.value.programs = [...kept.programs];
-		pane.context.value.turns = kept.turns;
-		pane.context.value.seen = kept.seen < kept.turns ? kept.seen : kept.turns;
+		recallPrograms(pane, kept);
 	}
 	h.panes.push(pane);
 	if (waiting.bytes.length > 0) { h.heldTerm(pane).output(waiting.bytes); }

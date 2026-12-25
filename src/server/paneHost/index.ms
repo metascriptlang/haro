@@ -11,6 +11,7 @@ export {
 	adopt,
 	dropUnclaimed,
 	endHeld,
+	expect,
 	handover,
 	sweepLater,
 } from "./holders";

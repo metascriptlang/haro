@@ -10,6 +10,7 @@ import {
 	PaneHost,
 	adopt,
 	dropUnclaimed,
+	expect,
 	open,
 	sweepLater,
 } from "../paneHost";
@@ -40,6 +41,7 @@ import { stop } from "./shutdown";
 const WAKE_READ_BYTES: int32 = 64;
 const RESUME_AFTER_MS: int32 = 4000;
 const RESTART_AFTER_MS: int32 = 1500;
+const NO_HOLDERS: FoundHolders = { links: [], silent: [], gone: [] };
 
 export struct ServeOptions {
 	config: Config;
@@ -113,7 +115,7 @@ export async function start(
 	this typeof Server,
 	setup: ServerSetup,
 	holder: HolderStart | null = null,
-	found: FoundHolders = { links: [], gone: [] },
+	found: FoundHolders = NO_HOLDERS,
 ): Promise<Result<Server, string>> {
 	const workspace = Workspace.create(setup.dividerCells);
 	if (!workspace.ok) {
@@ -131,6 +133,7 @@ export async function start(
 	s.serving.push(`unix ${setup.socket}`);
 	s.openHost(holder);
 	s.hostOf().adopt(found.links);
+	s.hostOf().expect(found.silent);
 	if (holder === null && !s.openWake()) {
 		s.stop(1);
 		await s.finished;
@@ -174,7 +177,7 @@ export async function serveOn(
 	tailnet: TailnetChoice | null,
 	log: (line: string) => void,
 	holder: HolderStart | null = null,
-	found: FoundHolders = { links: [], gone: [] },
+	found: FoundHolders = NO_HOLDERS,
 ): Promise<int32> {
 	const config = options.config;
 	const started = await Server.start({

@@ -8,23 +8,13 @@ import { Axis, PaneId } from "../../workspace/tree";
 import { CommandKind, Direction, EventKind } from "../../workspace/workspace";
 import { askFocus } from "../control";
 import { HolderLink, open as openLink } from "../holderLink";
-import {
-	HOLDER_VERSION,
-	HolderDecoder,
-	KIND_HELLO,
-	KIND_SPAWN,
-	PreviousMode,
-	create as holderDecoder,
-	encodeSpawned,
-	encodeWelcome,
-	push,
-} from "../holderProtocol";
 import { Message, MessageKind } from "../protocol";
 import { CloseReason, Connection, connectToUnix, listenUnix } from "../transport";
 import {
 	FIRST,
 	Logged,
 	Peer,
+	answersOnlyStarts,
 	attached,
 	cleanUp,
 	cliHello,
@@ -169,26 +159,6 @@ when (!windows) {
 			: `cwd=${c.cwd} root=${c.root} branch=${c.branch} upstream=${c.upstream} ahead=${c.ahead} behind=${c.behind} error=${c.error}`;
 	}
 
-	// Runs what it is asked to and answers nothing after, as a holder another
-	// process suspended.
-	function startsThenFallsSilent(c: Connection): void {
-		const frames = HolderDecoder.holderDecoder();
-		c.start((chunk: uint8[]): void => {
-			const got = frames.push(chunk);
-			if (!got.ok) { return; }
-			for (const f of got.value) {
-				if (f.kind == KIND_HELLO) {
-					const _welcomed = c.send(encodeWelcome({
-						version: HOLDER_VERSION, instance: "silent", pid: 1, build: "silent",
-						draining: false, previous: PreviousMode.None, panes: [], login: null,
-					}));
-				} else if (f.kind == KIND_SPAWN) {
-					const _ran = c.send(encodeSpawned(f.pane, { pid: 9 }));
-				}
-			}
-		}, (why: CloseReason): void => {});
-	}
-
 	test "a window attaches while the holder of a pane does not answer" {
 		const socket = socketIn();
 		const holderSocket = socketIn();
@@ -197,7 +167,7 @@ when (!windows) {
 		const listening = listenUnix(holderSocket, {
 			accepted: (c: Connection): void => {
 				holders.push(c);
-				startsThenFallsSilent(c);
+				answersOnlyStarts(c, []);
 			},
 			failed: (): void => {},
 		});

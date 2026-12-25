@@ -3,6 +3,7 @@ import { TermError } from "../../controller/term";
 import { copied } from "../../workspace/paneContext";
 import { PaneId, cellRect } from "../../workspace/tree";
 import {
+	Greeting,
 	HOLDER_DIAL_MS,
 	HolderLink,
 	SIGKILL_NUMBER,
@@ -20,7 +21,14 @@ import { GoodbyeMode } from "../holderProtocol";
 import { connectToUnix } from "../transport";
 import { adoptHeld, heldTerm } from "./held";
 import { saveScreen } from "./savedScreens";
-import { HolderStart, HostedPane, PaneHost, paneOf, stop } from "./state";
+import {
+	HolderStart,
+	HostedPane,
+	PaneHost,
+	paneOf,
+	standsIn,
+	stop,
+} from "./state";
 import { STOP_LADDER, scopeOf, sweep } from "./sweep";
 
 export const RELINK_GAP_MS: float64 = 5000;
@@ -134,7 +142,7 @@ async function relink(
 	lost: HolderLink,
 	why: string,
 ): Promise<void> {
-	const instance = lost.welcome?.instance ?? "";
+	const instance = lost.welcome?.instance ?? lost.path;
 	const theirs = h.panes.filter(
 		(p: HostedPane): boolean => p.link === lost && !p.ended,
 	);
@@ -227,28 +235,80 @@ async function relinkTo(
 export function adopt(this h: PaneHost, links: HolderLink[]): void {
 	for (const link of links) {
 		h.own(link);
-		if (h.link === null && link.current()) {
-			h.link = link;
-		} else {
-			link.drain();
-		}
+		h.employ(link);
 	}
 }
 
-export function claimable(this h: PaneHost, id: PaneId): HolderLink | null {
-	for (const link of h.links) {
-		if (link.waiting.has(id as uint32)) { return link; }
+function employ(this h: PaneHost, link: HolderLink): void {
+	if (h.link === null && link.current()) {
+		h.link = link;
+	} else {
+		link.drain();
 	}
-	return null;
+}
+
+// Holders that have not answered yet: a kept pane whose program one of them
+// runs stands in for it, so no second copy of the program starts.
+export function expect(this h: PaneHost, silent: Greeting[]): void {
+	h.expected = silent;
+}
+
+function standingInFor(this h: PaneHost, link: HolderLink): HostedPane[] {
+	return h.panes.filter((p: HostedPane): boolean => p.link === link && !p.ended);
+}
+
+async function met(
+	this h: PaneHost,
+	link: HolderLink,
+	failed: string | null,
+): Promise<void> {
+	if (h.stopping) { return; }
+	const theirs = h.standingInFor(link);
+	if (failed !== null) {
+		link.conn.close();
+		await h.relink(link, failed);
+		return;
+	}
+	h.employ(link);
+	for (const pane of theirs) { await h.takeBack(link, pane); }
+	const _ended = link.endWaiting();
+}
+
+// Two holders can run a terminal of one pane, when it moved to the second while
+// the first did not answer: the one the workspace was kept with is the pane's.
+export function claimable(
+	this h: PaneHost,
+	id: PaneId,
+	holder: string,
+): HolderLink | null {
+	const running = h.links.filter(
+		(l: HolderLink): boolean => l.waiting.has(id as uint32),
+	);
+	const last = running.find((l: HolderLink): boolean => l.path == holder);
+	return last ?? (running.length > 0 ? running[0] : null);
 }
 
 // Every terminal no pane claimed: nobody can reach it, so it must not live.
 // From here on a terminal a relinked holder runs that no pane holds is ended at
-// once, since every kept pane has claimed its own by now.
+// once, since every kept pane has claimed its own by now. A holder no pane
+// stands in for is let go with what it runs, for the next server.
 export function dropUnclaimed(this h: PaneHost): int32 {
 	h.settled = true;
 	let dropped: int32 = 0;
 	for (const link of h.links) { dropped += link.endWaiting(); }
+	const expected = h.expected;
+	h.expected = [];
+	for (const g of expected) {
+		const link = g.link;
+		if (h.standingInFor(link).length == 0) {
+			link.conn.close();
+			continue;
+		}
+		h.own(link);
+		g.met.then((failed: string | null): void => {
+			h.recoveries.push(h.met(link, failed));
+		});
+	}
 	return dropped;
 }
 
@@ -283,7 +343,7 @@ export async function handover(this h: PaneHost): Promise<void> {
 	h.stopping = true;
 	await h.settleRecoveries();
 	for (const pane of h.panes) {
-		if (pane.link === null || pane.ended) { continue; }
+		if (pane.link === null || pane.ended || pane.standsIn()) { continue; }
 		const shot = await pane.shell.snapshot(true);
 		if (shot !== null) { h.saveScreen(pane.id, shot.bytes); }
 	}

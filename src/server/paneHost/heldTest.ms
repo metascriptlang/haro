@@ -5,7 +5,7 @@ import { PaneId, cellRect } from "../../workspace/tree";
 import { TermError } from "../../controller/term";
 import { CommandKind, Workspace, WorkspaceCommand, apply, create } from "../../workspace/workspace";
 import {
-	HostLaunch, PaneHost, PaneSink, adopt, apply as applyEvent, busy, closeAll, contexts, dropUnclaimed, endHeld, handover, looked, open, paneOf, reopen,
+	HostLaunch, PaneHost, PaneSink, adopt, apply as applyEvent, busy, closeAll, contexts, dropUnclaimed, endHeld, expect, handover, looked, open, paneOf, reopen,
 	snapshot, write,
 } from "./index";
 import { ProgramState } from "../../vt/programStatus";
@@ -16,9 +16,11 @@ import {
 	HOLDER_VERSION,
 	HeldPane,
 	HolderDecoder,
+	HolderFrame,
 	KIND_DRAIN,
 	KIND_FOREGROUND,
 	KIND_HELLO,
+	KIND_INPUT,
 	KIND_RELEASE,
 	KIND_SPAWN,
 	PreviousMode,
@@ -32,7 +34,7 @@ import {
 	push,
 } from "../holderProtocol";
 import { Holder, start, stop } from "../holderServer";
-import { HolderLink, askForeground, goodbye, open as openLink } from "../holderLink";
+import { Greeting, HolderLink, answersWithin, askForeground, goodbye, greet, open as openLink } from "../holderLink";
 import { CloseReason, Connection, connectToUnix, listenUnix } from "../transport";
 import { CoreLock, releaseCoreLock, takeCoreLock } from "../core";
 import { closeLockFile, openLockFile, tryLock } from "../../process/fileLock";
@@ -212,12 +214,14 @@ function fakeHolder(
 	conn: Connection,
 	panes: HeldPane[],
 	spawned: (pane: uint32) => uint8[],
+	heard: (f: HolderFrame) => void = (f: HolderFrame): void => {},
 ): void {
 	const frames = HolderDecoder.decoder();
 	conn.start((chunk: uint8[]): void => {
 		const got = frames.push(chunk);
 		if (!got.ok) { return; }
 		for (const f of got.value) {
+			heard(f);
 			if (f.kind == KIND_HELLO) {
 				const _welcomed = conn.send(encodeWelcome({
 					version: HOLDER_VERSION, instance: "fake", pid: 1, build: "fake",
@@ -781,6 +785,92 @@ test "a pane whose holder does not answer starts in a new holder, and the old on
 		r.holder.stop();
 		cleanUp(r.socket);
 		cleanUp(silent.socket);
+	}
+}
+
+// A holder that takes connections and reads none of them, as a suspended one.
+class Suspended {
+	readonly socket: string = socketIn();
+	readonly seen: Seen = new Seen();
+	readonly host: PaneHost;
+	conns: Connection[] = [];
+	heard: string = "";
+	started: int32 = 0;
+	stopListening: () => void = (): void => {};
+
+	constructor() {
+		this.host = PaneHost.open(
+			{ command: SHELL, shellScripts: null, startIn: tmpDir(), originCwd: false },
+			sinkOf(this.seen), async (): Promise<Result<HolderLink, string>> => {
+				this.started += 1;
+				return Result.err("no new holder in this test");
+			});
+	}
+
+	// The next server's start: it does not hear from the holder, and reopens pane 1.
+	async kept(): Promise<Greeting> {
+		const listening = listenUnix(this.socket, {
+			accepted: (c: Connection): void => { this.conns.push(c); },
+			failed: (): void => {},
+		});
+		if (!listening.ok) { throw new Error(`no listener at ${this.socket}`); }
+		this.stopListening = (): void => { listening.value.close(); };
+		const conn = await connectToUnix(this.socket, 2000);
+		if (!conn.ok) { throw new Error(`no connection to ${this.socket}`); }
+		const greeting = HolderLink.greet(conn.value, (line: string): void => {}, this.socket);
+		if (await greeting.answersWithin(30)) { throw new Error("the holder answered"); }
+		this.host.expect([greeting]);
+		const refused = await this.host.reopen(1 as PaneId, cellRect(0, 0, COLS, ROWS), "", null, this.socket);
+		if (refused !== null) { throw new Error(`pane 1 did not reopen: ${refused.toString()}`); }
+		const _dropped = this.host.dropUnclaimed();
+		return greeting;
+	}
+
+	wakes(): void {
+		const pane = (id: uint32): HeldPane =>
+			({ id: id, pid: 9, cols: COLS, rows: ROWS, exit: null });
+		fakeHolder(this.conns[0], [pane(1 as uint32), pane(2 as uint32)], didAtOnce,
+			(f: HolderFrame): void => { this.heard += `${f.kind}:${f.pane} `; });
+	}
+}
+
+test "a pane whose holder has not answered a new server waits for it: no second program starts, nothing typed reaches the first, and the first comes back when the holder answers" {
+	const held = new Suspended();
+	const greeting = await held.kept();
+	try {
+		assert held.started == 0 && held.host.paneOf(1 as PaneId) !== null;
+		assert (await screenOf(held.host)).includes("does not answer");
+		assert await held.host.busy(1 as PaneId);
+		assert held.host.write(1 as PaneId, [..."lost\r".asBytes()]);
+		assert held.seen.replaced == "";
+		held.wakes();
+		assert await until((): boolean => held.seen.replaced == "1 "), held.seen.replaced;
+		const back = await screenOf(held.host);
+		assert back.includes("first words") && !back.includes("does not answer"), back;
+		assert held.started == 0 && held.seen.exits == "", held.seen.exits;
+		assert await until((): boolean => held.heard.includes(`${KIND_RELEASE}:2 `)), held.heard;
+		assert !held.heard.includes(`${KIND_INPUT}:`) && !held.heard.includes(`${KIND_RELEASE}:1 `), held.heard;
+		assert held.host.write(1 as PaneId, [..."x".asBytes()]);
+		assert await until((): boolean => held.heard.includes(`${KIND_INPUT}:1 `)), held.heard;
+	} finally {
+		greeting.link.conn.close();
+		held.stopListening();
+		await held.host.closeAll();
+		cleanUp(held.socket);
+	}
+}
+
+test "a holder that goes before it answers a new server takes its pane's program with it: the pane ends as killed" {
+	const held = new Suspended();
+	const _greeting = await held.kept();
+	try {
+		held.stopListening();
+		cleanUp(held.socket);
+		held.conns[0].close();
+		assert await until((): boolean => held.seen.exits == "1:137 "), held.seen.exits;
+		assert held.started == 0;
+	} finally {
+		await held.host.closeAll();
 	}
 }
 

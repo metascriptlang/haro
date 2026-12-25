@@ -9,7 +9,7 @@ import { PtyError } from "../../pty/transport";
 import { PaneId } from "../../workspace/tree";
 import { input } from "../holderLink";
 import { ScreenFormat } from "../protocol";
-import { PaneHost, paneOf } from "./state";
+import { PaneHost, paneOf, standsIn } from "./state";
 
 export enum PaneHostError {
 	UnknownPane,
@@ -30,6 +30,7 @@ export function write(
 ): boolean {
 	const pane = h.paneOf(id);
 	if (pane === null) { return false; }
+	if (pane.standsIn()) { return true; }
 	const link = pane.link;
 	if (link !== null) {
 		if (!link.input(id as uint32, bytes)) {

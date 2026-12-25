@@ -1,4 +1,4 @@
-import { exists, readFileBytes, remove, removeAll, rename, writeFileBytes } from "std/fs";
+import { exists, readFile, readFileBytes, remove, removeAll, rename, writeFileBytes } from "std/fs";
 import { join } from "std/fs/path";
 import { tmpDir } from "std/os";
 import {
@@ -99,9 +99,35 @@ export function readKeptWorkspace(path: string): Result<KeptWorkspace | null, st
 	return Result.ok(kept.value);
 }
 
-export function writeKeptWorkspace(path: string, kept: KeptWorkspace): Result<void, string> {
+// The socket of the holder that runs a pane's program.
+export struct PaneHolder {
+	pane: PaneId;
+	holder: string;
+}
+
+// A file of its own, because a server of an older release refuses a workspace
+// file with a record it does not know, and starts with no panes.
+function holdersPath(path: string): string { return `${path}.holders`; }
+
+export function readKeptHolders(path: string): Result<PaneHolder[], string> {
+	const from = holdersPath(path);
+	if (path == "" || !exists(from)) { return Result.ok([]); }
+	const read = readFile(from);
+	if (!read.ok) { return Result.err(`${from} could not be read: ${read.error.toString()}`); }
+	const holders = JSON.parse<PaneHolder[]>(read.value);
+	return holders.ok ? Result.ok(holders.value) : Result.err(`${from}: ${holders.error}`);
+}
+
+// The holders go first, so a pane in the workspace file always has its holder
+// in the other.
+export function writeKeptWorkspace(
+	path: string,
+	kept: KeptWorkspace,
+	holders: PaneHolder[] = [],
+): Result<void, string> {
 	if (path == "") { return Result.ok(null); }
 	const bytes = try keptBytes(kept);
+	try replaceFile(holdersPath(path), JSON.stringify(holders).asBytes());
 	return replaceFile(path, bytes);
 }
 
@@ -112,7 +138,10 @@ export function setAside(path: string): string {
 }
 
 export function forgetKeptWorkspace(path: string): void {
-	if (path != "" && exists(path)) { const _removed = remove(path); }
+	if (path == "") { return; }
+	for (const kept of [path, holdersPath(path)]) {
+		if (exists(kept)) { const _removed = remove(kept); }
+	}
 }
 
 test "a kept workspace reads back as written, a missing file holds none, and a damaged one is refused" {
@@ -129,7 +158,11 @@ test "a kept workspace reads back as written, a missing file holds none, and a d
 	let context = PaneContext.empty(2 as PaneId);
 	context.cwd = "/tmp/kept \"dir\"";
 	const record: ResumeRecord = { pane: 2 as PaneId, command: ["work", "--resume", "a1-b2"] };
-	assert writeKeptWorkspace(path, { sessions: w.sessions, tabs: w.tabs, active: w.active, contexts: [context], resumes: [record] }).ok;
+	assert writeKeptWorkspace(path, { sessions: w.sessions, tabs: w.tabs, active: w.active, contexts: [context], resumes: [record] },
+		[{ pane: 2 as PaneId, holder: "/tmp/h.holder.1.sock" }]).ok;
+	const holders = readKeptHolders(path);
+	assert holders.ok && holders.value.length == 1;
+	assert holders.value[0].pane == (2 as PaneId) && holders.value[0].holder == "/tmp/h.holder.1.sock";
 	const back = readKeptWorkspace(path);
 	assert back.ok;
 	if (!back.ok) { return; }
@@ -147,6 +180,8 @@ test "a kept workspace reads back as written, a missing file holds none, and a d
 	const aside = setAside(path);
 	assert aside != "" && exists(aside) && !exists(path);
 	forgetKeptWorkspace(path);
+	const forgotten = readKeptHolders(path);
+	assert forgotten.ok && forgotten.value.length == 0;
 	const _removed = removeAll(dir);
 }
 

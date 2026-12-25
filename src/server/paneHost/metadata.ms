@@ -3,7 +3,7 @@ import { looked as lookedAt, refresh } from "../../controller/context";
 import { PaneContext, bounded, copied } from "../../workspace/paneContext";
 import { PaneId } from "../../workspace/tree";
 import { askForeground } from "../holderLink";
-import { HostedPane, PaneHost, paneOf } from "./state";
+import { HostedPane, PaneHost, paneOf, standsIn } from "./state";
 
 async function heldForeground(
 	this h: PaneHost,
@@ -82,6 +82,7 @@ export async function foreground(
 export async function busy(this h: PaneHost, id: PaneId): Promise<boolean> {
 	const pane = h.paneOf(id);
 	if (pane === null) { return false; }
+	if (pane.standsIn()) { return true; }
 	await h.heldForeground(pane);
 	return await pane.shell.busy();
 }

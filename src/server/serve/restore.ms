@@ -7,7 +7,12 @@ import {
 	restored,
 } from "../../workspace/workspace";
 import { ResumeRecord } from "../resume";
-import { readKeptWorkspace, setAside } from "../workspaceFile";
+import {
+	PaneHolder,
+	readKeptHolders,
+	readKeptWorkspace,
+	setAside,
+} from "../workspaceFile";
 import { resumeSoon } from "./resumes";
 import { run } from "./commands";
 import { reopenPane } from "./lostPanes";
@@ -40,12 +45,23 @@ export async function reopenKept(this s: Server): Promise<void> {
 		return;
 	}
 	s.workspace = restored.value;
+	const held = readKeptHolders(s.setup.kept);
+	if (!held.ok) {
+		s.log(`which holder runs each kept pane was not read: ${held.error}`);
+	}
+	const holders = held.ok ? held.value : [];
 	const failed: PaneId[] = [];
 	for (const id of s.paneIds()) {
 		const context = kept.contexts.find(
 			(c: PaneContext): boolean => c.pane == id,
 		);
-		const refused = await s.reopenPane(id, context?.cwd ?? "", context);
+		const holder = holders.find((p: PaneHolder): boolean => p.pane == id);
+		const refused = await s.reopenPane(
+			id,
+			context?.cwd ?? "",
+			context,
+			holder?.holder ?? "",
+		);
 		if (refused !== null) {
 			s.log(`pane ${id as int32} did not reopen: ${refused.toString()}`);
 			failed.push(id);

@@ -16,6 +16,19 @@ import {
 	encode,
 	push,
 } from "../protocol";
+import {
+	HOLDER_VERSION,
+	HeldPane,
+	HolderDecoder,
+	KIND_HELLO,
+	KIND_SPAWN,
+	PreviousMode,
+	create as holderDecoder,
+	encodeSpawned,
+	encodeTail,
+	encodeWelcome,
+	push as pushHolder,
+} from "../holderProtocol";
 import { CloseReason, Connection, connectToUnix } from "../transport";
 import { Server, ServerSetup } from "./server";
 import { stop } from "./shutdown";
@@ -227,6 +240,29 @@ when (!windows) {
 	}
 
 	export class Ended { code: int32 = -1; }
+
+	// A holder that runs `panes`, each having printed "first words", starts what
+	// it is asked to and answers nothing else, as one another process suspended.
+	export function answersOnlyStarts(c: Connection, panes: HeldPane[]): void {
+		const frames = HolderDecoder.holderDecoder();
+		c.start((chunk: uint8[]): void => {
+			const got = frames.pushHolder(chunk);
+			if (!got.ok) { return; }
+			for (const f of got.value) {
+				if (f.kind == KIND_HELLO) {
+					const _welcomed = c.send(encodeWelcome({
+						version: HOLDER_VERSION, instance: "silent", pid: 1, build: "silent",
+						draining: false, previous: PreviousMode.None, panes: panes, login: null,
+					}));
+					for (const p of panes) {
+						const _tail = c.send(encodeTail(p.id, [..."first words\r\n".asBytes()]));
+					}
+				} else if (f.kind == KIND_SPAWN) {
+					const _ran = c.send(encodeSpawned(f.pane, { pid: 9 }));
+				}
+			}
+		}, (why: CloseReason): void => {});
+	}
 
 	export function ending(s: Server): Ended {
 		const ended = new Ended();

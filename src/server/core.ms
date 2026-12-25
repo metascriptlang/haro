@@ -10,8 +10,16 @@ import {
 	tryLock,
 	writeLockFile,
 } from "../process/fileLock";
-import { HOLDER_DIAL_MS, HolderLink, open } from "./holderLink";
-import { connectToUnix } from "./transport";
+import {
+	Greeting,
+	HOLDER_DIAL_MS,
+	HolderLink,
+	WELCOME_MS,
+	answersWithin,
+	greet,
+	open,
+} from "./holderLink";
+import { Connection, Listener, connectToUnix, listenUnix } from "./transport";
 
 export const HOLDER_START_MS: int32 = 10000;
 const HOLDER_POLL_MS: int32 = 50;
@@ -44,29 +52,52 @@ function holderSockets(socket: string): string[] {
 
 export interface FoundHolders {
 	links: HolderLink[];
+	silent: Greeting[];
 	gone: string[];
 }
 
-// Every holder still running beside the socket, linked before the server serves, so the kept panes
-// take their programs back; a socket whose holder is gone is removed.
-export async function linkHolders(socket: string, say: (line: string) => void): Promise<FoundHolders> {
-	const links: HolderLink[] = [];
-	const gone: string[] = [];
-	for (const path of holderSockets(socket)) {
-		const conn = await connectToUnix(path, HOLDER_DIAL_MS);
-		if (!conn.ok) {
-			gone.push(path);
-			const _removed = remove(path);
-			continue;
-		}
-		const link = await HolderLink.open(conn.value, say, path);
-		if (link.ok) {
-			links.push(link.value);
-		} else {
-			say(`haro server: the holder at ${path} was not taken over: ${link.error}`);
-		}
+async function linkHolder(
+	path: string,
+	say: (line: string) => void,
+	welcomeMs: int32,
+	found: FoundHolders,
+): Promise<void> {
+	const conn = await connectToUnix(path, HOLDER_DIAL_MS);
+	if (!conn.ok) {
+		found.gone.push(path);
+		const _removed = remove(path);
+		return;
 	}
-	return { links, gone };
+	const greeting = HolderLink.greet(conn.value, say, path);
+	if (!(await greeting.answersWithin(welcomeMs))) {
+		say(`haro server: the holder at ${path} sent no welcome within ${welcomeMs} ms`);
+		greeting.link.silent = true;
+		found.silent.push(greeting);
+		return;
+	}
+	const failed = await greeting.met;
+	if (failed === null) {
+		found.links.push(greeting.link);
+		return;
+	}
+	conn.value.close();
+	say(`haro server: the holder at ${path} was not taken over: ${failed}`);
+}
+
+// Every holder still running beside the socket, linked before the server serves, so the kept panes
+// take their programs back; a socket whose holder is gone is removed. All are asked at once, so
+// several that do not answer cost the server's start one wait.
+export async function linkHolders(
+	socket: string,
+	say: (line: string) => void,
+	welcomeMs: int32 = WELCOME_MS,
+): Promise<FoundHolders> {
+	const found: FoundHolders = { links: [], silent: [], gone: [] };
+	const linking = holderSockets(socket).map(
+		(path: string): Promise<void> => linkHolder(path, say, welcomeMs, found),
+	);
+	for (const one of linking) { await one; }
+	return found;
 }
 
 // Holders listen beside the server's socket, `haro.sock` -> `haro.holder.<8 hex>.sock`.
@@ -129,6 +160,31 @@ export async function launchHolder(
 		await sleepAsync(HOLDER_POLL_MS);
 	}
 	return Result.err(`the holder did not listen at ${holder} within ${HOLDER_START_MS / 1000} s; ${log} says why`);
+}
+
+test "holders that do not answer are all asked at once, and are told apart from one that is gone" {
+	const dir = join(tmpDir(), `haro-silent-${Date.now()}`);
+	const socket = join(dir, "haro.sock");
+	const held: Connection[] = [];
+	const listeners: Listener[] = [];
+	for (const tag of ["1", "2", "3"]) {
+		const listening = listenUnix(`${holderPrefix(socket)}${tag}.sock`, {
+			accepted: (c: Connection): void => { held.push(c); },
+			failed: (): void => {},
+		});
+		assert listening.ok;
+		listeners.push(listening.value);
+	}
+	assert writeFile(`${holderPrefix(socket)}4.sock`, "").ok;
+	const before = performance.now();
+	const found = await linkHolders(socket, (line: string): void => {}, 400);
+	assert performance.now() - before < 1100;
+	assert found.silent.length == 3 && found.links.length == 0;
+	assert found.gone.length == 1 && found.gone[0].endsWith(".4.sock");
+	for (const g of found.silent) { g.link.conn.close(); }
+	for (const l of listeners) { l.close(); }
+	for (const c of held) { c.close(); }
+	const _removed = removeAll(dir);
 }
 
 test "the core lock is held while its server lives, and names the whole of a socket path that is not ASCII" {

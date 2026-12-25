@@ -13,13 +13,24 @@ import { PaneContext } from "../../workspace/paneContext";
 import { Axis, Pane, PaneId, panes } from "../../workspace/tree";
 import { CommandKind, Tab } from "../../workspace/workspace";
 import { askResume } from "../control";
+import {
+	HolderLink,
+	answersWithin,
+	greet,
+	open as openLink,
+} from "../holderLink";
 import { ResumeRecord } from "../resume";
 import { MessageKind } from "../protocol";
+import { Connection, connectToUnix, listenUnix } from "../transport";
+import { readKeptHolders } from "../workspaceFile";
 import { lostByExit } from "./lostPanes";
+import { Server } from "./server";
+import { start } from "./start";
 import {
 	FIRST,
 	Logged,
 	Peer,
+	answersOnlyStarts,
 	attached,
 	cleanUp,
 	ending,
@@ -238,6 +249,71 @@ when (!windows) {
 			cleanUp(socket);
 			const _work = removeAll(work);
 		}
+	}
+
+	test "a server that starts beside a holder that does not answer shows its pane waiting, starts no shell for it, and shows the program once it answers" {
+		const socket = socketIn();
+		const nextSocket = socketIn();
+		const holderSocket = socketIn();
+		const logged = new Logged();
+		const state = `${socket.slice(0, socket.lastIndexOf("/"))}-state`;
+		const kept = `${state}/workspace.bin`;
+		const holders: Connection[] = [];
+		const listening = listenUnix(holderSocket, {
+			accepted: (c: Connection): void => { holders.push(c); },
+			failed: (): void => {},
+		});
+		assert listening.ok;
+		const first = await Server.start(
+			{ ...setupAt(socket, logged), kept: kept },
+			async (): Promise<Result<HolderLink, string>> => {
+				const conn = await connectToUnix(holderSocket, 2000);
+				if (!conn.ok || !(await until((): boolean => holders.length == 1))) {
+					return Result.err("no connection");
+				}
+				answersOnlyStarts(holders[0], []);
+				return await HolderLink.openLink(conn.value, setupAt(socket, logged).log, holderSocket);
+			},
+		);
+		assert first.ok;
+		const a = await attached(socket, vtBuild());
+		assert await until((): boolean => {
+			const written = readKeptHolders(kept);
+			return exists(kept) && written.ok && written.value.length == 1 &&
+				written.value[0].holder == holderSocket;
+		}), logged.text;
+
+		const conn = await connectToUnix(holderSocket, 2000);
+		assert conn.ok;
+		const silent = HolderLink.greet(conn.value, setupAt(nextSocket, logged).log, holderSocket);
+		assert !(await silent.answersWithin(30));
+		let started: int32 = 0;
+		const next = await Server.start(
+			{ ...setupAt(nextSocket, logged), kept: kept },
+			async (): Promise<Result<HolderLink, string>> => {
+				started += 1;
+				return Result.err("no new holder in this test");
+			},
+			{ links: [], silent: [silent], gone: [] },
+		);
+		assert next.ok;
+		const b = await attached(nextSocket, vtBuild());
+		assert lastPanes(b) == "1" && started == 0, `${lastPanes(b)} ${started}`;
+		const before = screensOf(b, FIRST);
+		answersOnlyStarts(holders[1], [{ id: 1 as uint32, pid: 9, cols: 80, rows: 24, exit: null }]);
+		assert await until((): boolean => screensOf(b, FIRST) > before), logged.text;
+		assert started == 0 && !logged.text.includes("lost:"), logged.text;
+
+		for (const s of [first.value, next.value]) {
+			const ended = ending(s);
+			for (const h of holders) { h.close(); }
+			await stopped(s, ended);
+		}
+		a.conn.close();
+		b.conn.close();
+		listening.value.close();
+		for (const dir of [socket, nextSocket, holderSocket]) { cleanUp(dir); }
+		const _state = removeAll(state);
 	}
 
 	test "the last pane closing forgets the kept workspace" {

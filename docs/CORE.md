@@ -189,6 +189,10 @@ no frame for a layout-only change until neon `2104058`.
   holder, with a 5 s handshake, and rebuilds each screen from the holder's tail. A failed relink leaves
   that holder for the next server; a stop still sends it a goodbye, and a stop or handover waits for a
   relink in flight first (`src/server/holderLink.ms` `closedBy`, `src/server/paneHost/holders.ms` `relink`).
+- A holder another process suspended still takes connections, since the kernel accepts them, and answers none.
+  A server that starts beside one shows a placeholder in each pane that last ran there and takes the programs
+  back when the holder answers (`src/server/paneHost/holders.ms` `expect`). A server older than 0.1.7 kept no
+  record of which holder runs a pane, so the first start after one opens those panes again.
 - A holder that dies only hangs up its terminals, and a program may ignore that. Each terminal's programs carry
   `HARO_SCOPE`, so the server, or the next one, ends what a dead holder left. It leaves alone a program whose
   pane was closed before, and every haro-server with what that runs. On Windows a job object does it, and macOS

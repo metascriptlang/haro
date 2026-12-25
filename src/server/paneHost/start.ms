@@ -66,13 +66,17 @@ async function startHeldWith(
 ): Promise<TermError | null> {
 	const cwd =
 		kept != "" && isDir(kept) ? kept : await h.cwdFor(origin ?? h.focused);
-	const link = await h.holder(start);
-	if (!link.ok) {
-		h.sink.failed(id, `no holder for the program: ${link.error}`);
-		return TermError.PtyOpenFailed;
+	let refused: TermError | null = TermError.HolderSilent;
+	for (let tried = 0; tried < 2 && refused == TermError.HolderSilent; tried++) {
+		const link = await h.holder(start);
+		if (!link.ok) {
+			h.sink.failed(id, `no holder for the program: ${link.error}`);
+			return TermError.PtyOpenFailed;
+		}
+		if (h.cancelled.includes(id)) { return null; }
+		refused = await h.startHeld(link.value, id, rect, cwd);
 	}
-	if (h.cancelled.includes(id)) { return null; }
-	return await h.startHeld(link.value, id, rect, cwd);
+	return refused;
 }
 
 async function start(

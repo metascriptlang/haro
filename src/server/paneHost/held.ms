@@ -5,6 +5,7 @@ import { ProgramReport } from "../../vt/programStatus";
 import { PaneContext } from "../../workspace/paneContext";
 import { CellRect, PaneId } from "../../workspace/tree";
 import {
+	HOLDER_SILENT,
 	HeldTerm,
 	HolderLink,
 	adoptTerm,
@@ -76,6 +77,7 @@ export async function startHeld(
 	);
 	if (!started.ok) {
 		await closed(shell);
+		if (started.error == HOLDER_SILENT) { return TermError.HolderSilent; }
 		h.sink.failed(
 			id,
 			`the holder did not start the program: ${started.error}`,

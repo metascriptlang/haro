@@ -31,7 +31,11 @@ export async function holder(
 	start: HolderStart,
 ): Promise<Result<HolderLink, string>> {
 	const link = h.link;
-	if (link !== null && !link.closed) { return Result.ok(link); }
+	if (link !== null && !link.closed) {
+		if (!link.silent) { return Result.ok(link); }
+		h.link = null;
+		link.drain();
+	}
 	const pending = h.linking;
 	if (pending !== null) {
 		const _settled = await pending;

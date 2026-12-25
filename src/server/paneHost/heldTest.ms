@@ -16,8 +16,10 @@ import {
 	HOLDER_VERSION,
 	HeldPane,
 	HolderDecoder,
+	KIND_DRAIN,
 	KIND_FOREGROUND,
 	KIND_HELLO,
+	KIND_RELEASE,
 	KIND_SPAWN,
 	PreviousMode,
 	create as decoder,
@@ -687,6 +689,98 @@ test "a program whose start the lost link never confirmed still opens its pane: 
 		await host.closeAll();
 		listening.value.close();
 		cleanUp(socket);
+	}
+}
+
+// A holder that keeps its link open and answers only the hello, as one another
+// process suspended does.
+class SilentHolder {
+	readonly socket: string = socketIn();
+	heard: string = "";
+	conn: Connection | null = null;
+
+	async linked(): Promise<HolderLink> {
+		const listening = listenUnix(this.socket, {
+			accepted: (c: Connection): void => {
+				this.conn = c;
+				this.hear(c);
+			},
+			failed: (): void => {},
+		});
+		if (!listening.ok) { throw new Error(`no listener at ${this.socket}`); }
+		const conn = await connectToUnix(this.socket, 2000);
+		if (!conn.ok) { throw new Error(`no connection to ${this.socket}`); }
+		const link = await HolderLink.openLink(conn.value, (line: string): void => {}, this.socket);
+		if (!link.ok) { throw new Error(`no link: ${link.error}`); }
+		listening.value.close();
+		link.value.answerMs = 50;
+		return link.value;
+	}
+
+	hear(c: Connection): void {
+		const frames = HolderDecoder.decoder();
+		c.start((chunk: uint8[]): void => {
+			const got = frames.push(chunk);
+			if (!got.ok) { return; }
+			for (const f of got.value) {
+				if (f.kind == KIND_HELLO) {
+					const _welcomed = c.send(encodeWelcome({
+						version: HOLDER_VERSION, instance: "silent", pid: 1, build: "silent",
+						draining: false, previous: PreviousMode.None, panes: [], login: null,
+					}));
+				} else {
+					this.heard += `${f.kind}:${f.pane} `;
+				}
+			}
+		}, (why: CloseReason): void => {});
+	}
+}
+
+test "a question a holder leaves unanswered is let go, and no other is asked until the holder sends something" {
+	const silent = new SilentHolder();
+	const link = await silent.linked();
+	try {
+		assert (await link.askForeground(1 as uint32)) === null;
+		assert link.silent;
+		assert (await link.askForeground(2 as uint32)) === null;
+		assert await until((): boolean => silent.heard != "");
+		assert silent.heard == `${KIND_FOREGROUND}:1 `, silent.heard;
+		assert silent.conn!.send(encodeForegroundIs(1 as uint32, { pgid: 7, busy: true, foreground: "", unseen: false }));
+		assert await until((): boolean => !link.silent);
+		const asked = link.askForeground(2 as uint32);
+		assert silent.conn!.send(encodeForegroundIs(2 as uint32, { pgid: 8, busy: true, foreground: "", unseen: false }));
+		assert (await asked)?.pgid == 8;
+	} finally {
+		link.conn.close();
+		cleanUp(silent.socket);
+	}
+}
+
+test "a pane whose holder does not answer starts in a new holder, and the old one ends its program if it starts it late" {
+	const r = await rig();
+	const silent = new SilentHolder();
+	const old = await silent.linked();
+	const links = [old, r.link];
+	const host = PaneHost.open(
+		{ command: SHELL, shellScripts: null, startIn: tmpDir(), originCwd: false },
+		sinkOf(r.seen), async (): Promise<Result<HolderLink, string>> => Result.ok(links.shift()!));
+	try {
+		const refused = await host.reopen(1 as PaneId, cellRect(0, 0, COLS, ROWS), "");
+		assert refused === null, refused?.toString() ?? "";
+		assert r.seen.fatal == "", r.seen.fatal;
+		assert pidOf(r, 1) > 0;
+		assert host.paneOf(1 as PaneId)?.link === r.link;
+		assert await until((): boolean => silent.heard.includes(`${KIND_DRAIN}:`)), silent.heard;
+		assert silent.conn!.send(encodeSpawned(1 as uint32, { pid: 9 }));
+		assert await until((): boolean => silent.heard.includes(`${KIND_RELEASE}:1 `)), silent.heard;
+		assert running(pidOf(r, 1));
+	} finally {
+		old.conn.close();
+		await r.link.goodbye(GoodbyeMode.Shutdown);
+		await host.closeAll();
+		r.holder.stop();
+		cleanUp(r.socket);
+		cleanUp(silent.socket);
 	}
 }
 

@@ -28,6 +28,7 @@ export enum TermError {
 	PtyOpenForkFailed,
 	PtyOpenExecFailed,
 	PtyOpenThreadFailed,
+	HolderSilent,
 	SessionStartFailed,
 	ResizeFailed,
 	PumpFailed,

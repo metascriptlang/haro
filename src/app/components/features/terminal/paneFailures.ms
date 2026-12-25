@@ -13,6 +13,7 @@ function failureText(error: TermError): string {
 function ptyRefusal(error: TermError): string | null {
 	return match (error) {
 		TermError.PtyOpenFailed => "the terminal could not be opened",
+		TermError.HolderSilent => "the process that keeps terminals does not answer",
 		TermError.PtyOpenTableFull => "too many terminals are open",
 		TermError.PtyOpenBlankCommand => "the command is blank",
 		TermError.PtyOpenBadEnv => "the environment is malformed",

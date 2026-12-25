@@ -2,7 +2,7 @@ import { Optimize, option, resolved, standardOptimizeOption } from "std/build";
 import { headCommit } from "./git";
 import { repoPath } from "./repo";
 
-const RELEASE = "0.1.6";
+const RELEASE = "0.1.7";
 
 export const optimize = standardOptimizeOption();
 export const shipped = option("optimize", "Debug, ReleaseSafe or ReleaseFast; the window, the server and the gate's tests default to ReleaseSafe") == null
